@@ -1,6 +1,6 @@
 # Niv
 
-A Chrome extension that reads text aloud with smooth, sentence-by-sentence playback and highlighting. Works on web pages, Google Docs and PDFs, and supports Hebrew and English.
+A Chrome extension that reads text aloud with smooth, sentence-by-sentence playback and highlighting. Works on web pages, Google Docs, PDFs and files opened in a tab (text, Markdown, CSV/TSV, JSON, logs, code, .srt/.vtt subtitles, Word .docx and .epub), and supports Hebrew and English.
 
 ## Install (free, no Web Store)
 
@@ -13,6 +13,7 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 
 - Select text on a page and choose **Read selected text with Niv**, or
 - Copy text and press **Cmd+Shift+Y** (Mac) / **Ctrl+Shift+Y** (Windows) to hear it read.
+- Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file with Niv…**).
 
 ## Update
 
