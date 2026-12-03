@@ -27,7 +27,7 @@ function productionFunctions(names, globals) {
 // The player's real text map: what is spoken and what highlighting maps to.
 function spokenText(doc, root) {
   const { buildTextMap } = productionFunctions(["buildTextMap"], {
-    document: doc, NodeFilter, player: { contains: () => false }
+    document: doc, NodeFilter, player: { contains: () => false }, chatSiteIgnoreSelector: ""
   });
   return buildTextMap(root, false).normText.trim();
 }
@@ -229,7 +229,7 @@ function readableBlocks(html, { googleAi = true } = {}) {
     "normalizeWhitespace", "isLikelyTitle", "looksLikeProse", "hasOwnReadableText",
     "isAfterAiActionBoundary", "isAiControlOrCitation", "getAiReadableBlocks"
   ], {
-    isGoogleAiMode: googleAi, NivGoogleAi: GoogleAi, Node: NodeConstants,
+    isGoogleAiMode: googleAi, NivGoogleAi: GoogleAi, Node: NodeConstants, chatSiteIgnoreSelector: "",
     getComputedStyle: element => doc.defaultView.getComputedStyle(element)
   });
   if (googleAi) GoogleAi.prepare(root);

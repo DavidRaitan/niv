@@ -99,7 +99,7 @@ test("a short plain block subtitle does not need sentence punctuation or six wor
 test("one response toolbar does not exclude subtitles in another response", () => {
   const complete = { id: "complete" }, streaming = { id: "streaming" };
   const roots = productionFunction("getClaudeResponseRoots", {
-    isClaude: true, getClaudeReadAloudActions: () => [{}],
+    isClaude: true, chatSites: null, getClaudeReadAloudActions: () => [{}],
     findClaudeResponseRootFromAction: () => complete,
     claudeMessageSelectors: [], claudeContentSelectors: [".font-claude-response"],
     document: { querySelectorAll: () => [streaming] },
