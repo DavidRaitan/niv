@@ -287,6 +287,12 @@ async function stopPagePlayback(tabId) {
   }
 }
 
+// Audio-only reading in the background, with no page player: the right-click
+// menu and the "Read copied text" shortcut. It is tracked so that pressing the
+// shortcut again can stop it, even where no Niv player or right-click menu
+// exists (chrome:// pages, the Web Store, Chrome's own Gemini panel).
+let backgroundReading = null;
+
 async function readSelection(text, tabId) {
   const settings = await chrome.storage.local.get(["ttsVoiceMode"]);
   const auto = settings.ttsVoiceMode !== "manual";
@@ -297,14 +303,53 @@ async function readSelection(text, tabId) {
 
   await stopActivePagePlayback();
   await stopPagePlayback(tabId);
+  const reading = { text };
+  backgroundReading = reading;
   chrome.tts.stop();
+  const lastIndex = chunks.length - 1;
   for (let index = 0; index < chunks.length; index++) {
     const options = await getVoiceOptions(chunks[index].text, chunks[index].language);
+    if (backgroundReading !== reading) return;
     await chrome.tts.speak(chunks[index].text, {
       ...options,
-      enqueue: index > 0
+      enqueue: index > 0,
+      onEvent(event) {
+        if (backgroundReading !== reading) return;
+        if ((event.type === "end" && index === lastIndex) ||
+            ["error", "interrupted", "cancelled"].includes(event.type)) {
+          backgroundReading = null;
+        }
+      }
     });
   }
+}
+
+// Text from an AI answer's copy button (Gemini, also in Chrome's own Gemini
+// panel) often arrives as Markdown. Keep the words and drop the markup. A
+// heading, list item or paragraph end gets a stop so it is not run into the
+// next line; plain wrapped lines inside a paragraph are just joined.
+function cleanCopiedText(value) {
+  const lines = (value || "").replace(/\r\n?/g, "\n").split("\n");
+  const parts = [];
+  lines.forEach((raw, index) => {
+    if (/^\s*(?:```|~~~)/.test(raw) || /^\s*(?:[-*_]\s*){3,}$/.test(raw) ||
+        /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/.test(raw)) return;
+    const structural = /^\s*(?:#{1,6}\s|>|[-*+•]\s|\d{1,3}[.)]\s|\|)/.test(raw);
+    const line = raw
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\((?:https?:|mailto:)[^)]*\)/g, "$1")
+      .replace(/^\s*#{1,6}\s+/, "")
+      .replace(/^\s*>\s?/, "")
+      .replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/, "")
+      .trim();
+    if (!line) return;
+    const next = lines[index + 1];
+    const endsBlock = structural || next === undefined || !next.trim() ||
+      /^\s*(?:#{1,6}\s|>|[-*+•]\s|\d{1,3}[.)]\s|\||```|~~~)/.test(next);
+    const punctuated = /[.!?:;…,]$/.test(line.replace(/[*_`)"'”’\]|]+$/, ""));
+    parts.push(endsBlock && !punctuated ? `${line}.` : line);
+  });
+  return normalizeWhitespace(parts.join(" "));
 }
 
 let creatingOffscreenDocument = null;
@@ -332,7 +377,26 @@ async function readCopiedText() {
     type: "READ_NIV_CLIPBOARD",
     target: "offscreen"
   });
-  return normalizeWhitespace(response?.text || "");
+  if (response?.error && !response.text) console.warn("Niv could not read the clipboard", response.error);
+  return cleanCopiedText(response?.text || "");
+}
+
+// Cmd/Ctrl+Shift+Y. Needs no content script, so it works whatever the active
+// tab is, and for answers copied from Chrome's own Gemini panel, where
+// extensions cannot run. Pressing it again while the same copied text is being
+// read stops the reading.
+async function handleReadCopiedTextCommand() {
+  const text = await readCopiedText();
+  if (backgroundReading && typeof chrome.tts.isSpeaking === "function" &&
+      !(await chrome.tts.isSpeaking())) {
+    backgroundReading = null;
+  }
+  if (backgroundReading && (!text || text === backgroundReading.text)) {
+    backgroundReading = null;
+    chrome.tts.stop();
+    return;
+  }
+  if (text) await readSelection(text);
 }
 
 function installContextMenus() {
@@ -415,8 +479,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 chrome.commands.onCommand.addListener(async command => {
   if (command !== "read-copied-text") return;
   try {
-    const text = await readCopiedText();
-    if (text) await readSelection(text);
+    await handleReadCopiedTextCommand();
   } catch (error) {
     console.warn("Niv could not read copied text", error);
   }
