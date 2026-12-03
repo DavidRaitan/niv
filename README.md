@@ -27,4 +27,4 @@ If nothing happens, open `chrome://extensions/shortcuts` and check that **Read c
 
 ## Update
 
-Download the ZIP again, replace the old folder, and click the reload icon on Niv in `chrome://extensions`.
+Download the ZIP again and put the new files in the same folder (or run `git pull` there). Niv notices the change within 30 seconds and reloads itself; refresh any open page to use the new version. If you put Niv in a different folder, load it again with **Load unpacked**.

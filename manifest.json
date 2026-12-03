@@ -5,6 +5,7 @@
   "description": "Niv — pinned text-to-speech reader with smooth sentence-based playback and highlighting",
   "permissions": [
     "activeTab",
+    "alarms",
     "clipboardRead",
     "clipboardWrite",
     "contextMenus",

@@ -18,6 +18,7 @@ test("loads shared utilities and Docs adapter before the player", () => {
 
 test("declares clipboard shortcut and offscreen support", () => {
   assert.ok(manifest.permissions.includes("offscreen"));
+  assert.ok(manifest.permissions.includes("alarms"), "dev-reload.js checks files every 30 seconds");
   assert.equal(manifest.commands["read-copied-text"].suggested_key.default, "Ctrl+Shift+Y");
   assert.equal(manifest.commands["read-copied-text"].suggested_key.mac, "Command+Shift+Y");
   assert.ok(fs.existsSync(path.join(root, "offscreen.html")));
