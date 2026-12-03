@@ -78,6 +78,8 @@
   let highlightedMarks = [];
   let highlightedWordMarks = [];
   let activeChunkMatch = null;
+  let followStreamingAnswer = false; // keep reading a chat answer that is still being written
+  let streamWaitStarted = 0;
   let activeHighlightMap = null;
   let speedOpen = false;
 
@@ -115,6 +117,10 @@
   const isClaude = isClaudeHost && !isClaudeArtifactHost;
   const isGoogleAiMode = /(^|\.)google\./.test(location.hostname) &&
     (location.pathname === "/ai" || new URLSearchParams(location.search).get("udm") === "50");
+  // ChatGPT/Claude message markup lives in sites/chat-sites.js.
+  const chatSites = globalThis.NivChatSites?.site ? globalThis.NivChatSites : null;
+  const isChatGPT = !!chatSites?.isChatGPT;
+  const chatSiteIgnoreSelector = chatSites?.ignoreSelector || "";
   const isPdfSourcePage =
     !document.getElementById("niv-pdf-document") &&
     (document.contentType === "application/pdf" || /\.pdf$/i.test(location.pathname));
@@ -638,7 +644,7 @@
   const hoverBtn = document.createElement("button");
   hoverBtn.id = "niv-tts-hover-button";
   hoverBtn.type = "button";
-  const isAiSurface = isGemini || isGoogleAiMode || isClaude;
+  const isAiSurface = isGemini || isGoogleAiMode || isClaude || isChatGPT;
   const hoverGlyph = document.createElement("span");
   hoverGlyph.className = "niv-hover-glyph";
   hoverGlyph.textContent = "▶";
@@ -1099,6 +1105,10 @@
 
   function getClaudeResponseRoots() {
     if (!isClaude) return [];
+    // Current Claude marks every answer as assistant-message; prefer that over
+    // the toolbar heuristics below, which can pick a toolbar or the thread.
+    const messageRoots = uniqueVisibleClaudeRoots(chatSites?.responseRoots(document) || []);
+    if (messageRoots.length) return messageRoots;
     const actionRoots = getClaudeReadAloudActions()
       .map(findClaudeResponseRootFromAction)
       .filter(Boolean);
@@ -1163,6 +1173,10 @@
 
   function getClaudeResponseRootForElement(element) {
     if (!isClaude || !element) return null;
+    // The user's own message is never an answer. Walking up from it used to
+    // reach the thread container (it holds every answer's toolbar).
+    const known = chatSites?.responseRootFor(element);
+    if (known !== undefined) return known;
     // The clicked paragraph and the native Read aloud button share the same
     // assistant-message ancestor. Prefer that direct relationship over a
     // cached selector result, which can be a one-paragraph prose wrapper.
@@ -1178,6 +1192,16 @@
     }
     const roots = getClaudeResponseRoots();
     return roots.find(root => root.contains(element)) || null;
+  }
+
+  function getChatGptResponseRoots() {
+    if (!isChatGPT) return [];
+    return uniqueVisibleClaudeRoots(chatSites.responseRoots(document));
+  }
+
+  function getChatGptResponseRootForElement(element) {
+    if (!isChatGPT || !element) return null;
+    return chatSites.responseRootFor(element) || null;
   }
 
   function getGoogleAiResponseRoots() {
@@ -1217,9 +1241,9 @@
       const responses = getGoogleAiResponseRoots();
       if (responses.length) return responses[responses.length - 1];
     }
-    if (isClaude) {
-      const responses = getClaudeResponseRoots();
-      if (responses.length) return responses[responses.length - 1];
+    if (isClaude || isChatGPT) {
+      const responses = isClaude ? getClaudeResponseRoots() : getChatGptResponseRoots();
+      if (responses.length) return chatSites?.pickDefaultRoot(responses) || responses[responses.length - 1];
     }
 
     const pdfRoot = document.getElementById("niv-pdf-document");
@@ -1234,6 +1258,8 @@
     if (aiModeRoot) return aiModeRoot;
     const claudeRoot = getClaudeResponseRootForElement(element);
     if (claudeRoot) return claudeRoot;
+    const chatGptRoot = getChatGptResponseRootForElement(element);
+    if (chatGptRoot) return chatGptRoot;
 
     const pdfRoot = document.getElementById("niv-pdf-document");
     if (pdfRoot?.contains(element)) return pdfRoot;
@@ -1245,11 +1271,12 @@
       if (isGemini) return getGeminiResponseRoots();
       if (isGoogleAiMode) return getGoogleAiResponseRoots();
       if (isClaude) return getClaudeResponseRoots();
+      if (isChatGPT) return getChatGptResponseRoots();
       return [];
     },
     responseRootFor(element) {
       return getGeminiResponseRootForElement(element) || getGoogleAiResponseRootForElement(element) ||
-        getClaudeResponseRootForElement(element);
+        getClaudeResponseRootForElement(element) || getChatGptResponseRootForElement(element);
     },
     defaultText() {
       const roots = this.responseRoots();
@@ -1384,7 +1411,9 @@
           "nav",
           "aside",
           "footer"
-        ].join(","))) return NodeFilter.FILTER_REJECT;
+        ].join(",")) || (chatSiteIgnoreSelector && parent.closest(chatSiteIgnoreSelector))) {
+          return NodeFilter.FILTER_REJECT;
+        }
         return node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
@@ -1755,9 +1784,46 @@
     }
   }
 
+  // A chat answer that was still streaming when playback started: when the
+  // queue runs out, read the sentences written since, or wait for them.
+  function continueStreamingAnswer() {
+    if (!followStreamingAnswer || !chatSites || !playbackSourceText) return false;
+    if (!playbackRoot?.isConnected) {
+      const replacement = chatSites.findReplacementRoot(siteAdapter.responseRoots(), playbackSourceText, readRootText);
+      if (!replacement) return false;
+      playbackRoot = replacement.root;
+      playbackSourceStart = replacement.start;
+      searchFrom = lastMatchEnd = replacement.start + playbackSourceText.length;
+    }
+    const streaming = chatSites.isStreaming(playbackRoot);
+    const plan = chatSites.planContinuation(readRootText(playbackRoot), playbackSourceStart,
+      playbackSourceText, streaming);
+    if (plan.text) {
+      const queue = buildPlaybackQueue(plan.text);
+      if (queue.length) {
+        playbackSourceText = plan.sourceText;
+        textQueue = queue;
+        currentChunk = 0;
+        streamWaitStarted = 0;
+        speakCurrentChunk();
+        return true;
+      }
+    }
+    if (!streaming) return false;
+    streamWaitStarted ||= Date.now();
+    if (Date.now() - streamWaitStarted > 30000) return false;
+    const token = speakToken;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => { if (token === speakToken && isPlaying) speakCurrentChunk(); }, 400);
+    return true;
+  }
+
   function speakCurrentChunk() {
     if (!isPlaying) return;
-    if (currentChunk >= textQueue.length) { stopPlayback(); return; }
+    if (currentChunk >= textQueue.length) {
+      if (!continueStreamingAnswer()) stopPlayback();
+      return;
+    }
 
     const queueItem = textQueue[currentChunk];
     const chunk = queueItem.text;
@@ -1863,6 +1929,8 @@
       "summary"
     ].join(","))) return;
     if (normalizeWhitespace(window.getSelection?.().toString())) return;
+    // Clicking a skipped code block or citation (to copy it) must not seek.
+    if (chatSiteIgnoreSelector && target.closest(chatSiteIgnoreSelector)) return;
 
     const caret = caretAtPoint(event.clientX, event.clientY);
     const clickedBlock = target.closest(`${READABLE}, h1, h2, h3, h4, h5, h6, [role='heading']`);
@@ -1907,9 +1975,14 @@
     return { text: readRootText(root), root };
   }
 
-  async function startPlayback(text, startFromNorm = 0, root = document.body) {
+  async function startPlayback(text, startFromNorm = 0, root = document.body, followStream = false) {
     stopPlayback();
     const myStart = ++startToken;
+    // An answer still being written ends mid-sentence; read its complete
+    // sentences now and the rest as it arrives.
+    followStreamingAnswer = !!(followStream && chatSites?.isStreaming(root));
+    streamWaitStarted = 0;
+    if (followStreamingAnswer) text = chatSites.stablePrefix(normalizeWhitespace(text));
     isStarting = true;
     updatePersistentPlayerVisibility();
     playBtn.textContent = "…";
@@ -1994,14 +2067,15 @@
   async function playFromElement(el) {
     if (isPlaying) stopPlayback();
 
-    const root = getElementReadingRoot(el);
+    let root = getElementReadingRoot(el);
+    if (!root?.contains?.(el)) root = el.closest?.("article, main") || document.body;
     const text = collectTextFromElement(el, root);
     if (!text || !text.trim()) return;
     const startFromNorm = normalizedOffsetBeforeElement(el, root);
 
     // Fast start for paragraph-play: avoid the extra full-page pre-scan and keep
     // voice wait tiny so audio begins quickly from the hover play button.
-    await startPlayback(text, startFromNorm, root);
+    await startPlayback(text, startFromNorm, root, true);
   }
 
   /* ================= CONTROLS ================= */
@@ -2057,7 +2131,7 @@
 
     const page = await readPageText();
     if (preparation !== startToken) return;
-    await startPlayback(page.text, 0, page.root);
+    await startPlayback(page.text, 0, page.root, true);
   }
 
   playBtn.onclick = event => {
@@ -2455,6 +2529,7 @@
   function isAiControlOrCitation(element, root) {
     if (!element || !root.contains(element)) return true;
     if (element.closest(`${INTERACTIVE_SELECTOR}, nav, form, [data-niv-ignore]`)) return true;
+    if (chatSiteIgnoreSelector && element.closest(chatSiteIgnoreSelector)) return true;
     if (isAfterAiActionBoundary(element, root)) return true;
     const text = normalizeWhitespace(element.innerText || element.textContent);
     if (!text || text.length < 2) return true;
@@ -2529,23 +2604,126 @@
     const glyph = document.createElement("span");
     glyph.textContent = "▶";
     button.appendChild(glyph);
-    button.addEventListener("pointerdown", event => {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-    button.addEventListener("click", event => {
-      event.preventDefault();
-      event.stopPropagation();
-      playFromElement(element).catch(reportPlaybackFailure);
-    });
+    // Presses are handled by the window-level listeners below, before the page.
     host.appendChild(button);
     return button;
+  }
+
+  let pressedAiParagraph = null;
+  let pressedAiButton = null;
+  let pressedAiRect = null;
+  let lastAiButtonActivation = 0;
+  // The control that was showing until a moment ago: { element, rect, at }.
+  let recentAiControl = null;
+
+  function aiParagraphForButton(button) {
+    for (const [element, candidate] of aiParagraphButtons) {
+      if (candidate === button) return element;
+    }
+    return null;
+  }
+
+  // Chat apps re-render answers (hover toolbars, focus rings, streaming). If
+  // the paragraph behind a pressed button was replaced, read its successor.
+  function resolveLiveAiParagraph(element) {
+    if (!element || element.isConnected) return element;
+    const text = normalizeWhitespace(element.innerText || element.textContent);
+    if (!text) return null;
+    for (const root of siteAdapter.responseRoots()) {
+      const match = getAiReadableBlocks(root)
+        .find(block => normalizeWhitespace(block.innerText || block.textContent) === text);
+      if (match) return match;
+    }
+    return null;
+  }
+
+  function activateAiParagraph(element) {
+    lastAiButtonActivation = Date.now();
+    const live = resolveLiveAiParagraph(element);
+    if (!live) {
+      reportPlaybackFailure(new Error("That paragraph changed on the page. Hover it again and press ▶."));
+      return;
+    }
+    playFromElement(live).catch(reportPlaybackFailure);
+  }
+
+  function aiButtonFromEvent(event) {
+    const path = event.composedPath?.() || [];
+    const node = path.find(item => item instanceof Element) || event.target;
+    return node?.closest?.(".niv-ai-paragraph-button") || null;
+  }
+
+  function pointInRect(x, y, rect) {
+    return !!rect && rect.width > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  }
+
+  // A control is click-through (pointer-events: none) unless its paragraph is
+  // the hovered one. When a hover change or a re-render hides it just before
+  // the press, the press falls through to the message underneath (on Claude
+  // that focuses the whole message). Treat a press on the circle as a press
+  // on the control the user was aiming at.
+  function aiControlAtPoint(x, y) {
+    const button = activeAiParagraph && aiParagraphButtons.get(activeAiParagraph);
+    const rect = button?.getBoundingClientRect();
+    if (pointInRect(x, y, rect)) return { button, element: activeAiParagraph, rect };
+    if (recentAiControl && Date.now() - recentAiControl.at < 700 &&
+        pointInRect(x, y, recentAiControl.rect)) {
+      return { button: recentAiControl.button, element: recentAiControl.element, rect: recentAiControl.rect };
+    }
+    return null;
+  }
+
+  // Window capture runs before the page's own document/body listeners. Claude
+  // reacts to presses over a message (focus ring, re-render) and that could
+  // swallow the click, so the press is claimed here and playback starts on
+  // release, with the paragraph captured at press time.
+  function handleAiButtonPointerDown(event) {
+    if (event.button !== 0) return;
+    const button = aiButtonFromEvent(event);
+    const control = button
+      ? { button, element: aiParagraphForButton(button), rect: button.getBoundingClientRect() }
+      : aiControlAtPoint(event.clientX, event.clientY);
+    if (!control?.element) return;
+    pressedAiButton = control.button;
+    pressedAiParagraph = control.element;
+    pressedAiRect = control.rect;
+    lastFocusedEmbeddedDocsUrl = "";
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  function handleAiButtonPointerUp(event) {
+    if (!pressedAiButton) return;
+    const button = pressedAiButton, element = pressedAiParagraph, rect = pressedAiRect;
+    pressedAiButton = null;
+    pressedAiParagraph = null;
+    pressedAiRect = null;
+    const onButton = aiButtonFromEvent(event) === button || pointInRect(event.clientX, event.clientY, rect);
+    if (!onButton || !element) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    activateAiParagraph(element);
+  }
+
+  function handleAiButtonClick(event) {
+    const button = aiButtonFromEvent(event);
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    // A pointer press already started playback; keyboard activation has not.
+    if (Date.now() - lastAiButtonActivation < 800) return;
+    const element = aiParagraphForButton(button);
+    if (element) activateAiParagraph(element);
   }
 
   function setActiveAiParagraph(element) {
     if (activeAiParagraph === element) return;
     if (activeAiParagraph) {
-      aiParagraphButtons.get(activeAiParagraph)?.classList.remove("niv-ai-paragraph-button-visible");
+      const previous = aiParagraphButtons.get(activeAiParagraph);
+      if (previous) {
+        recentAiControl = { button: previous, element: activeAiParagraph, rect: previous.getBoundingClientRect(), at: Date.now() };
+      }
+      previous?.classList.remove("niv-ai-paragraph-button-visible");
     }
     activeAiParagraph = element && aiParagraphButtons.has(element) ? element : null;
     if (activeAiParagraph) {
@@ -2598,13 +2776,31 @@
       y <= Math.max(textRect.bottom, buttonRect.bottom) + padding;
   }
 
+  // A list item's bullet or number sits in the gutter left of its text. Move
+  // the control past it instead of covering it.
+  function listMarkerInset(element, rect) {
+    const item = element.closest?.("li, [role='listitem']");
+    if (!item) return 0;
+    const itemLine = item === element ? rect : NivGeometry.firstTextLine(item);
+    if (!itemLine || Math.abs(itemLine.top - rect.top) > 2) return 0;
+    try {
+      const style = getComputedStyle(item);
+      if (style.listStylePosition === "inside") return 0;
+      return Math.round((parseFloat(style.fontSize) || 16) * 1.25);
+    } catch (error) {
+      return 0;
+    }
+  }
+
   function positionAiParagraphButton(element, button) {
     if (!element.isConnected || !button.isConnected) return;
     applyUiScaleTo(button);
-    const rect = NivGeometry.firstTextLine(element);
+    let rect = NivGeometry.firstTextLine(element);
     if (!rect || rect.bottom < 0 || rect.top > innerHeight) {
       setDisplay(button, "none"); return;
     }
+    const markerInset = listMarkerInset(element, rect);
+    if (markerInset) rect = { left: rect.left - markerInset, right: rect.right - markerInset, top: rect.top, bottom: rect.bottom };
     const pos = safeButtonPosition(rect, 34);
     if (!pos) { setDisplay(button, "none"); return; }
     setDisplay(button, "flex");
@@ -2632,8 +2828,14 @@
       return getAiReadableBlocks(root);
     }));
     for (const [element, button] of aiParagraphButtons) {
-      if (!wanted.has(element) || !element.isConnected) {
-        if (activeAiParagraph === element) activeAiParagraph = null;
+      // Keep the hovered or pressed paragraph's control while it is on the
+      // page, even if a re-render briefly hides it from the scan.
+      const inUse = element === activeAiParagraph || element === pressedAiParagraph;
+      if (!element.isConnected || (!wanted.has(element) && !inUse)) {
+        if (activeAiParagraph === element) {
+          recentAiControl = { button, element, rect: button.getBoundingClientRect(), at: Date.now() };
+          activeAiParagraph = null;
+        }
         button.remove();
         aiParagraphButtons.delete(element);
       }
@@ -2657,6 +2859,12 @@
   }
 
   if (isAiSurface) {
+    window.addEventListener("pointerdown", handleAiButtonPointerDown, true);
+    window.addEventListener("pointerup", handleAiButtonPointerUp, true);
+    window.addEventListener("click", handleAiButtonClick, true);
+    window.addEventListener("pointercancel", () => {
+      pressedAiButton = null; pressedAiParagraph = null; pressedAiRect = null;
+    }, true);
     aiParagraphObserver = new MutationObserver(scheduleAiParagraphRefresh);
     aiParagraphObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     window.addEventListener("scroll", scheduleAiParagraphRefresh, true);
