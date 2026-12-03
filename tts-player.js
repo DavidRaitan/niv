@@ -641,6 +641,9 @@
   hoverBtn.id = "niv-tts-hover-button";
   hoverBtn.type = "button";
   const isAiSurface = isGemini || isGoogleAiMode || isClaude;
+  // On search results only the AI Overview gets AI paragraph buttons; the
+  // ordinary results keep the generic hover button.
+  const usesGenericHover = !isAiSurface || googleAiKind === "overview";
   const hoverGlyph = document.createElement("span");
   hoverGlyph.className = "niv-hover-glyph";
   hoverGlyph.textContent = "▶";
@@ -2280,10 +2283,12 @@
   function getHoverTarget(target) {
     if (!target || !target.closest) return null;
     if (target.closest(HOVER_EXCLUDED) || target.closest(INTERACTIVE_SELECTOR)) return null;
-    const responseRoot = isAiSurface ? siteAdapter.responseRootFor(target) : null;
+    if (googleAiKind === "overview" && NivGoogleAi.isInAiArea(target)) return null;
+    const aiHover = isAiSurface && !usesGenericHover;
+    const responseRoot = aiHover ? siteAdapter.responseRootFor(target) : null;
     const block = target.closest(READABLE);
-    if (block && looksLikeProse(block) && (!isAiSurface || responseRoot?.contains(block))) return block;
-    if (!responseRoot && !isAiSurface) {
+    if (block && looksLikeProse(block) && (!aiHover || responseRoot?.contains(block))) return block;
+    if (!responseRoot && !aiHover) {
       for (let candidate = target; candidate && candidate !== document.body && candidate !== document.documentElement;
           candidate = candidate.parentElement) {
         if (candidate.matches?.(INTERACTIVE_SELECTOR) || isLikelyTitle(candidate)) continue;
@@ -2293,6 +2298,10 @@
           const display = getComputedStyle(candidate).display;
           if (["block", "list-item", "table-cell", "flex", "grid", "inline-block", "flow-root"].includes(display) &&
               NivGeometry.firstTextLine(candidate)) return candidate;
+          if (googleAiKind === "overview" && display === "inline") {
+            const snippet = getGoogleResultSnippet(candidate);
+            if (snippet) return snippet;
+          }
         } catch (_) {}
       }
       return null;
@@ -2313,6 +2322,20 @@
     return candidate === responseRoot ? null : candidate;
   }
 
+  // Google result snippets keep their sentence in an inline span inside a
+  // block div (with a date span beside it). The div is the paragraph.
+  function getGoogleResultSnippet(inline) {
+    let block = inline.parentElement;
+    while (block && block !== document.body && ["inline", "contents"].includes(getComputedStyle(block).display)) {
+      block = block.parentElement;
+    }
+    if (!block || block === document.body || block.closest(HOVER_EXCLUDED) ||
+        block.matches(INTERACTIVE_SELECTOR) || isLikelyTitle(block)) return null;
+    const own = normalizeWhitespace(inline.innerText || inline.textContent).length;
+    const all = normalizeWhitespace(block.innerText || block.textContent).length;
+    return all <= own * 2 + 80 && NivGeometry.firstTextLine(block) ? block : null;
+  }
+
   function insideHoverCorridor(x, y) {
     if (!hoverEl) return false;
     const textRect = hoverEl.getBoundingClientRect();
@@ -2329,7 +2352,7 @@
   }
 
   function refreshHoverAtPoint(x, y, eventTarget = null) {
-    if (!enabled || dragging || isGoogleDocs || isAiSurface) return;
+    if (!enabled || dragging || isGoogleDocs || !usesGenericHover) return;
     if (hasActiveSelection()) {
       hideHoverBtn();
       return;
@@ -2360,7 +2383,7 @@
   // The paragraph, gutter, and button form one protected travel corridor. This
   // also supports diagonal movement from a tall right-to-left paragraph.
   document.addEventListener("mousemove", (e) => {
-    if (!enabled || dragging || isGoogleDocs || isAiSurface) return;
+    if (!enabled || dragging || isGoogleDocs || !usesGenericHover) return;
     lastHoverPoint = { x: e.clientX, y: e.clientY };
     if (hoverPressedEl) { cancelHide(); return; }
     lastHoverTarget = e.composedPath?.().find(node => node instanceof Element) || e.target;

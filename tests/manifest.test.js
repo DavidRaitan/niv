@@ -69,7 +69,8 @@ test("uses safe paragraph controls inside Gemini, Google AI, and Claude response
   assert.match(player, /const semanticSet = new Set\(semantic\)/);
   assert.match(player, /Prefer the semantic list/);
   assert.match(player, /niv-ai-paragraph-button/);
-  assert.match(player, /if \(!enabled \|\| dragging \|\| isGoogleDocs \|\| isAiSurface\) return;/);
+  assert.match(player, /if \(!enabled \|\| dragging \|\| isGoogleDocs \|\| !usesGenericHover\) return;/);
+  assert.match(player, /const usesGenericHover = !isAiSurface \|\| googleAiKind === "overview";/);
   assert.match(player, /MutationObserver\(scheduleAiParagraphRefresh\)/);
   assert.match(player, /niv-ai-paragraph-button-visible/);
   assert.match(player, /opacity: 0 !important/);

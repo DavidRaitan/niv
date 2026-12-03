@@ -216,6 +216,12 @@
       .filter(answer => readableText(answer).length >= 2);
   }
 
+  // Cheap test for hover: is this element part of an AI answer block (its
+  // heading, answer or sources)? Ordinary search results are not.
+  function isInAiArea(element) {
+    return !!element?.closest?.(`${TURN}, ${AI_SUBTREE}`);
+  }
+
   function responseRootFor(element, doc = globalThis.document) {
     if (!element?.closest) return null;
     const answer = element.closest(ANSWER);
@@ -268,6 +274,6 @@
     return true;
   }
 
-  return { pageKind, responseRoots, responseRootFor, prepare, preferredRoot, expandCollapsed,
+  return { pageKind, responseRoots, responseRootFor, isInAiArea, prepare, preferredRoot, expandCollapsed,
     readableText, isVisuallyHidden, latexToText, IGNORE_ATTR };
 });

@@ -16,8 +16,12 @@ function productionFunctions(names, globals) {
     const end = source.indexOf("\n  function ", start + 1);
     return source.slice(start, end).trim();
   });
-  const interactive = source.match(/const INTERACTIVE_SELECTOR = \[[\s\S]*?\]\.join\(","\);/)[0];
-  return vm.runInNewContext(`${interactive}\n${bodies.join("\n")}\n({ ${names.join(", ")} })`, globals);
+  const constants = [
+    source.match(/const INTERACTIVE_SELECTOR = \[[\s\S]*?\]\.join\(","\);/)[0],
+    source.match(/const HOVER_EXCLUDED = \[[\s\S]*?\]\.join\(","\);/)[0],
+    source.match(/const READABLE = "[^"]*";/)[0]
+  ].join("\n");
+  return vm.runInNewContext(`${constants}\n${bodies.join("\n")}\n({ ${names.join(", ")} })`, globals);
 }
 
 // The player's real text map: what is spoken and what highlighting maps to.
@@ -262,4 +266,51 @@ test("Google answer chrome never receives a paragraph control", () => {
   const texts = blocks.map(block => GoogleAi.readableText(block));
   assert.ok(texts.includes("Water H2O is split into oxygen."));
   assert.ok(!texts.some(text => /mistakes|Copied|conversation will be attached|Why leaves/.test(text)), texts.join(" | "));
+});
+
+/* ------- generic hover on search results ------- */
+
+// The hover target the player would pick under the pointer, on a Google page
+// of the given kind ("overview" for search results, "mode" for AI Mode).
+function hoverTarget(html, selector, kind) {
+  const doc = parseHTML(html);
+  const isAiSurface = !!kind;
+  const fns = productionFunctions([
+    "normalizeWhitespace", "isLikelyTitle", "looksLikeProse", "hasOwnReadableText",
+    "getGoogleResultSnippet", "getHoverTarget"
+  ], {
+    document: doc, Node: NodeConstants, NivGoogleAi: GoogleAi, googleAiKind: kind, isAiSurface,
+    usesGenericHover: !isAiSurface || kind === "overview",
+    siteAdapter: { responseRootFor: element => GoogleAi.responseRootFor(element, doc) },
+    NivGeometry: { firstTextLine: () => ({ top: 0, left: 0, height: 16 }) },
+    getComputedStyle: element => doc.defaultView.getComputedStyle(element)
+  });
+  return fns.getHoverTarget(doc.querySelector(selector));
+}
+
+// Trimmed from a live results page: the snippet sentence is an inline span
+// (with a date span beside it) inside a flow-root div.
+const results = `<div id="rso"><div class="MjjYud"><div class="g">` +
+  `<a href="https://example.org/dolphins"><h3>How long do dolphins live?</h3></a>` +
+  `<div class="VwiC3b" style="display:flow-root"><span class="YrbPuc"><span>10 Jun 2022</span> — </span>` +
+  `<span class="snippet">Most dolphins have a wild lifespan of <em>around 20 to 40 years</em>, ` +
+  `and some females live far longer.</span></div></div></div></div>`;
+
+test("search results without an AI Overview keep the generic hover button on snippets", () => {
+  const target = hoverTarget(results, ".snippet", "overview");
+  assert.ok(target, "a result snippet gets a hover target");
+  assert.equal(target.className, "VwiC3b");
+  assert.equal(hoverTarget(results, "h3", "overview"), null, "titles and links never do");
+});
+
+test("with an AI Overview, ordinary results keep generic hover and the overview does not", () => {
+  const page = `<div id="rcnt">${overview}</div>${results}`;
+  assert.equal(hoverTarget(page, ".snippet", "overview").className, "VwiC3b");
+  assert.equal(hoverTarget(page, ".n6owBd span", "overview"), null,
+    "the overview has its own paragraph buttons");
+});
+
+test("AI Mode still uses only its paragraph buttons inside answers", () => {
+  const page = aiModeTurn({ question: "q", answerHtml: secondAnswer }) + results;
+  assert.equal(hoverTarget(page, ".snippet", "mode"), null);
 });
