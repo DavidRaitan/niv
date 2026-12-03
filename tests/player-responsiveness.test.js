@@ -1,0 +1,53 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const source = fs.readFileSync(require.resolve("../tts-player.js"), "utf8");
+
+function declaration(name) {
+  const start = source.search(new RegExp(`  (?:async )?function ${name}\\(`));
+  assert.ok(start >= 0);
+  return source.slice(start, source.indexOf("\n  }", start) + 4);
+}
+
+test("Pause during page preparation prevents delayed playback from starting", async () => {
+  let resolvePage;
+  const page = new Promise(resolve => { resolvePage = resolve; });
+  let starts = 0, stops = 0;
+  const context = vm.createContext({
+    playBtn: {}, startFocusedEmbeddedGoogleDoc: async () => false,
+    isGoogleDocs: false, isPdfSourcePage: false,
+    getSelectionDetails: () => ({ text: "" }), lastSelectedText: "",
+    lastSelectionStart: 0, lastSelectionRoot: {}, readPageText: () => page,
+    startPlayback: async () => { starts++; }, stopRemotePlayback: async () => { stops++; }
+  });
+  vm.runInContext(`let isStarting = false, isPlaying = false, remotePlaybackActive = false, startToken = 0;
+    function stopPlayback() { isStarting = false; isPlaying = false; startToken++; }
+    ${declaration("handlePlayClick")}`, context);
+  const first = vm.runInContext("handlePlayClick()", context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(context.playBtn.textContent, "…");
+  await vm.runInContext("handlePlayClick()", context);
+  resolvePage({ text: "A delayed response.", root: {} });
+  await first;
+  assert.equal(starts, 0);
+  assert.equal(stops, 1);
+});
+
+test("an expired extension connection rejects promptly", async () => {
+  const context = vm.createContext({ setTimeout, clearTimeout, Promise,
+    chrome: { runtime: { sendMessage() { throw new Error("Extension context invalidated."); } } }
+  });
+  vm.runInContext(declaration("sendPlayerMessage"), context);
+  await assert.rejects(vm.runInContext('sendPlayerMessage({ type: "CLAIM_PAGE_TTS" })', context),
+    /context invalidated/);
+});
+
+test("an engine that never replies times out instead of freezing the player", async () => {
+  const context = vm.createContext({ setTimeout, clearTimeout, Promise,
+    chrome: { runtime: { sendMessage: () => new Promise(() => {}) } }
+  });
+  vm.runInContext(declaration("sendPlayerMessage"), context);
+  await assert.rejects(vm.runInContext('sendPlayerMessage({ type: "CLAIM_PAGE_TTS" }, 5)', context),
+    /did not respond/);
+});

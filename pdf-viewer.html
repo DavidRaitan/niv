@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-niv-document-state="loading">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Niv PDF Reader</title>
+    <link rel="stylesheet" href="pdf-viewer.css">
+  </head>
+  <body>
+    <header class="pdf-toolbar" data-niv-ignore>
+      <div class="pdf-title-group">
+        <strong id="pdf-title">Niv PDF Reader</strong>
+        <span id="pdf-status" role="status">Opening PDF…</span>
+      </div>
+      <div class="pdf-actions">
+        <button id="download-pdf" type="button" disabled>Download</button>
+        <button id="native-viewer" type="button">Open original viewer</button>
+      </div>
+    </header>
+    <main id="niv-pdf-document" class="pdf-document" aria-live="polite"></main>
+    <div id="pdf-error" class="pdf-error" data-niv-ignore hidden>
+      <strong>This PDF could not be converted into readable text.</strong>
+      <span id="pdf-error-detail">You can still open it in Chrome’s original PDF viewer.</span>
+    </div>
+    <script type="module" src="pdf-viewer.js"></script>
+    <script src="language-utils.js"></script>
+    <script src="reading-geometry.js"></script>
+    <script src="follow-controller.js"></script>
+    <script src="tts-player.js"></script>
+  </body>
+</html>

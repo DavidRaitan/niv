@@ -3,7 +3,17 @@
   "name": "Niv",
   "version": "1.0",
   "description": "Niv — pinned text-to-speech reader with smooth sentence-based playback and highlighting",
-  "permissions": ["activeTab", "storage"],
+  "permissions": [
+    "activeTab",
+    "clipboardRead",
+    "clipboardWrite",
+    "contextMenus",
+    "offscreen",
+    "storage",
+    "tts",
+    "webRequest"
+  ],
+  "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -16,11 +26,35 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["tts-player.js"],
+      "js": ["language-utils.js", "reading-geometry.js", "follow-controller.js", "docs-reader.js", "tts-player.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": ["https://docs.google.com/document/*"],
+      "js": ["docs-canvas.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
     }
   ],
+  "commands": {
+    "read-copied-text": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Read copied text with Niv"
+    }
+  },
+  "mime_types_handler": {
+    "application/pdf": {
+      "handler_url": "pdf-viewer.html",
+      "can_embed": false
+    }
+  },
   "action": {
     "default_title": "Niv",
     "default_icon": {
