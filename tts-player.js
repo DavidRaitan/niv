@@ -113,8 +113,10 @@
   const isClaudeArtifactHost = /(^|\.)(claudeusercontent\.com|claude\.site|artifacts\.claude\.ai)$/i
     .test(location.hostname);
   const isClaude = isClaudeHost && !isClaudeArtifactHost;
-  const isGoogleAiMode = /(^|\.)google\./.test(location.hostname) &&
-    (location.pathname === "/ai" || new URLSearchParams(location.search).get("udm") === "50");
+  // Google AI answers: AI Mode ("mode") and the AI Overview on ordinary search
+  // results ("overview"). Site logic lives in sites/google-ai.js.
+  const googleAiKind = globalThis.NivGoogleAi?.pageKind(location) || null;
+  const isGoogleAiMode = !!googleAiKind;
   const isPdfSourcePage =
     !document.getElementById("niv-pdf-document") &&
     (document.contentType === "application/pdf" || /\.pdf$/i.test(location.pathname));
@@ -639,6 +641,9 @@
   hoverBtn.id = "niv-tts-hover-button";
   hoverBtn.type = "button";
   const isAiSurface = isGemini || isGoogleAiMode || isClaude;
+  // On search results only the AI Overview gets AI paragraph buttons; the
+  // ordinary results keep the generic hover button.
+  const usesGenericHover = !isAiSurface || googleAiKind === "overview";
   const hoverGlyph = document.createElement("span");
   hoverGlyph.className = "niv-hover-glyph";
   hoverGlyph.textContent = "▶";
@@ -1182,30 +1187,29 @@
 
   function getGoogleAiResponseRoots() {
     if (!isGoogleAiMode) return [];
-    return Array.from(document.querySelectorAll("[data-container-id]"))
-      .filter(root => root.querySelector("button[aria-label='Copy text']"))
-      .filter(root => readGoogleAiResponseText(root).length >= 2);
+    return NivGoogleAi.responseRoots(document);
   }
 
   function getGoogleAiResponseRootForElement(element) {
     if (!isGoogleAiMode || !element) return null;
-    const root = element.closest("[data-container-id]");
-    return root?.querySelector("button[aria-label='Copy text']") ? root : null;
+    return NivGoogleAi.responseRootFor(element, document);
+  }
+
+  // AI Mode: the latest answer. Search results: the AI Overview, opened if it
+  // is collapsed so the highlighted text stays visible.
+  function getGoogleAiDefaultRoot() {
+    if (!isGoogleAiMode) return null;
+    const root = NivGoogleAi.preferredRoot(getGoogleAiResponseRoots(), googleAiKind);
+    if (root && googleAiKind === "overview") NivGoogleAi.expandCollapsed(root);
+    return root;
   }
 
   function readGoogleAiResponseText(root) {
     if (!root) return "";
-    const copyButton = root.querySelector("button[aria-label='Copy text']");
-    const actionBoundary = copyButton?.closest("[data-ignore-copy]") || copyButton?.parentElement;
-    if (!actionBoundary) return buildTextMap(root, false).normText.trim();
-    try {
-      const range = document.createRange();
-      range.selectNodeContents(root);
-      range.setEndBefore(actionBoundary);
-      return buildTextMap(range.cloneContents(), false).normText.trim();
-    } catch (error) {
-      return buildTextMap(root, false).normText.trim();
-    }
+    // UI chrome (action bar, disclaimer, screen-reader-only markers, math
+    // annotations) is marked data-niv-ignore, which the text map skips.
+    NivGoogleAi.prepare(root);
+    return buildTextMap(root, false).normText.trim();
   }
 
   function getDefaultReadingRoot() {
@@ -1214,8 +1218,8 @@
       if (responses.length) return responses[responses.length - 1];
     }
     if (isGoogleAiMode) {
-      const responses = getGoogleAiResponseRoots();
-      if (responses.length) return responses[responses.length - 1];
+      const response = getGoogleAiDefaultRoot();
+      if (response) return response;
     }
     if (isClaude) {
       const responses = getClaudeResponseRoots();
@@ -1253,7 +1257,7 @@
     },
     defaultText() {
       const roots = this.responseRoots();
-      const root = roots[roots.length - 1] || getDefaultReadingRoot();
+      const root = getGoogleAiDefaultRoot() || roots[roots.length - 1] || getDefaultReadingRoot();
       return { root, text: readRootText(root) };
     }
   };
@@ -2017,13 +2021,7 @@
     } catch (e) {
       return readRootText(root);
     }
-    if (isGoogleAiMode) {
-      const copyButton = root.querySelector?.("button[aria-label='Copy text']");
-      const actionBoundary = copyButton?.closest("[data-ignore-copy]") || copyButton?.parentElement;
-      if (actionBoundary) {
-        try { from.setEndBefore(actionBoundary); } catch (error) {}
-      }
-    }
+    if (isGoogleAiMode) NivGoogleAi.prepare(root);
     return buildTextMap(from.cloneContents(), false).normText.trim();
   }
 
@@ -2334,10 +2332,12 @@
   function getHoverTarget(target) {
     if (!target || !target.closest) return null;
     if (target.closest(HOVER_EXCLUDED) || target.closest(INTERACTIVE_SELECTOR)) return null;
-    const responseRoot = isAiSurface ? siteAdapter.responseRootFor(target) : null;
+    if (googleAiKind === "overview" && NivGoogleAi.isInAiArea(target)) return null;
+    const aiHover = isAiSurface && !usesGenericHover;
+    const responseRoot = aiHover ? siteAdapter.responseRootFor(target) : null;
     const block = target.closest(READABLE);
-    if (block && looksLikeProse(block) && (!isAiSurface || responseRoot?.contains(block))) return block;
-    if (!responseRoot && !isAiSurface) {
+    if (block && looksLikeProse(block) && (!aiHover || responseRoot?.contains(block))) return block;
+    if (!responseRoot && !aiHover) {
       for (let candidate = target; candidate && candidate !== document.body && candidate !== document.documentElement;
           candidate = candidate.parentElement) {
         if (candidate.matches?.(INTERACTIVE_SELECTOR) || isLikelyTitle(candidate)) continue;
@@ -2347,6 +2347,10 @@
           const display = getComputedStyle(candidate).display;
           if (["block", "list-item", "table-cell", "flex", "grid", "inline-block", "flow-root"].includes(display) &&
               NivGeometry.firstTextLine(candidate)) return candidate;
+          if (googleAiKind === "overview" && display === "inline") {
+            const snippet = getGoogleResultSnippet(candidate);
+            if (snippet) return snippet;
+          }
         } catch (_) {}
       }
       return null;
@@ -2367,6 +2371,20 @@
     return candidate === responseRoot ? null : candidate;
   }
 
+  // Google result snippets keep their sentence in an inline span inside a
+  // block div (with a date span beside it). The div is the paragraph.
+  function getGoogleResultSnippet(inline) {
+    let block = inline.parentElement;
+    while (block && block !== document.body && ["inline", "contents"].includes(getComputedStyle(block).display)) {
+      block = block.parentElement;
+    }
+    if (!block || block === document.body || block.closest(HOVER_EXCLUDED) ||
+        block.matches(INTERACTIVE_SELECTOR) || isLikelyTitle(block)) return null;
+    const own = normalizeWhitespace(inline.innerText || inline.textContent).length;
+    const all = normalizeWhitespace(block.innerText || block.textContent).length;
+    return all <= own * 2 + 80 && NivGeometry.firstTextLine(block) ? block : null;
+  }
+
   function insideHoverCorridor(x, y) {
     if (!hoverEl) return false;
     const textRect = hoverEl.getBoundingClientRect();
@@ -2383,7 +2401,7 @@
   }
 
   function refreshHoverAtPoint(x, y, eventTarget = null) {
-    if (!enabled || dragging || isGoogleDocs || isAiSurface) return;
+    if (!enabled || dragging || isGoogleDocs || !usesGenericHover) return;
     if (hasActiveSelection()) {
       hideHoverBtn();
       return;
@@ -2414,7 +2432,7 @@
   // The paragraph, gutter, and button form one protected travel corridor. This
   // also supports diagonal movement from a tall right-to-left paragraph.
   document.addEventListener("mousemove", (e) => {
-    if (!enabled || dragging || isGoogleDocs || isAiSurface) return;
+    if (!enabled || dragging || isGoogleDocs || !usesGenericHover) return;
     lastHoverPoint = { x: e.clientX, y: e.clientY };
     if (hoverPressedEl) { cancelHide(); return; }
     lastHoverTarget = e.composedPath?.().find(node => node instanceof Element) || e.target;
@@ -2493,12 +2511,10 @@
   let aiHoverPoint = null;
 
   function isAfterAiActionBoundary(element, root) {
+    // Google AI answer chrome is marked data-niv-ignore by sites/google-ai.js.
     if (!isGoogleAiMode) return false;
-    const copyButton = root.querySelector("button[aria-label='Copy text']");
-    const boundary = copyButton?.closest("[data-ignore-copy]") || copyButton?.parentElement;
-    if (!boundary) return false;
-    if (boundary === element || boundary.contains(element)) return true;
-    return !!(boundary.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+    NivGoogleAi.prepare(root);
+    return !!element.closest(`[${NivGoogleAi.IGNORE_ATTR}]`);
   }
 
   function isAiControlOrCitation(element, root) {
@@ -2523,18 +2539,50 @@
       ...(root.matches?.(semanticSelector) ? [root] : []),
       ...root.querySelectorAll(semanticSelector)
     ].filter(element => normalizeWhitespace(element.innerText || element.textContent).length >= 2);
+    // Bold text counts as its own block only when it is the whole line, such
+    // as a section label. A bold word inside a sentence is part of that
+    // sentence's paragraph; giving it a control would steal the paragraph's.
+    const isStandaloneBold = (element, text) => {
+      const bold = element.matches?.("strong, b") ? element : element.querySelector?.("strong, b");
+      const boldText = normalizeWhitespace(bold?.innerText || bold?.textContent);
+      if (!boldText) return false;
+      const onlyBold = value => (normalizeWhitespace(value).replace(boldText, "")
+        .match(/[\p{L}\p{N}]/gu) || []).length <= 3;
+      if (!onlyBold(text)) return false;
+      let context = element;
+      while (context.parentElement && context !== root) {
+        let display = "block";
+        try { display = getComputedStyle(context).display; } catch (error) {}
+        if (display !== "inline" && display !== "contents") break;
+        context = context.parentElement;
+      }
+      return context === element || onlyBold(context.innerText || context.textContent);
+    };
     const generic = Array.from(root.querySelectorAll("div, span, strong, b")).filter(element => {
       // A short bold-only line can be a section label such as “C. Both, a
       // touch longer:”. It is readable inside a response even without a
       // direct text node on its enclosing div.
+      const text = normalizeWhitespace(element.innerText || element.textContent);
       const boldOnly = (element.matches?.("strong, b") || element.querySelector("strong, b")) &&
-        !element.querySelector("p, li, div, blockquote") &&
-        normalizeWhitespace(element.innerText || element.textContent).length >= 2;
+        !element.querySelector("p, li, div, blockquote") && text.length >= 2 &&
+        isStandaloneBold(element, text);
       const shortTextBlock = !boldOnly && hasOwnReadableText(element) &&
         !element.querySelector("p, li, div, blockquote, h1, h2, h3, h4, h5, h6");
-      if (!looksLikeProse(element, true) && !boldOnly && !shortTextBlock) return false;
+      // Google AI answers put each paragraph in a div whose text is entirely
+      // in inline runs (span, strong, mark) with no direct text node.
+      // An inline formula is a div shown inline-block; it does not split them.
+      const inlineTextBlock = isGoogleAiMode && !boldOnly && !shortTextBlock &&
+        element.matches?.("div") && text.length >= 2 &&
+        !Array.from(element.querySelectorAll("p, li, div, blockquote, ul, ol, table, pre, h1, h2, h3, h4, h5, h6"))
+          .some(child => {
+            try { return !getComputedStyle(child).display.startsWith("inline"); } catch (error) { return true; }
+          });
+      if (!looksLikeProse(element, true) && !boldOnly && !shortTextBlock && !inlineTextBlock) return false;
       try {
         const display = getComputedStyle(element).display;
+        // Google answers draw inline formulas as inline-block boxes inside a
+        // sentence; they belong to that sentence's paragraph.
+        if (isGoogleAiMode && !boldOnly && display.startsWith("inline-")) return false;
         // A standalone strong/span is often the entire subtitle. A containing
         // paragraph, when present, wins below to avoid duplicate controls.
         return display !== "none" && (display !== "inline" || boldOnly);
