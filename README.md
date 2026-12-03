@@ -13,6 +13,7 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 
 - Select text on a page and choose **Read selected text with Niv**, or
 - Copy text and press **Cmd+Shift+Y** (Mac) / **Ctrl+Shift+Y** (Windows) to hear it read. Press it again to stop. This works on any tab, including `chrome://` pages and the Chrome Web Store, where Niv's buttons cannot appear.
+- Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file with Niv…**).
 
 ## Gemini side panel
 
@@ -23,8 +24,6 @@ Chrome does not let extensions run inside its own Gemini panel (the **Ask Gemini
 3. Press the shortcut again to stop. Copying another answer and pressing it reads the new one.
 
 If nothing happens, open `chrome://extensions/shortcuts` and check that **Read copied text with Niv** has a shortcut. If it only fails while you are typing in the Gemini panel, set the shortcut there to **Global**. Gemini on gemini.google.com in a normal tab gets Niv's ▶ buttons as usual.
-- Copy text and press **Cmd+Shift+Y** (Mac) / **Ctrl+Shift+Y** (Windows) to hear it read.
-- Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file with Niv…**).
 
 ## Update
 
