@@ -15,6 +15,7 @@ updated: 2026-12-03
 - Round 4 (2026-12-03, David reloaded by hand; dev-reload.js now loaded): AI Mode paragraphs get their buttons (stale-footer fix confirmed). Two more gutter fixes in tts-player.js: an edge touch (<4px real overlap, MIN_CONTROL_OVERLAP 6 incl. 2px margin) is not a collision (f0bf717), and when a sidebar control still overlaps, safeButtonPosition shifts the ▶ right into the gap if it fits before the text (AI Mode sidebar ends at x=253, text starts at 290). Confirmed live: the ▶ shifts to x=254 beside the first AI Mode paragraph and click-to-read works; auto-reload (dev-reload.js) delivered that commit without a manual reload. claude-in-chrome sometimes flips back to Browser 2 (Torah Meirah profile): re-run select_browser for Main before each batch.
 - Round 5 (2026-12-03): AI Overview first paragraph gets its ▶ and click-to-read works with sentence + word highlight (source-chip fix confirmed). Google Docs confirmed: the player ▶ reads from the top with a moving word highlight on the canvas, and the hover ▶ beside a paragraph starts reading there and follows the page. A bare URL was read letter by letter: fixed (web addresses are spoken as the site name only, e.g. "youtube.com", and splitText no longer breaks a sentence at "?" or "." inside a URL or number). Not yet re-checked live.
 - main pushed to GitHub (97dff61). The `../niv-worktrees/` worktrees and the `niv/*` branches are removed (all were merged).
+- Round 6 (2026-12-03): built opt-in auto-read of new AI answers and a settings page (voice per language with preview, speed, auto-read switch). Tests 184/184.
 - Only thing left to check live: copy + Cmd+Shift+Y in the Ask Gemini panel (David tries it; if it fails, ask where focus was and suggest setting the shortcut to Global in chrome://extensions/shortcuts).
 - claude-in-chrome cannot inspect chrome-extension:// pages (Niv's file viewer). Use a read-only computer-use screenshot instead.
 
@@ -23,5 +24,5 @@ All confirmed fixed live: AI Mode bold-word paragraphs, Claude ▶ click, list-i
 
 ## Next (not started)
 - Quick cleanup: delete popup.html, popup.js and content.js; bump the version to 1.1. (mime_types_handler is already removed.)
-- A settings popup (speed and voice), an ON badge on the icon, a GIF in the README, splitting tts-player.js, and a GitHub Release.
+- An ON badge on the icon, a GIF in the README, splitting tts-player.js, and a GitHub Release.
 - The GitHub branches `experimentation` and `docs-issue-exploration` only have the old baseline commit and could be deleted.

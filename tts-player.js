@@ -877,11 +877,13 @@
     posFrac = await storage.get("ttsPos", null);
     setEnabled(enabled);
     watchForFrameEligibility();
+    setAutoRead(await storage.get("ttsAutoRead", false));
   })();
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.ttsEnabled) setEnabled(!!changes.ttsEnabled.newValue);
+    if (changes.ttsAutoRead) setAutoRead(!!changes.ttsAutoRead.newValue);
     if (changes.ttsPos) {
       posFrac = changes.ttsPos.newValue || null;
       if (enabled && !dragging) applyPosition();
@@ -2251,6 +2253,80 @@
     ]);
     restartCurrentChunk();
   };
+
+  /* ================= AUTO-READ NEW AI ANSWERS ================= */
+
+  // Opt-in (ttsAutoRead, off by default; right-click the Niv icon). Reads an
+  // AI answer that starts arriving while the page is open. Answers already on
+  // the page, and older chats that load in one piece, are never read, and an
+  // answer never interrupts something that is already playing.
+  const AUTO_READ_GROW_MS = 2500;   // a new answer starts empty, streams, or grows right after it appears
+  const AUTO_READ_SETTLE_MS = 1200; // Gemini / AI Mode: read once the text stops changing
+  let autoReadOn = false;
+  let autoReadTimer = 0;
+  let autoReadObserver = null;
+  let autoReadSeen = new WeakSet();
+  const autoReadCandidates = new Map();
+
+  function autoReadSupported() {
+    return (isGemini || isGoogleAiMode || isClaude || isChatGPT) && canOperateReaderHere();
+  }
+
+  function setAutoRead(value) {
+    autoReadOn = !!value;
+    clearInterval(autoReadTimer);
+    autoReadTimer = 0;
+    autoReadObserver?.disconnect();
+    autoReadObserver = null;
+    autoReadCandidates.clear();
+    if (!autoReadOn || !autoReadSupported()) return;
+    autoReadSeen = new WeakSet(siteAdapter.responseRoots());
+    let queued = false;
+    autoReadObserver = new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      setTimeout(() => { queued = false; autoReadScan(); }, 120);
+    });
+    autoReadObserver.observe(document.body || document.documentElement, { childList: true, subtree: true });
+    autoReadTimer = setInterval(autoReadScan, 500);
+  }
+
+  function autoReadScan(now = Date.now()) {
+    if (!autoReadOn) return;
+    for (const root of siteAdapter.responseRoots()) {
+      if (autoReadSeen.has(root)) continue;
+      autoReadSeen.add(root);
+      const text = readRootText(root);
+      const streaming = !!chatSites?.isStreaming(root);
+      autoReadCandidates.set(root, {
+        text, firstText: text, firstSeen: now, changedAt: now,
+        fresh: streaming || !text
+      });
+    }
+    for (const [root, candidate] of autoReadCandidates) {
+      if (!root.isConnected) { autoReadCandidates.delete(root); continue; }
+      const text = readRootText(root);
+      if (text !== candidate.text) {
+        candidate.text = text;
+        candidate.changedAt = now;
+        if (now - candidate.firstSeen <= AUTO_READ_GROW_MS) candidate.fresh = true;
+      }
+      if (!candidate.fresh) {
+        if (now - candidate.firstSeen > AUTO_READ_GROW_MS) autoReadCandidates.delete(root);
+        continue;
+      }
+      if (!text) continue;
+      const followsStream = isClaude || isChatGPT;
+      const ready = followsStream
+        ? !chatSites.isStreaming(root) || chatSites.stableEnd(text) > 0
+        : now - candidate.changedAt >= AUTO_READ_SETTLE_MS;
+      if (!ready) continue;
+      autoReadCandidates.delete(root);
+      // Something is already playing (or the user just pressed Play): leave it.
+      if (!enabled || isPlaying || isStarting || remotePlaybackActive) continue;
+      startPlayback(text, 0, root, followsStream).catch(() => {});
+    }
+  }
 
   /* ================= DRAG TO MOVE ================= */
 

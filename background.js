@@ -4,6 +4,7 @@ const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
 const READ_LINKED_FILE_MENU = "niv-read-linked-file";
 const OPEN_FILE_MENU = "niv-open-file";
+const AUTO_READ_MENU = "niv-auto-read";
 const nativePdfBypassTabs = new Set();
 const pagePlaybackOwners = new Map();
 const embeddedDocsFrames = new Map();
@@ -182,18 +183,30 @@ function getVoiceConfig(text, voiceMode, voiceIndex, detectedLanguage) {
   return VOICES[0];
 }
 
-async function getVoiceOptions(text, detectedLanguage) {
-  const settings = await chrome.storage.local.get(["ttsSpeed", "ttsVoice", "ttsVoiceMode"]);
+// Downloaded Enhanced / Premium versions of a voice sound far better; when a
+// voice exists in several versions, use the best one.
+function voiceQuality(voice) {
+  const name = String(voice?.voiceName || "");
+  if (/premium|neural|natural/i.test(name)) return 0;
+  if (/enhanced/i.test(name)) return 1;
+  return 2;
+}
+
+async function getVoiceOptions(text, detectedLanguage, forceAuto = false) {
+  const settings = await chrome.storage.local.get(["ttsSpeed", "ttsVoice", "ttsVoiceMode", "ttsPreferredVoices"]);
   const speed = Number.isFinite(settings.ttsSpeed) ? settings.ttsSpeed : 1;
   const voiceIndex = Number.isInteger(settings.ttsVoice) ? settings.ttsVoice : 0;
-  const voiceMode = settings.ttsVoiceMode === "manual" ? "manual" : "auto";
+  const voiceMode = !forceAuto && settings.ttsVoiceMode === "manual" ? "manual" : "auto";
   const config = getVoiceConfig(text, voiceMode, voiceIndex, detectedLanguage);
-  const voices = await chrome.tts.getVoices();
+  const voices = [...await chrome.tts.getVoices()].sort((a, b) => voiceQuality(a) - voiceQuality(b));
   const wantedNames = config.matchNames.map(normalize);
   const languagePrefix = config.lang.split("-")[0].toLowerCase();
   const matchingName = voice => wantedNames.some(name => normalize(voice.voiceName).includes(name));
   const matchingLanguage = voice => (voice.lang || "").toLowerCase().startsWith(languagePrefix);
+  // A voice the user picked for this language in Niv's settings wins in Auto.
+  const preferredName = voiceMode === "auto" ? settings.ttsPreferredVoices?.[languagePrefix] : "";
   const voice =
+    (preferredName && voices.find(candidate => candidate.voiceName === preferredName)) ||
     voices.find(candidate => matchingLanguage(candidate) && matchingName(candidate)) ||
     voices.find(matchingLanguage) ||
     voices[0];
@@ -427,8 +440,29 @@ function installContextMenus() {
       title: "Open a file with Niv…",
       contexts: ["action"]
     });
+    // Off unless the user ticks it; the same switch is in Niv's settings.
+    chrome.contextMenus.create({
+      id: AUTO_READ_MENU,
+      title: "Read new AI answers aloud",
+      type: "checkbox",
+      checked: false,
+      contexts: ["action"]
+    });
+    chrome.storage.local.get("ttsAutoRead").then(syncAutoReadMenu).catch(() => {});
   });
 }
+
+function syncAutoReadMenu(settings) {
+  chrome.contextMenus.update(AUTO_READ_MENU, { checked: !!settings?.ttsAutoRead }, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === "local" && changes.ttsAutoRead) {
+    syncAutoReadMenu({ ttsAutoRead: changes.ttsAutoRead.newValue });
+  }
+});
 
 function getHeader(headers, name) {
   const header = (headers || []).find(item => item.name?.toLowerCase() === name.toLowerCase());
@@ -561,6 +595,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     return;
   }
 
+  if (info.menuItemId === AUTO_READ_MENU) {
+    await chrome.storage.local.set({ ttsAutoRead: !!info.checked });
+    return;
+  }
   if (info.menuItemId === OPEN_FILE_MENU) {
     await chrome.tabs.create({ url: getFileReaderUrl() });
     return;
@@ -613,6 +651,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === "STOP_BACKGROUND_TTS") chrome.tts.stop();
+  // Settings page: hear a language's voice exactly as Niv will choose it.
+  if (message?.type === "PREVIEW_VOICE" && typeof message.text === "string" &&
+      String(sender.url || "").startsWith(chrome.runtime.getURL("options.html"))) {
+    getVoiceOptions(message.text, message.language || null, true).then(options => {
+      chrome.tts.stop();
+      chrome.tts.speak(message.text.slice(0, 200), options);
+    }).catch(() => {});
+    return false;
+  }
   if (message?.type === "OPEN_PDF_READER" && message.url && sender.tab?.id) {
     openPdfReader(sender.tab.id, message.url);
   }

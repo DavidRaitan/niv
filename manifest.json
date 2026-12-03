@@ -14,7 +14,9 @@
     "tts",
     "webRequest"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -26,16 +28,30 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["language-utils.js", "reading-geometry.js", "follow-controller.js", "docs-reader.js", "sites/google-ai.js", "sites/chat-sites.js", "tts-player.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "language-utils.js",
+        "reading-geometry.js",
+        "follow-controller.js",
+        "docs-reader.js",
+        "sites/google-ai.js",
+        "sites/chat-sites.js",
+        "tts-player.js"
+      ],
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true,
       "match_origin_as_fallback": true
     },
     {
-      "matches": ["https://docs.google.com/document/*"],
-      "js": ["docs-canvas.js"],
+      "matches": [
+        "https://docs.google.com/document/*"
+      ],
+      "js": [
+        "docs-canvas.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": true
@@ -58,5 +74,9 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
   }
 }

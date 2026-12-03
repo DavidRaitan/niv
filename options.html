@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Niv settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="settings">
+    <label class="row">
+      <span class="text">
+        <span class="name">Read new AI answers aloud</span>
+        <span class="hint">ChatGPT, Claude, Gemini and Google AI Mode. Never interrupts what is already playing.</span>
+      </span>
+      <input type="checkbox" id="auto-read" class="switch">
+    </label>
+
+    <div class="row">
+      <span class="text">
+        <span class="name">Speed</span>
+      </span>
+      <span class="speed">
+        <input type="range" id="speed" min="0.25" max="5" step="0.05" aria-label="Speed">
+        <output id="speed-value" for="speed"></output>
+      </span>
+    </div>
+
+    <section class="voices" aria-labelledby="voices-title">
+      <div class="text">
+        <span class="name" id="voices-title">Voices</span>
+        <span class="hint">Niv switches voice by language when the player says “Auto”.</span>
+      </div>
+      <div id="voice-rows"></div>
+    </section>
+
+    <p class="footer">
+      Read copied text: <kbd id="shortcut">⌘⇧Y</kbd>
+      <button type="button" class="link" id="shortcuts">Change</button>
+    </p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -11,6 +11,7 @@ updated: 2026-12-03
 
 - 2026-12-03: An unpacked Niv reloads itself when its files change (`dev-reload.js`: checks every 30 s with chrome.alarms, only when chrome.management.getSelf says installType "development"). Why: David wants Claude to keep improving and testing Niv in his real Chrome without asking him to click reload each time, and Claude cannot click on chrome://extensions (claude-in-chrome blocks chrome:// pages; computer-use gives Chrome read-only access).
 - 2026-12-03: David's standing OK: Claude may test in his Main Chrome and keep iterating ("keep perpetual improvement until we get everything we wanted").
+- 2026-12-03: David's standing rule: build whatever is clearly valuable without asking each time ("If you think it's valuable, build it"), then tell him when it's finished. Keep the UX simple: never make the floating player bulkier or the toolbar icon's click more confusing; optional features are off by default and live in the icon's right-click menu or the Options page.
 
 ## Good to know
 - If the Web Store is wanted later, first add a privacy policy (Niv reads page text and the clipboard), explain the broad permissions (`<all_urls>`, webRequest, clipboardRead), add a 1280×800 screenshot, and remove mime_types_handler.

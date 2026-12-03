@@ -1,0 +1,111 @@
+// Niv settings: opened from "Options" when right-clicking the Niv icon.
+// Everything here is stored in chrome.storage.local, which the player and the
+// background read and follow live, so changes apply without a reload.
+(function () {
+  "use strict";
+
+  const LANGUAGES = [
+    { code: "en", language: "en-US", label: "English", sample: "This is how Niv will read English." },
+    { code: "he", language: "he-IL", label: "Hebrew", sample: "כך ניב יקרא טקסט בעברית." },
+    { code: "es", language: "es-ES", label: "Spanish", sample: "Así leerá Niv un texto en español." }
+  ];
+
+  const $ = id => document.getElementById(id);
+  const autoRead = $("auto-read");
+  const speed = $("speed");
+  const speedValue = $("speed-value");
+  const voiceRows = $("voice-rows");
+
+  // Better voices first: Chrome's online voices and the downloadable
+  // Enhanced / Premium versions sound far more natural than the defaults.
+  function quality(voice) {
+    const name = String(voice.voiceName || "");
+    if (/premium|neural|natural/i.test(name)) return 0;
+    if (/enhanced/i.test(name)) return 1;
+    if (/^google /i.test(name)) return 2;
+    return 3;
+  }
+
+  function voicesFor(voices, code) {
+    return voices
+      .filter(voice => String(voice.lang || "").toLowerCase().startsWith(code))
+      .sort((a, b) => quality(a) - quality(b) || a.voiceName.localeCompare(b.voiceName));
+  }
+
+  function showSpeed(value) {
+    speedValue.textContent = Number(value).toFixed(2) + "×";
+  }
+
+  async function render() {
+    const settings = await chrome.storage.local.get(["ttsAutoRead", "ttsSpeed", "ttsPreferredVoices"]);
+    autoRead.checked = !!settings.ttsAutoRead;
+    speed.value = Number.isFinite(settings.ttsSpeed) ? settings.ttsSpeed : 1;
+    showSpeed(speed.value);
+
+    const preferred = settings.ttsPreferredVoices || {};
+    const voices = await chrome.tts.getVoices();
+    voiceRows.textContent = "";
+    for (const language of LANGUAGES) {
+      const options = voicesFor(voices, language.code);
+      if (!options.length) continue;
+      const row = document.createElement("div");
+      row.className = "voice";
+      const id = "voice-" + language.code;
+      const label = document.createElement("label");
+      label.htmlFor = id;
+      label.textContent = language.label;
+      const select = document.createElement("select");
+      select.id = id;
+      select.append(new Option("Niv's choice", ""));
+      for (const voice of options) select.append(new Option(voice.voiceName, voice.voiceName));
+      select.value = options.some(voice => voice.voiceName === preferred[language.code])
+        ? preferred[language.code] : "";
+      select.onchange = async () => {
+        const current = (await chrome.storage.local.get("ttsPreferredVoices")).ttsPreferredVoices || {};
+        if (select.value) current[language.code] = select.value;
+        else delete current[language.code];
+        await chrome.storage.local.set({ ttsPreferredVoices: current });
+        preview(language);
+      };
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "preview";
+      play.textContent = "▶";
+      play.title = "Hear this voice";
+      play.setAttribute("aria-label", "Hear the " + language.label + " voice");
+      play.onclick = () => preview(language);
+      row.append(label, select, play);
+      voiceRows.append(row);
+    }
+  }
+
+  // The background picks the voice exactly as it will when reading, so the
+  // preview always matches (including "Niv's choice").
+  function preview(language) {
+    chrome.runtime.sendMessage({ type: "PREVIEW_VOICE", text: language.sample, language: language.language })
+      .catch(() => {});
+  }
+
+  autoRead.onchange = () => chrome.storage.local.set({ ttsAutoRead: autoRead.checked });
+  speed.oninput = () => {
+    showSpeed(speed.value);
+    chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
+  };
+  $("shortcuts").onclick = () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+  chrome.commands?.getAll?.(commands => {
+    const shortcut = commands.find(command => command.name === "read-copied-text")?.shortcut;
+    $("shortcut").textContent = shortcut || "not set";
+  });
+
+  // Keep the page in step when the icon menu or the player changes a setting.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes.ttsAutoRead) autoRead.checked = !!changes.ttsAutoRead.newValue;
+    if (changes.ttsSpeed && document.activeElement !== speed) {
+      speed.value = changes.ttsSpeed.newValue;
+      showSpeed(speed.value);
+    }
+  });
+
+  render();
+})();

@@ -13,6 +13,8 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 
 - Select text on a page and choose **Read selected text with Niv**, or
 - Copy text and press **Cmd+Shift+Y** (Mac) / **Ctrl+Shift+Y** (Windows) to hear it read. Press it again to stop. This works on any tab, including `chrome://` pages and the Chrome Web Store, where Niv's buttons cannot appear.
+- Optional: right-click the Niv icon and tick **Read new AI answers aloud** to hear each new ChatGPT, Claude, Gemini or Google AI Mode answer as it arrives (off by default; it never interrupts what is already playing).
+- Settings: right-click the Niv icon → **Options** to pick the voice for each language (with a ▶ to hear it) and the speed.
 - Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file with Niv…**).
 
 ## Gemini side panel
