@@ -11,7 +11,14 @@ Four agents are working in `../niv-worktrees/<name>` on branch `niv/<name>`, all
 - `file-types`: .txt, .md, .csv, .json, .log, code and .srt/.vtt reading (.docx and .epub if clean), the file:// access note in the README, and removing mime_types_handler.
 - `docs-reading`: Google Docs reading quality.
 - `gemini-panel`: Chrome's own Gemini side panel. It checks whether Niv can run there; if not, it makes the Cmd+Shift+Y copied-text fallback smooth and documents it in the README.
-When they finish: merge each branch into main, run all tests, run real-Chrome checks (AI Mode, AI Overview, ChatGPT, Claude, a .txt file, a Google Doc), push, and remove the worktrees.
+Status 2026-12-03 (later):
+- Done and committed: `docs-reading` (197b23e), `gemini-panel` (5e797c7), `file-types` (cd02d7b), `google-ai` (8b54eb4).
+- `google-ai` follow-up in progress: keep the generic hover ▶ on Google results pages that have no AI Overview (the first version turned it off on all search pages).
+- `chat-sites` is still running. It has the real ChatGPT DOM facts and the Claude "▶ click doesn't play" bug.
+- Integration branch `niv/integration` (worktree `../niv-worktrees/integration`) has docs-reading, gemini-panel and file-types merged (README conflict fixed by hand) and 136/136 tests pass. Still to merge: google-ai and chat-sites. Expect conflicts in tts-player.js, manifest.json content_scripts order, and tests/manifest.test.js.
+- Then fast-forward main to integration, so Chrome loads it from my-extension. David reloads Niv in chrome://extensions. Real-Chrome checks on the Main profile: AI Mode with bold paragraphs, AI Overview, ChatGPT, Claude ▶ click, a .txt/.md/.csv file, a Google Doc, and copy + Cmd+Shift+Y in the Ask Gemini panel. Then push and remove the worktrees.
+
+Original plan: when they finish, merge each branch into main, run all tests, run real-Chrome checks (AI Mode, AI Overview, ChatGPT, Claude, a .txt file, a Google Doc), push, and remove the worktrees.
 
 ## Open bugs found in real Chrome (2026-12-03)
 1. AI Mode: no ▶ on a paragraph that contains bold words (cause found; sent to the google-ai agent).
