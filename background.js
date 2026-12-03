@@ -391,10 +391,13 @@ chrome.runtime.onStartup.addListener(installContextMenus);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === READ_SELECTION_MENU && info.selectionText) {
-    if (/^https:\/\/docs\.google\.com\/document\//.test(tab?.url || "") && Number.isInteger(tab?.id)) {
+    // The document may be the page itself or embedded in another page.
+    const docsFrame = /^https:\/\/docs\.google\.com\/document\//.test(info.frameUrl || "")
+      ? info.frameId : /^https:\/\/docs\.google\.com\/document\//.test(tab?.url || "") ? 0 : null;
+    if (Number.isInteger(docsFrame) && Number.isInteger(tab?.id)) {
       try {
         const response = await chrome.tabs.sendMessage(tab.id,
-          { type: "READ_DOCS_SELECTION", text: info.selectionText }, { frameId: 0 });
+          { type: "READ_DOCS_SELECTION", text: info.selectionText }, { frameId: docsFrame });
         if (response?.accepted) return;
       } catch (_) {}
     }
@@ -472,24 +475,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       `https://docs.google.com/document/d/${docId}/export?${params}`,
       `https://docs.google.com/document/u/${account}/d/${docId}/export?${params}`
     ];
-    (async () => {
-      for (const url of urls) {
-        try {
-          const response = await fetch(url, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(6000) });
-          if (!response.ok) continue;
-          const text = await response.text();
-          if (text && !/^\s*</.test(text)) {
-            sendResponse({ text });
-            return;
-          }
-        } catch (error) {
-        }
-      }
-      sendResponse({ text: "" });
-    })();
+    fetchGoogleDocText(urls).then(sendResponse);
     return true;
   }
 });
+
+// Try each export URL and report a specific reason when none works, so the
+// page can tell the user what to do instead of a vague failure. Long
+// documents can take well over 6 seconds to export.
+async function fetchGoogleDocText(urls, timeout = 25000) {
+  let error = "network";
+  const rank = ["network", "timeout", "notfound", "signin", "forbidden"];
+  const note = reason => { if (rank.indexOf(reason) > rank.indexOf(error)) error = reason; };
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(timeout) });
+      if (!response.ok) {
+        note(response.status === 403 ? "forbidden" : response.status === 401 ? "signin" : response.status === 404 ? "notfound" : "network");
+        continue;
+      }
+      const text = await response.text();
+      // A sign-in or "no access" page comes back as HTML.
+      if (/^\s*</.test(text)) { note("signin"); continue; }
+      return text ? { text } : { text: "", error: "empty" };
+    } catch (failure) {
+      const timedOut = failure?.name === "TimeoutError";
+      note(timedOut ? "timeout" : "network");
+      if (timedOut) break; // the other address would only double the wait
+    }
+  }
+  return { text: "", error };
+}
 
 chrome.tabs.onRemoved.addListener(tabId => {
   embeddedDocsFrames.delete(tabId);
