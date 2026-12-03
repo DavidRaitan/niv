@@ -1,0 +1,23 @@
+---
+name: architecture
+description: How Niv's files fit together, site detection, the paragraph play buttons, and real-site DOM facts. Read before changing reading, highlighting or site support.
+updated: 2026-12-03
+---
+
+## Must know
+- `tts-player.js` (~2700 lines) is the main content script, running on all URLs and all frames. It holds the site flags (~line 111: isGemini, isClaude, isGoogleAiMode), the site reading roots (~1086-1260, plus the `siteAdapter` object), highlighting (CSS Highlights `niv-chunk` and `niv-word`), the floating player and the ▶ buttons.
+- Load order (pinned by tests/manifest.test.js): language-utils, reading-geometry, follow-controller, docs-reader, tts-player. docs-canvas.js runs in the MAIN world on docs.google.com/document/*.
+- `background.js` holds speech (chrome.tts plus settings ttsSpeed, ttsVoice, ttsVoiceMode in storage.local), the right-click menus ("Read selected text with Niv", "Stop Niv reading"), Cmd+Shift+Y (read copied text, through offscreen.js clipboard access), and turning on/off from the toolbar icon (`ttsEnabled`). It opens PDFs by listening with webRequest for application/pdf and redirecting to pdf-viewer.html (vendor/pdfjs).
+- `mime_types_handler` in manifest.json does nothing: Chrome allows it only for allowlisted extensions.
+- There are two kinds of ▶ button:
+  - Generic pages: one floating `#niv-tts-hover-button` that moves to the hovered paragraph (`getHoverTarget`).
+  - AI pages (`isAiSurface` = Gemini, AI Mode or Claude): one `.niv-ai-paragraph-button` per block, chosen by `getAiReadableBlocks`.
+- `popup.html`, `popup.js` and `content.js` are unused leftovers from the starter template.
+
+## Good to know (DOM checked live in real Chrome on 2026-12-03)
+- **ChatGPT** no longer uses `data-message-author-role` or `.markdown`. An answer root is `[data-chatgpt-assistant-response]` (also `[data-response-body=<msgId>]` and `[data-dil-response]`). Paragraphs are `p[data-d-component=text]`. A turn's state is `[data-talvt-turn-state=complete]`, which can be used to detect a reply still being written. ChatGPT is not an AI surface yet, but the generic hover ▶ works there: reading and highlighting worked when tested.
+- **Google AI Mode**: roots are `[data-container-id]` containing `button[aria-label='Copy text']` (English only, so fragile). Bug: `getAiReadableBlocks` treats inline bold words as their own blocks, so a paragraph that contains bold words gets no ▶ (the buttons go to the bold words).
+- **AI Overview** on normal search results is not detected as an AI surface. The generic hover ▶ still appears next to its text.
+- **Claude** (claude.ai/chat): a ▶ appears per paragraph and per list item, but clicking it did not start playback when tested on 2026-12-03 (the click reached the button; the cause is not found yet).
+- On list items, the ▶ sits on top of the bullet dot (seen on ChatGPT and Claude).
+- The Gemini side-panel code (`isGeminiSidePanelDocument`) only covers Gemini inside a nested frame. Chrome's own "Ask Gemini" panel (glic, the toolbar button) runs as privileged WebContents (kGlicNoWebview is on by default). Chromium never delivers extension content scripts there (user_script_loader.cc, script_injection_tracker.cc), so Niv can never inject into it. The supported route is copying the answer, then pressing Cmd+Shift+Y (built on branch niv/gemini-panel: paste-based clipboard read in offscreen.js, plus `cleanCopiedText` in background.js to strip Markdown; pressing it again stops).
