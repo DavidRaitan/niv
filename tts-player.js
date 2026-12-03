@@ -2358,13 +2358,16 @@
   // real overlap.
   const MIN_CONTROL_OVERLAP = 6;
 
-  function overlapsPageControl(position, size) {
+  // The right edge of the rightmost reachable page control under a gutter
+  // control at this position, or null when the spot is free.
+  function blockingControlRight(position, size) {
     const candidate = {
       left: position.left - 2,
       right: position.left + size + 2,
       top: position.top - 2,
       bottom: position.top + size + 2
     };
+    let blockRight = null;
     for (const control of document.querySelectorAll(INTERACTIVE_SELECTOR)) {
       if (control === hoverBtn || control.closest?.(
         "#niv-tts-player, #niv-tts-hover-button, .niv-ai-paragraph-button"
@@ -2375,10 +2378,16 @@
         const overlapX = Math.min(candidate.right, rect.right) - Math.max(candidate.left, rect.left);
         const overlapY = Math.min(candidate.bottom, rect.bottom) - Math.max(candidate.top, rect.top);
         if (rect.width > 0 && rect.height > 0 && overlapX >= MIN_CONTROL_OVERLAP &&
-            overlapY >= MIN_CONTROL_OVERLAP && controlReachableIn(control, candidate, rect)) return true;
+            overlapY >= MIN_CONTROL_OVERLAP && controlReachableIn(control, candidate, rect)) {
+          blockRight = Math.max(blockRight ?? rect.right, rect.right);
+        }
       }
     }
-    return false;
+    return blockRight;
+  }
+
+  function overlapsPageControl(position, size) {
+    return blockingControlRight(position, size) !== null;
   }
 
   // A control can have a box yet be unreachable: Claude keeps a sidebar
@@ -2405,7 +2414,13 @@
     const position = NivGeometry.buttonPosition(
       rect, false, size, document.documentElement.clientWidth, innerHeight
     );
-    return overlapsPageControl(position, size) ? null : position;
+    const blockRight = blockingControlRight(position, size);
+    if (blockRight === null) return position;
+    // A sidebar can end just left of the text (Google AI Mode). If the gap
+    // between them still fits the control, move it right into that gap.
+    const shifted = { left: Math.ceil(blockRight) + 1, top: position.top };
+    if (shifted.left + size > rect.left + 2) return null;
+    return overlapsPageControl(shifted, size) ? null : shifted;
   }
 
   function positionHoverBtn(el) {
