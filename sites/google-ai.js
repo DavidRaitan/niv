@@ -24,6 +24,8 @@
   // Marks content hidden with display:none (an unopened feedback form). It
   // is re-checked on every prepare(), because it can be opened later.
   const HIDDEN_VALUE = "google-ai-hidden";
+  // Marks footer text and follow-up chips. Re-decided on every prepare().
+  const LAYOUT_VALUE = "google-ai-layout";
   const ANSWER = "[data-container-id='main-col']";
   const AI_SUBTREE = "[data-subtree*='aimc']";
   const TURN = "[data-scope-id='turn']";
@@ -121,7 +123,7 @@
       while (line.parentElement && line.parentElement !== answer &&
           readableText(line.parentElement) === text) line = line.parentElement;
       const display = styleOf(line)?.display || "inline";
-      if (!/^(inline|contents)$/.test(display)) mark(line);
+      if (!/^(inline|contents)$/.test(display)) mark(line, LAYOUT_VALUE);
     }
   }
 
@@ -169,6 +171,12 @@
     for (const element of answer.querySelectorAll(`[${IGNORE_ATTR}='${HIDDEN_VALUE}']`)) {
       if (styleOf(element)?.display !== "none") element.removeAttribute(IGNORE_ATTR);
     }
+    // Footer and follow-up-chip marks depend on how much text surrounds them.
+    // While an answer streams in, its wrapper can hold only the action bar,
+    // so the whole wrapper looks like footer. Decide them afresh every time.
+    for (const element of answer.querySelectorAll(`[${IGNORE_ATTR}='${LAYOUT_VALUE}']`)) {
+      element.removeAttribute(IGNORE_ATTR);
+    }
     for (const element of answer.querySelectorAll(CHROME)) mark(element);
     for (const element of answer.querySelectorAll("*")) {
       if (checkedElements.has(element)) continue;
@@ -184,7 +192,7 @@
     const actionBars = Array.from(answer.querySelectorAll("[data-ignore-copy]")).filter(hasButton);
     for (const bar of actionBars) {
       const footer = findFooter(bar, answer);
-      if (footer !== bar && readableText(footer).length <= FOOTER_MAX_TEXT) mark(footer);
+      if (footer !== bar && readableText(footer).length <= FOOTER_MAX_TEXT) mark(footer, LAYOUT_VALUE);
     }
     return answer;
   }

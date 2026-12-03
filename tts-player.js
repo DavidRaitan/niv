@@ -2366,10 +2366,28 @@
         "#niv-tts-player, #niv-tts-hover-button, .niv-ai-paragraph-button"
       )) continue;
       for (const rect of control.getClientRects?.() || []) {
-        if (rect.width > 0 && rect.height > 0 && NivGeometry.intersects(candidate, rect)) return true;
+        if (rect.width > 0 && rect.height > 0 && NivGeometry.intersects(candidate, rect) &&
+            controlReachableIn(control, candidate, rect)) return true;
       }
     }
     return false;
+  }
+
+  // A control can have a box yet be unreachable: Claude keeps a sidebar
+  // "More options" button inside a zero-width, overflow-hidden wrapper right
+  // beside the chat column. Only a control the pointer can actually hit in
+  // the overlap blocks the gutter. Without hit testing, stay conservative.
+  function controlReachableIn(control, candidate, rect) {
+    if (typeof document.elementsFromPoint !== "function") return true;
+    const x = (Math.max(candidate.left, rect.left) + Math.min(candidate.right, rect.right)) / 2;
+    const y = (Math.max(candidate.top, rect.top) + Math.min(candidate.bottom, rect.bottom)) / 2;
+    let hits;
+    try { hits = document.elementsFromPoint(x, y); } catch (error) { return true; }
+    const hit = hits.find(element => !element.closest?.(
+      "#niv-tts-player, #niv-tts-hover-button, .niv-ai-paragraph-button"
+    ));
+    if (!hit) return true;
+    return control === hit || control.contains(hit);
   }
 
   function safeButtonPosition(rect, size) {
@@ -2650,7 +2668,14 @@
         element.matches?.("div") && text.length >= 2 &&
         !Array.from(element.querySelectorAll("p, li, div, blockquote, ul, ol, table, pre, h1, h2, h3, h4, h5, h6"))
           .some(child => {
-            try { return !getComputedStyle(child).display.startsWith("inline"); } catch (error) { return true; }
+            // A source chip is a button holding a flex div; it sits inline
+            // at the end of the sentence and does not split the paragraph.
+            const owner = child.closest(`${INTERACTIVE_SELECTOR}, [data-niv-ignore]`);
+            if (owner && element.contains(owner) && owner !== element) return false;
+            try {
+              const display = getComputedStyle(child).display;
+              return display !== "none" && !display.startsWith("inline");
+            } catch (error) { return true; }
           });
       if (!looksLikeProse(element, true) && !boldOnly && !shortTextBlock && !inlineTextBlock) return false;
       try {

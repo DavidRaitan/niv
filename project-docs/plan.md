@@ -5,9 +5,14 @@ updated: 2026-12-03
 ---
 
 ## Must know: status (2026-12-03, evening)
-- All five agent branches (docs-reading, gemini-panel, file-types, google-ai, chat-sites) are merged through `niv/integration` into main at 675e9dc. 172/172 tests pass. Not pushed to GitHub yet.
-- Next: David reloads Niv in chrome://extensions (Main profile). Then real-Chrome checks on the Main profile: AI Mode with bold paragraphs, AI Overview and normal results, ChatGPT, the Claude ▶ click, a .txt/.md/.csv file, a Google Doc, and copy + Cmd+Shift+Y in the Ask Gemini panel. Then push main and remove `../niv-worktrees/` and the `niv/*` branches.
-- If Cmd+Shift+Y does nothing in the Gemini panel: check whether focus was in the panel; try setting the shortcut to Global in chrome://extensions/shortcuts.
+- All five agent branches are merged into main (675e9dc). Real-Chrome round 2 on the Main profile, after David reloaded Niv:
+  - Works: the Claude ▶ click (reads and highlights); normal Google results hover ▶; AI Overview bullets ▶; the .txt file viewer (rfc1149.txt opened as "Text · 435 words ready").
+  - Found and fixed in tts-player.js / sites/google-ai.js (tests 174/174), NOT yet confirmed live (needs another Niv reload):
+    1. Claude and ChatGPT: ▶ missing on paragraphs whose gutter lines up with a hidden sidebar button (clipped in a zero-width overflow-hidden wrapper). Fix: `controlReachableIn` in overlapsPageControl, which hit-tests with elementsFromPoint, so only a control the pointer can reach blocks the gutter.
+    2. AI Mode: no ▶ at all. prepare() ran while the answer streamed, when the wrapper held only the Copy bar, and marked the whole wrapper as footer; the mark stuck. Fix: footer and follow-up-chip marks use value `google-ai-layout` and are re-decided on every prepare().
+    3. AI Overview: the first paragraph had no ▶, because its source chip (button > flex div) counted as a paragraph break in getAiReadableBlocks. Fix: block children inside a control or an ignored element are skipped.
+- Still to check live: the three fixes above, ChatGPT ▶ click and reading, a Google Doc, and copy + Cmd+Shift+Y in the Ask Gemini panel (David tries it; if it fails, ask where focus was and suggest setting the shortcut to Global in chrome://extensions/shortcuts). Then push main and remove `../niv-worktrees/` and the `niv/*` branches.
+- claude-in-chrome cannot inspect chrome-extension:// pages (Niv's file viewer). Use a read-only computer-use screenshot instead.
 
 ## Open bugs found in real Chrome (2026-12-03)
 All four have a fix in main (675e9dc), not yet confirmed in real Chrome:

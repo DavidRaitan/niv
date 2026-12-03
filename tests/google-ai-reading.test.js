@@ -314,3 +314,34 @@ test("AI Mode still uses only its paragraph buttons inside answers", () => {
   const page = aiModeTurn({ question: "q", answerHtml: secondAnswer }) + results;
   assert.equal(hoverTarget(page, ".snippet", "mode"), null);
 });
+
+test("an answer that was only its action bar while streaming is read once its text arrives", () => {
+  // Seen live (2026-12-03): prepare() ran while the answer wrapper held only
+  // the Copy/feedback bar, marked the whole wrapper as footer, and the mark
+  // stayed after the text streamed in, so AI Mode got no paragraph buttons.
+  const doc = parseHTML(aiModeTurn({ question: "how do bees make honey", answerHtml: "" }));
+  assert.equal(GoogleAi.responseRoots(doc).length, 0, "nothing readable yet");
+  const wrapper = doc.querySelector("[data-container-id='6']");
+  const paragraph = doc.createElement("div");
+  const span = doc.createElement("span");
+  span.textContent = "Bees make honey by collecting flower nectar and evaporating its water.";
+  paragraph.appendChild(span);
+  wrapper.appendChild(paragraph);
+  const roots = GoogleAi.responseRoots(doc);
+  assert.equal(roots.length, 1);
+  assert.equal(spokenText(doc, roots[0]),
+    "Bees make honey by collecting flower nectar and evaporating its water.");
+});
+
+test("an AI Overview paragraph ending in a source chip still gets its control", () => {
+  // Seen live (2026-12-03): the chip is a button (inline-block) holding a
+  // flex div. That div used to count as a paragraph break, so the first
+  // AI Overview paragraph got no play button.
+  const { blocks } = readableBlocks(aiModeTurn({ question: "why is the sky blue", answerHtml:
+    `<div class="para"><span>The sky looks blue because </span><mark><span>gases scatter short ` +
+    `blue wavelengths of sunlight in all directions</span></mark><span>. </span>` +
+    `<span><span><button aria-label="View related links" style="display:inline-block">` +
+    `<div style="display:flex"><span>NASA Space Place +1</span></div></button></span></span></div>`
+  }).replace('data-container-id="main-col"', 'data-container-id="main-col" data-test-root=""'));
+  assert.deepEqual(blocks.map(block => block.className), ["para"]);
+});
