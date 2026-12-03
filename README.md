@@ -11,7 +11,7 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 
 ## Use
 
-- Select text on a page and choose **Niv** from the right-click menu, or
+- Select text on a page and choose **Read selected text with Niv**, or
 - Copy text and press **Cmd+Shift+Y** (Mac) / **Ctrl+Shift+Y** (Windows) to hear it read.
 
 ## Update
