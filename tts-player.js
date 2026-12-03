@@ -2354,6 +2354,10 @@
       (text.length >= 40 || wordCount >= 6 || /[.!?…。！？]["'”’\])}]*$/u.test(text));
   }
 
+  // In px, including the 2px margin around the control: at least 4px of
+  // real overlap.
+  const MIN_CONTROL_OVERLAP = 6;
+
   function overlapsPageControl(position, size) {
     const candidate = {
       left: position.left - 2,
@@ -2366,8 +2370,12 @@
         "#niv-tts-player, #niv-tts-hover-button, .niv-ai-paragraph-button"
       )) continue;
       for (const rect of control.getClientRects?.() || []) {
-        if (rect.width > 0 && rect.height > 0 && NivGeometry.intersects(candidate, rect) &&
-            controlReachableIn(control, candidate, rect)) return true;
+        // A touch at the edge is not a collision: Google AI Mode's sidebar
+        // ends a pixel from where the gutter control starts.
+        const overlapX = Math.min(candidate.right, rect.right) - Math.max(candidate.left, rect.left);
+        const overlapY = Math.min(candidate.bottom, rect.bottom) - Math.max(candidate.top, rect.top);
+        if (rect.width > 0 && rect.height > 0 && overlapX >= MIN_CONTROL_OVERLAP &&
+            overlapY >= MIN_CONTROL_OVERLAP && controlReachableIn(control, candidate, rect)) return true;
       }
     }
     return false;
