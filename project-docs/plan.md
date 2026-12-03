@@ -13,15 +13,13 @@ updated: 2026-12-03
     3. AI Overview: the first paragraph had no ▶, because its source chip (button > flex div) counted as a paragraph break in getAiReadableBlocks. Fix: block children inside a control or an ignored element are skipped.
 - Round 3 (after David's 2nd reload): Claude ▶ on every paragraph confirmed; ChatGPT ▶ on every paragraph and click-to-read with sentence + word highlight confirmed. AI Mode still had no ▶, and its page showed no `google-ai-layout` marks, so Chrome was still running old code (the reload had not taken). Built `dev-reload.js` (1bafb70) so Niv reloads itself; David needs to reload by hand once more to load it.
 - Round 4 (2026-12-03, David reloaded by hand; dev-reload.js now loaded): AI Mode paragraphs get their buttons (stale-footer fix confirmed). Two more gutter fixes in tts-player.js: an edge touch (<4px real overlap, MIN_CONTROL_OVERLAP 6 incl. 2px margin) is not a collision (f0bf717), and when a sidebar control still overlaps, safeButtonPosition shifts the ▶ right into the gap if it fits before the text (AI Mode sidebar ends at x=253, text starts at 290). Confirmed live: the ▶ shifts to x=254 beside the first AI Mode paragraph and click-to-read works; auto-reload (dev-reload.js) delivered that commit without a manual reload. claude-in-chrome sometimes flips back to Browser 2 (Torah Meirah profile): re-run select_browser for Main before each batch.
-- Still to check live: the three fixes above, ChatGPT ▶ click and reading, a Google Doc, and copy + Cmd+Shift+Y in the Ask Gemini panel (David tries it; if it fails, ask where focus was and suggest setting the shortcut to Global in chrome://extensions/shortcuts). Then push main and remove `../niv-worktrees/` and the `niv/*` branches.
+- Round 5 (2026-12-03): AI Overview first paragraph gets its ▶ and click-to-read works with sentence + word highlight (source-chip fix confirmed). Google Docs confirmed: the player ▶ reads from the top with a moving word highlight on the canvas, and the hover ▶ beside a paragraph starts reading there and follows the page. Small nit seen: a bare URL in a Doc is read aloud letter by letter (e.g. "v=pWTmYTtoLMo").
+- main pushed to GitHub (97dff61). The `../niv-worktrees/` worktrees and the `niv/*` branches are removed (all were merged).
+- Only thing left to check live: copy + Cmd+Shift+Y in the Ask Gemini panel (David tries it; if it fails, ask where focus was and suggest setting the shortcut to Global in chrome://extensions/shortcuts).
 - claude-in-chrome cannot inspect chrome-extension:// pages (Niv's file viewer). Use a read-only computer-use screenshot instead.
 
-## Open bugs found in real Chrome (2026-12-03)
-All four have a fix in main (675e9dc), not yet confirmed in real Chrome:
-1. AI Mode: no ▶ on a paragraph that contains bold words. Fixed in getAiReadableBlocks.
-2. Claude: clicking ▶ did not start playback. Claude grabbed the click or redrew the paragraph; Niv now catches the click at window capture and re-finds the paragraph by text.
-3. Chrome's Ask Gemini panel: Niv can never inject there. Route: copy the answer, then press Cmd+Shift+Y (press again to stop).
-4. On list items the ▶ covered the bullet dot. Fixed with `listMarkerInset`.
+## Bugs found in real Chrome (2026-12-03)
+All confirmed fixed live: AI Mode bold-word paragraphs, Claude ▶ click, list-item ▶ over the bullet, missing ▶ beside hidden sidebars, stale AI Mode footer marks, AI Overview first paragraph. Ask Gemini panel: Niv can never inject there; the route is copy, then Cmd+Shift+Y.
 
 ## Next (not started)
 - Quick cleanup: delete popup.html, popup.js and content.js; bump the version to 1.1. (mime_types_handler is already removed.)
