@@ -1,7 +1,9 @@
-importScripts("language-utils.js");
+importScripts("language-utils.js", "file-formats.js");
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
+const READ_LINKED_FILE_MENU = "niv-read-linked-file";
+const OPEN_FILE_MENU = "niv-open-file";
 const nativePdfBypassTabs = new Set();
 const pagePlaybackOwners = new Map();
 const embeddedDocsFrames = new Map();
@@ -411,6 +413,20 @@ function installContextMenus() {
       title: "Stop Niv reading",
       contexts: ["all"]
     });
+    const linkPatterns = globalThis.NivFileFormats?.linkUrlPatterns() || [];
+    if (linkPatterns.length) {
+      chrome.contextMenus.create({
+        id: READ_LINKED_FILE_MENU,
+        title: "Read linked file with Niv",
+        contexts: ["link"],
+        targetUrlPatterns: linkPatterns
+      });
+    }
+    chrome.contextMenus.create({
+      id: OPEN_FILE_MENU,
+      title: "Open a file with Niv…",
+      contexts: ["action"]
+    });
   });
 }
 
@@ -437,17 +453,86 @@ async function openPdfReader(tabId, url) {
   await chrome.tabs.update(tabId, { url: getPdfReaderUrl(url) });
 }
 
-if (!chrome.mimeHandler && chrome.webRequest) {
+// Text-family files (.txt, .md, .csv, .srt, ...) open in Niv's file viewer,
+// the same way PDFs open in the PDF viewer.
+function getFileReaderUrl(url = "", kind = "") {
+  const viewer = chrome.runtime.getURL("file-viewer.html");
+  if (!url) return viewer;
+  const params = new URLSearchParams({ url });
+  if (kind) params.set("kind", kind);
+  return `${viewer}?${params}`;
+}
+
+async function openFileReader(tabId, url, kind = "") {
+  if (!Number.isInteger(tabId) || !url) return;
+  await chrome.tabs.update(tabId, { url: getFileReaderUrl(url, kind) });
+}
+
+function handleMainFrameHeaders(details) {
+  if (details.tabId < 0) return;
+  const contentType = getHeader(details.responseHeaders, "content-type").toLowerCase();
+  if (contentType.includes("application/pdf")) {
+    if (nativePdfBypassTabs.delete(details.tabId)) return;
+    openPdfReader(details.tabId, details.url);
+    return;
+  }
+  // Local files are handled in tabs.onUpdated (file:// has no real headers).
+  if (/^file:/i.test(details.url)) return;
+  if (nativePdfBypassTabs.delete(details.tabId)) return;
+  const formats = globalThis.NivFileFormats;
+  if (!formats?.shouldAutoOpenResponse({
+    url: details.url,
+    method: details.method,
+    statusCode: details.statusCode,
+    contentType,
+    contentDisposition: getHeader(details.responseHeaders, "content-disposition")
+  })) return;
+  openFileReader(details.tabId, details.url, formats.detectFileKind(details.url, contentType));
+}
+
+if (chrome.webRequest) {
   chrome.webRequest.onHeadersReceived.addListener(
-    (details) => {
-      if (nativePdfBypassTabs.delete(details.tabId)) return;
-      const contentType = getHeader(details.responseHeaders, "content-type").toLowerCase();
-      if (!contentType.includes("application/pdf")) return;
-      openPdfReader(details.tabId, details.url);
-    },
+    handleMainFrameHeaders,
     { urls: ["<all_urls>"], types: ["main_frame"] },
     ["responseHeaders"]
   );
+}
+
+// file:// URLs are only visible here after the user turns on "Allow access to
+// file URLs" for Niv; without it Chrome shows the raw file as usual.
+function handleLocalFileNavigation(tabId, changeInfo) {
+  const url = changeInfo?.url || "";
+  if (!/^file:/i.test(url)) return;
+  const formats = globalThis.NivFileFormats;
+  const kind = formats?.detectFileKind(url, "") || "";
+  if (!formats?.shouldAutoOpen(kind)) return;
+  if (nativePdfBypassTabs.delete(tabId)) return;
+  openFileReader(tabId, url, kind);
+}
+
+chrome.tabs.onUpdated?.addListener(handleLocalFileNavigation);
+
+// Toolbar click on a raw file page (including JSON and code, which do not open
+// automatically) opens it in the file viewer.
+async function readableFileKindForTab(url) {
+  const formats = globalThis.NivFileFormats;
+  if (!formats || !url) return "";
+  const guess = formats.detectFileKind(url, "");
+  if (!formats.isViewerKind(guess)) return "";
+  if (/^file:/i.test(url)) return guess;
+  if (!/^https?:/i.test(url)) return "";
+  try {
+    const response = await fetch(url, {
+      method: "HEAD",
+      credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000)
+    });
+    const kind = formats.detectFileKind(url, response.headers.get("content-type") || "");
+    return formats.isViewerKind(kind) ? kind : "";
+  } catch (error) {
+    return "";
+  }
 }
 
 chrome.runtime.onInstalled.addListener(installContextMenus);
@@ -466,6 +551,18 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       } catch (_) {}
     }
     readSelection(info.selectionText, tab?.id);
+    return;
+  }
+
+  if (info.menuItemId === READ_LINKED_FILE_MENU && /^(https?|file):/i.test(info.linkUrl || "")) {
+    const viewerUrl = isPdfUrl(info.linkUrl) ? getPdfReaderUrl(info.linkUrl) : getFileReaderUrl(info.linkUrl);
+    const placement = Number.isInteger(tab?.index) ? { index: tab.index + 1, openerTabId: tab.id } : {};
+    await chrome.tabs.create({ url: viewerUrl, ...placement });
+    return;
+  }
+
+  if (info.menuItemId === OPEN_FILE_MENU) {
+    await chrome.tabs.create({ url: getFileReaderUrl() });
     return;
   }
 
@@ -518,6 +615,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "STOP_BACKGROUND_TTS") chrome.tts.stop();
   if (message?.type === "OPEN_PDF_READER" && message.url && sender.tab?.id) {
     openPdfReader(sender.tab.id, message.url);
+  }
+  if (message?.type === "OPEN_NATIVE_FILE" && /^(https?|file):/i.test(message.url || "") && sender.tab?.id &&
+    (sender.url || "").startsWith(chrome.runtime.getURL(""))) {
+    if (message.bypass) nativePdfBypassTabs.add(sender.tab.id);
+    chrome.tabs.update(sender.tab.id, { url: message.url });
   }
   if (message?.type === "OPEN_NATIVE_PDF" && message.url && sender.tab?.id) {
     nativePdfBypassTabs.add(sender.tab.id);
@@ -584,6 +686,11 @@ chrome.tabs.onRemoved.addListener(tabId => {
 chrome.action.onClicked.addListener(async (tab) => {
   if (tab?.id && tab.url && isPdfUrl(tab.url)) {
     await openPdfReader(tab.id, tab.url);
+    return;
+  }
+  const fileKind = tab?.id ? await readableFileKindForTab(tab.url) : "";
+  if (fileKind) {
+    await openFileReader(tab.id, tab.url, fileKind);
     return;
   }
   const { ttsEnabled = false } = await chrome.storage.local.get("ttsEnabled");

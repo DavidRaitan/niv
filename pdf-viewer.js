@@ -14,7 +14,6 @@ const downloadButton = document.getElementById("download-pdf");
 let pdfBytes = null;
 let originalUrl = "";
 let downloadUrl = "";
-let loadedFromMimeStream = false;
 
 function normalizeFragment(value) {
   return (value || "")
@@ -190,10 +189,6 @@ async function renderDocument(pdfDocument) {
 }
 
 async function openNativeViewer() {
-  if (loadedFromMimeStream && extensionApi?.mimeHandler?.abortAndFallbackToNativeHandler) {
-    await extensionApi.mimeHandler.abortAndFallbackToNativeHandler();
-    return;
-  }
   if (originalUrl && extensionApi?.runtime) {
     await extensionApi.runtime.sendMessage({ type: "OPEN_NATIVE_PDF", url: originalUrl });
   }
@@ -217,26 +212,11 @@ window.addEventListener("pagehide", () => {
 
 async function loadPdf() {
   try {
-    let sourceUrl = "";
-    if (extensionApi?.mimeHandler?.getStreamInfo) {
-      try {
-        const streamInfo = await extensionApi.mimeHandler.getStreamInfo();
-        loadedFromMimeStream = true;
-        originalUrl = streamInfo.originalUrl || "";
-        sourceUrl = streamInfo.streamUrl;
-        if (streamInfo.embedded) document.body.classList.add("embedded-view");
-      } catch (error) {
-      }
-    }
-    if (!sourceUrl) {
-      originalUrl = new URLSearchParams(location.search).get("url") || "";
-      sourceUrl = originalUrl;
-    }
-    if (!sourceUrl) throw new Error("No PDF source was provided.");
+    originalUrl = new URLSearchParams(location.search).get("url") || "";
+    if (!originalUrl) throw new Error("No PDF source was provided.");
 
-    const response = await fetch(sourceUrl, { credentials: "include" });
-    if (!response.ok) throw new Error(`Could not read PDF stream (${response.status}).`);
-    pdfBytes = new Uint8Array(await response.arrayBuffer());
+    // Shared loader (file-formats.js): fetch() for web PDFs, XHR for file://.
+    pdfBytes = (await globalThis.NivFileFormats.loadUrlBytes(originalUrl)).bytes;
     downloadButton.disabled = false;
 
     const loadingTask = pdfjs.getDocument({

@@ -1,6 +1,6 @@
 # Niv
 
-A Chrome extension that reads text aloud with smooth, sentence-by-sentence playback and highlighting. Works on web pages, Google Docs and PDFs, and supports Hebrew and English.
+A Chrome extension that reads text aloud with smooth, sentence-by-sentence playback and highlighting. Works on web pages, Google Docs, PDFs and files opened in a tab (text, Markdown, CSV/TSV, JSON, logs, code, .srt/.vtt subtitles, Word .docx and .epub), and supports Hebrew and English.
 
 ## Install (free, no Web Store)
 
@@ -23,6 +23,8 @@ Chrome does not let extensions run inside its own Gemini panel (the **Ask Gemini
 3. Press the shortcut again to stop. Copying another answer and pressing it reads the new one.
 
 If nothing happens, open `chrome://extensions/shortcuts` and check that **Read copied text with Niv** has a shortcut. If it only fails while you are typing in the Gemini panel, set the shortcut there to **Global**. Gemini on gemini.google.com in a normal tab gets Niv's ▶ buttons as usual.
+- Copy text and press **Cmd+Shift+Y** (Mac) / **Ctrl+Shift+Y** (Windows) to hear it read.
+- Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file with Niv…**).
 
 ## Update
 

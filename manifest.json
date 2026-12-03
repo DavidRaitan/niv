@@ -49,12 +49,6 @@
       "description": "Read copied text with Niv"
     }
   },
-  "mime_types_handler": {
-    "application/pdf": {
-      "handler_url": "pdf-viewer.html",
-      "can_embed": false
-    }
-  },
   "action": {
     "default_title": "Niv",
     "default_icon": {

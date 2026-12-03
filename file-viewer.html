@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-niv-document-state="loading">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Niv Reader</title>
+    <link rel="stylesheet" href="pdf-viewer.css">
+    <link rel="stylesheet" href="file-viewer.css">
+  </head>
+  <body>
+    <header class="pdf-toolbar" data-niv-ignore>
+      <div class="pdf-title-group">
+        <strong id="file-title">Niv Reader</strong>
+        <span id="file-status" role="status">Opening file…</span>
+      </div>
+      <div class="pdf-actions">
+        <button id="choose-file" type="button">Open a file…</button>
+        <button id="native-viewer" type="button" hidden>Open original</button>
+      </div>
+      <input id="file-input" type="file" hidden
+        accept=".txt,.text,.md,.markdown,.csv,.tsv,.json,.log,.srt,.vtt,.docx,.epub,.js,.ts,.py,.css,.yaml,.yml,.xml,.sql,.sh,text/*">
+    </header>
+    <!-- tts-player.js reads #niv-pdf-document as the prepared document root
+         (shared with the PDF viewer), so no player changes are needed. -->
+    <main id="niv-pdf-document" class="pdf-document file-document" aria-live="polite"></main>
+    <div id="file-error" class="pdf-error" data-niv-ignore hidden>
+      <strong id="file-error-title">This file could not be opened.</strong>
+      <span id="file-error-detail"></span>
+      <div class="file-error-actions">
+        <button id="open-settings" type="button" hidden>Open Niv’s extension settings</button>
+        <button id="error-choose-file" type="button">Choose the file instead…</button>
+      </div>
+    </div>
+    <div id="file-empty" class="file-empty" data-niv-ignore hidden>
+      <strong>Open a file to read it aloud</strong>
+      <span>Text, Markdown, CSV/TSV, JSON, logs, code, subtitles (.srt, .vtt), Word (.docx) and EPUB.</span>
+      <span>Click <em>Open a file…</em> or drop a file on this page.</span>
+    </div>
+    <script src="file-formats.js"></script>
+    <script src="file-viewer.js"></script>
+    <script src="language-utils.js"></script>
+    <script src="reading-geometry.js"></script>
+    <script src="follow-controller.js"></script>
+    <script src="tts-player.js"></script>
+  </body>
+</html>
