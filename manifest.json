@@ -26,7 +26,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["language-utils.js", "reading-geometry.js", "follow-controller.js", "docs-reader.js", "tts-player.js"],
+      "js": ["language-utils.js", "reading-geometry.js", "follow-controller.js", "docs-reader.js", "sites/google-ai.js", "tts-player.js"],
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true,
@@ -47,12 +47,6 @@
         "mac": "Command+Shift+Y"
       },
       "description": "Read copied text with Niv"
-    }
-  },
-  "mime_types_handler": {
-    "application/pdf": {
-      "handler_url": "pdf-viewer.html",
-      "can_embed": false
     }
   },
   "action": {

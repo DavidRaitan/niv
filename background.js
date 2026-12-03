@@ -1,7 +1,9 @@
-importScripts("language-utils.js");
+importScripts("language-utils.js", "file-formats.js");
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
+const READ_LINKED_FILE_MENU = "niv-read-linked-file";
+const OPEN_FILE_MENU = "niv-open-file";
 const nativePdfBypassTabs = new Set();
 const pagePlaybackOwners = new Map();
 const embeddedDocsFrames = new Map();
@@ -287,6 +289,12 @@ async function stopPagePlayback(tabId) {
   }
 }
 
+// Audio-only reading in the background, with no page player: the right-click
+// menu and the "Read copied text" shortcut. It is tracked so that pressing the
+// shortcut again can stop it, even where no Niv player or right-click menu
+// exists (chrome:// pages, the Web Store, Chrome's own Gemini panel).
+let backgroundReading = null;
+
 async function readSelection(text, tabId) {
   const settings = await chrome.storage.local.get(["ttsVoiceMode"]);
   const auto = settings.ttsVoiceMode !== "manual";
@@ -297,14 +305,53 @@ async function readSelection(text, tabId) {
 
   await stopActivePagePlayback();
   await stopPagePlayback(tabId);
+  const reading = { text };
+  backgroundReading = reading;
   chrome.tts.stop();
+  const lastIndex = chunks.length - 1;
   for (let index = 0; index < chunks.length; index++) {
     const options = await getVoiceOptions(chunks[index].text, chunks[index].language);
+    if (backgroundReading !== reading) return;
     await chrome.tts.speak(chunks[index].text, {
       ...options,
-      enqueue: index > 0
+      enqueue: index > 0,
+      onEvent(event) {
+        if (backgroundReading !== reading) return;
+        if ((event.type === "end" && index === lastIndex) ||
+            ["error", "interrupted", "cancelled"].includes(event.type)) {
+          backgroundReading = null;
+        }
+      }
     });
   }
+}
+
+// Text from an AI answer's copy button (Gemini, also in Chrome's own Gemini
+// panel) often arrives as Markdown. Keep the words and drop the markup. A
+// heading, list item or paragraph end gets a stop so it is not run into the
+// next line; plain wrapped lines inside a paragraph are just joined.
+function cleanCopiedText(value) {
+  const lines = (value || "").replace(/\r\n?/g, "\n").split("\n");
+  const parts = [];
+  lines.forEach((raw, index) => {
+    if (/^\s*(?:```|~~~)/.test(raw) || /^\s*(?:[-*_]\s*){3,}$/.test(raw) ||
+        /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/.test(raw)) return;
+    const structural = /^\s*(?:#{1,6}\s|>|[-*+•]\s|\d{1,3}[.)]\s|\|)/.test(raw);
+    const line = raw
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\((?:https?:|mailto:)[^)]*\)/g, "$1")
+      .replace(/^\s*#{1,6}\s+/, "")
+      .replace(/^\s*>\s?/, "")
+      .replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/, "")
+      .trim();
+    if (!line) return;
+    const next = lines[index + 1];
+    const endsBlock = structural || next === undefined || !next.trim() ||
+      /^\s*(?:#{1,6}\s|>|[-*+•]\s|\d{1,3}[.)]\s|\||```|~~~)/.test(next);
+    const punctuated = /[.!?:;…,]$/.test(line.replace(/[*_`)"'”’\]|]+$/, ""));
+    parts.push(endsBlock && !punctuated ? `${line}.` : line);
+  });
+  return normalizeWhitespace(parts.join(" "));
 }
 
 let creatingOffscreenDocument = null;
@@ -332,7 +379,26 @@ async function readCopiedText() {
     type: "READ_NIV_CLIPBOARD",
     target: "offscreen"
   });
-  return normalizeWhitespace(response?.text || "");
+  if (response?.error && !response.text) console.warn("Niv could not read the clipboard", response.error);
+  return cleanCopiedText(response?.text || "");
+}
+
+// Cmd/Ctrl+Shift+Y. Needs no content script, so it works whatever the active
+// tab is, and for answers copied from Chrome's own Gemini panel, where
+// extensions cannot run. Pressing it again while the same copied text is being
+// read stops the reading.
+async function handleReadCopiedTextCommand() {
+  const text = await readCopiedText();
+  if (backgroundReading && typeof chrome.tts.isSpeaking === "function" &&
+      !(await chrome.tts.isSpeaking())) {
+    backgroundReading = null;
+  }
+  if (backgroundReading && (!text || text === backgroundReading.text)) {
+    backgroundReading = null;
+    chrome.tts.stop();
+    return;
+  }
+  if (text) await readSelection(text);
 }
 
 function installContextMenus() {
@@ -346,6 +412,20 @@ function installContextMenus() {
       id: STOP_READING_MENU,
       title: "Stop Niv reading",
       contexts: ["all"]
+    });
+    const linkPatterns = globalThis.NivFileFormats?.linkUrlPatterns() || [];
+    if (linkPatterns.length) {
+      chrome.contextMenus.create({
+        id: READ_LINKED_FILE_MENU,
+        title: "Read linked file with Niv",
+        contexts: ["link"],
+        targetUrlPatterns: linkPatterns
+      });
+    }
+    chrome.contextMenus.create({
+      id: OPEN_FILE_MENU,
+      title: "Open a file with Niv…",
+      contexts: ["action"]
     });
   });
 }
@@ -373,17 +453,86 @@ async function openPdfReader(tabId, url) {
   await chrome.tabs.update(tabId, { url: getPdfReaderUrl(url) });
 }
 
-if (!chrome.mimeHandler && chrome.webRequest) {
+// Text-family files (.txt, .md, .csv, .srt, ...) open in Niv's file viewer,
+// the same way PDFs open in the PDF viewer.
+function getFileReaderUrl(url = "", kind = "") {
+  const viewer = chrome.runtime.getURL("file-viewer.html");
+  if (!url) return viewer;
+  const params = new URLSearchParams({ url });
+  if (kind) params.set("kind", kind);
+  return `${viewer}?${params}`;
+}
+
+async function openFileReader(tabId, url, kind = "") {
+  if (!Number.isInteger(tabId) || !url) return;
+  await chrome.tabs.update(tabId, { url: getFileReaderUrl(url, kind) });
+}
+
+function handleMainFrameHeaders(details) {
+  if (details.tabId < 0) return;
+  const contentType = getHeader(details.responseHeaders, "content-type").toLowerCase();
+  if (contentType.includes("application/pdf")) {
+    if (nativePdfBypassTabs.delete(details.tabId)) return;
+    openPdfReader(details.tabId, details.url);
+    return;
+  }
+  // Local files are handled in tabs.onUpdated (file:// has no real headers).
+  if (/^file:/i.test(details.url)) return;
+  if (nativePdfBypassTabs.delete(details.tabId)) return;
+  const formats = globalThis.NivFileFormats;
+  if (!formats?.shouldAutoOpenResponse({
+    url: details.url,
+    method: details.method,
+    statusCode: details.statusCode,
+    contentType,
+    contentDisposition: getHeader(details.responseHeaders, "content-disposition")
+  })) return;
+  openFileReader(details.tabId, details.url, formats.detectFileKind(details.url, contentType));
+}
+
+if (chrome.webRequest) {
   chrome.webRequest.onHeadersReceived.addListener(
-    (details) => {
-      if (nativePdfBypassTabs.delete(details.tabId)) return;
-      const contentType = getHeader(details.responseHeaders, "content-type").toLowerCase();
-      if (!contentType.includes("application/pdf")) return;
-      openPdfReader(details.tabId, details.url);
-    },
+    handleMainFrameHeaders,
     { urls: ["<all_urls>"], types: ["main_frame"] },
     ["responseHeaders"]
   );
+}
+
+// file:// URLs are only visible here after the user turns on "Allow access to
+// file URLs" for Niv; without it Chrome shows the raw file as usual.
+function handleLocalFileNavigation(tabId, changeInfo) {
+  const url = changeInfo?.url || "";
+  if (!/^file:/i.test(url)) return;
+  const formats = globalThis.NivFileFormats;
+  const kind = formats?.detectFileKind(url, "") || "";
+  if (!formats?.shouldAutoOpen(kind)) return;
+  if (nativePdfBypassTabs.delete(tabId)) return;
+  openFileReader(tabId, url, kind);
+}
+
+chrome.tabs.onUpdated?.addListener(handleLocalFileNavigation);
+
+// Toolbar click on a raw file page (including JSON and code, which do not open
+// automatically) opens it in the file viewer.
+async function readableFileKindForTab(url) {
+  const formats = globalThis.NivFileFormats;
+  if (!formats || !url) return "";
+  const guess = formats.detectFileKind(url, "");
+  if (!formats.isViewerKind(guess)) return "";
+  if (/^file:/i.test(url)) return guess;
+  if (!/^https?:/i.test(url)) return "";
+  try {
+    const response = await fetch(url, {
+      method: "HEAD",
+      credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000)
+    });
+    const kind = formats.detectFileKind(url, response.headers.get("content-type") || "");
+    return formats.isViewerKind(kind) ? kind : "";
+  } catch (error) {
+    return "";
+  }
 }
 
 chrome.runtime.onInstalled.addListener(installContextMenus);
@@ -391,14 +540,29 @@ chrome.runtime.onStartup.addListener(installContextMenus);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === READ_SELECTION_MENU && info.selectionText) {
-    if (/^https:\/\/docs\.google\.com\/document\//.test(tab?.url || "") && Number.isInteger(tab?.id)) {
+    // The document may be the page itself or embedded in another page.
+    const docsFrame = /^https:\/\/docs\.google\.com\/document\//.test(info.frameUrl || "")
+      ? info.frameId : /^https:\/\/docs\.google\.com\/document\//.test(tab?.url || "") ? 0 : null;
+    if (Number.isInteger(docsFrame) && Number.isInteger(tab?.id)) {
       try {
         const response = await chrome.tabs.sendMessage(tab.id,
-          { type: "READ_DOCS_SELECTION", text: info.selectionText }, { frameId: 0 });
+          { type: "READ_DOCS_SELECTION", text: info.selectionText }, { frameId: docsFrame });
         if (response?.accepted) return;
       } catch (_) {}
     }
     readSelection(info.selectionText, tab?.id);
+    return;
+  }
+
+  if (info.menuItemId === READ_LINKED_FILE_MENU && /^(https?|file):/i.test(info.linkUrl || "")) {
+    const viewerUrl = isPdfUrl(info.linkUrl) ? getPdfReaderUrl(info.linkUrl) : getFileReaderUrl(info.linkUrl);
+    const placement = Number.isInteger(tab?.index) ? { index: tab.index + 1, openerTabId: tab.id } : {};
+    await chrome.tabs.create({ url: viewerUrl, ...placement });
+    return;
+  }
+
+  if (info.menuItemId === OPEN_FILE_MENU) {
+    await chrome.tabs.create({ url: getFileReaderUrl() });
     return;
   }
 
@@ -412,8 +576,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 chrome.commands.onCommand.addListener(async command => {
   if (command !== "read-copied-text") return;
   try {
-    const text = await readCopiedText();
-    if (text) await readSelection(text);
+    await handleReadCopiedTextCommand();
   } catch (error) {
     console.warn("Niv could not read copied text", error);
   }
@@ -453,6 +616,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "OPEN_PDF_READER" && message.url && sender.tab?.id) {
     openPdfReader(sender.tab.id, message.url);
   }
+  if (message?.type === "OPEN_NATIVE_FILE" && /^(https?|file):/i.test(message.url || "") && sender.tab?.id &&
+    (sender.url || "").startsWith(chrome.runtime.getURL(""))) {
+    if (message.bypass) nativePdfBypassTabs.add(sender.tab.id);
+    chrome.tabs.update(sender.tab.id, { url: message.url });
+  }
   if (message?.type === "OPEN_NATIVE_PDF" && message.url && sender.tab?.id) {
     nativePdfBypassTabs.add(sender.tab.id);
     chrome.tabs.update(sender.tab.id, { url: message.url });
@@ -472,24 +640,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       `https://docs.google.com/document/d/${docId}/export?${params}`,
       `https://docs.google.com/document/u/${account}/d/${docId}/export?${params}`
     ];
-    (async () => {
-      for (const url of urls) {
-        try {
-          const response = await fetch(url, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(6000) });
-          if (!response.ok) continue;
-          const text = await response.text();
-          if (text && !/^\s*</.test(text)) {
-            sendResponse({ text });
-            return;
-          }
-        } catch (error) {
-        }
-      }
-      sendResponse({ text: "" });
-    })();
+    fetchGoogleDocText(urls).then(sendResponse);
     return true;
   }
 });
+
+// Try each export URL and report a specific reason when none works, so the
+// page can tell the user what to do instead of a vague failure. Long
+// documents can take well over 6 seconds to export.
+async function fetchGoogleDocText(urls, timeout = 25000) {
+  let error = "network";
+  const rank = ["network", "timeout", "notfound", "signin", "forbidden"];
+  const note = reason => { if (rank.indexOf(reason) > rank.indexOf(error)) error = reason; };
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(timeout) });
+      if (!response.ok) {
+        note(response.status === 403 ? "forbidden" : response.status === 401 ? "signin" : response.status === 404 ? "notfound" : "network");
+        continue;
+      }
+      const text = await response.text();
+      // A sign-in or "no access" page comes back as HTML.
+      if (/^\s*</.test(text)) { note("signin"); continue; }
+      return text ? { text } : { text: "", error: "empty" };
+    } catch (failure) {
+      const timedOut = failure?.name === "TimeoutError";
+      note(timedOut ? "timeout" : "network");
+      if (timedOut) break; // the other address would only double the wait
+    }
+  }
+  return { text: "", error };
+}
 
 chrome.tabs.onRemoved.addListener(tabId => {
   embeddedDocsFrames.delete(tabId);
@@ -505,6 +686,11 @@ chrome.tabs.onRemoved.addListener(tabId => {
 chrome.action.onClicked.addListener(async (tab) => {
   if (tab?.id && tab.url && isPdfUrl(tab.url)) {
     await openPdfReader(tab.id, tab.url);
+    return;
+  }
+  const fileKind = tab?.id ? await readableFileKindForTab(tab.url) : "";
+  if (fileKind) {
+    await openFileReader(tab.id, tab.url, fileKind);
     return;
   }
   const { ttsEnabled = false } = await chrome.storage.local.get("ttsEnabled");

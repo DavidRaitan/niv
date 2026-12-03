@@ -87,3 +87,19 @@ test("selection drawing is tracked and cleared separately from text", () => {
   ctx.clearRect(100, 100, 50, 20);
   assert.equal(f.snapshot().length, 0);
 });
+test("Hebrew drawn on a left-to-right canvas still maps its first letter to the right", () => {
+  const f = fixture(), ctx = f.canvas(); ctx.direction = 'ltr';
+  ctx.fillText('שלום', 100, 100);
+  const run = f.snapshot()[0].runs[0];
+  assert.equal(run.rtl, true);
+  assert.equal(run.rect.left, 210);
+  assert.ok(run.chars[0].left > run.chars[3].left);
+});
+test("an English word inside a right-to-left paragraph keeps left-to-right letters", () => {
+  const f = fixture(), ctx = f.canvas(); ctx.direction = 'rtl';
+  ctx.fillText('Google', 100, 100);
+  const run = f.snapshot()[0].runs[0];
+  assert.equal(run.rtl, false);
+  assert.equal(run.rect.right, 210);
+  assert.ok(run.chars[0].left < run.chars[5].left);
+});

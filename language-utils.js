@@ -223,7 +223,9 @@
       const char = text[index];
       buffer += char;
       const next = text[index + 1] || "";
-      const sentenceEnd = /[.!?]/u.test(char) && (!next || /\s/u.test(next));
+      // "1." / "a." / "iv." opening a list item is a label, not a sentence.
+      const listLabel = char === "." && /^\s*(?:\d{1,3}|[a-z]|[ivxlc]{1,5})\.$/iu.test(buffer);
+      const sentenceEnd = /[.!?]/u.test(char) && (!next || /\s/u.test(next)) && !listLabel;
       if (char === "\n" || sentenceEnd) flush();
       else if (buffer.length >= maxLength) {
         const space = buffer.lastIndexOf(" ");

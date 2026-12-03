@@ -40,14 +40,14 @@ test("Claude headings and short bold-only labels receive paragraph controls", ()
   const heading = { innerText: 'A. Ends on “heal the fractured world”', contains: () => false };
   const boldLabel = {
     innerText: "C. Both, a touch longer:", contains: () => false,
-    querySelector: selector => selector === "strong, b" ? {} : null
+    querySelector: selector => selector === "strong, b" ? { innerText: "C. Both, a touch longer:" } : null
   };
   const root = {
     querySelectorAll: selector => selector === "div, span, strong, b" ? [boldLabel] :
       selector.includes("h3") ? [heading] : []
   };
   const getBlocks = productionFunction("getAiReadableBlocks", {
-    normalizeWhitespace: text => text.trim(), looksLikeProse: () => false,
+    isGoogleAiMode: false, normalizeWhitespace: text => text.trim(), looksLikeProse: () => false,
     isAiControlOrCitation: () => false, getComputedStyle: () => ({ display: "block" })
   });
   assert.deepEqual(Array.from(getBlocks(root)), [heading, boldLabel]);
@@ -64,7 +64,7 @@ test("a standalone inline bold subtitle is readable without a paragraph wrapper"
     querySelectorAll: selector => selector === "div, span, strong, b" ? [label] : []
   };
   const getBlocks = productionFunction("getAiReadableBlocks", {
-    normalizeWhitespace: text => text.trim(), looksLikeProse: () => false,
+    isGoogleAiMode: false, normalizeWhitespace: text => text.trim(), looksLikeProse: () => false,
     isAiControlOrCitation: () => false, getComputedStyle: () => ({ display: "inline" })
   });
   assert.deepEqual(Array.from(getBlocks(root)), [label]);
@@ -76,7 +76,7 @@ test("a response root that is itself a subtitle receives a control", () => {
     querySelectorAll: () => [], contains: () => false
   };
   const getBlocks = productionFunction("getAiReadableBlocks", {
-    normalizeWhitespace: text => text.trim(), isAiControlOrCitation: () => false
+    isGoogleAiMode: false, normalizeWhitespace: text => text.trim(), isAiControlOrCitation: () => false
   });
   assert.deepEqual(Array.from(getBlocks(root)), [root]);
 });
@@ -89,7 +89,7 @@ test("a short plain block subtitle does not need sentence punctuation or six wor
     querySelectorAll: selector => selector === "div, span, strong, b" ? [subtitle] : []
   };
   const getBlocks = productionFunction("getAiReadableBlocks", {
-    normalizeWhitespace: text => text.trim(), looksLikeProse: () => false,
+    isGoogleAiMode: false, normalizeWhitespace: text => text.trim(), looksLikeProse: () => false,
     hasOwnReadableText: () => true, isAiControlOrCitation: () => false,
     getComputedStyle: () => ({ display: "block" })
   });

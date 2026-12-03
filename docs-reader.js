@@ -10,7 +10,10 @@
   const EDITOR = ".kix-appview-editor";
 
   window.NivDocsReader = function createDocsReader(options) {
-    let enabled = false, source = "", runs = [], selectionRects = [], anchor = null;
+    // source keeps paragraph breaks as "\n"; flat is the same text with each
+    // "\n" as a space. Both share every offset.
+    let enabled = false, source = "", flat = "", runs = [], selectionRects = [], anchor = null;
+    let clickAnchor = null, blindSteps = 0, blindFrom = 0;
     let pendingLoad = null, loadedAt = 0, loadedKey = "", revision = 0;
     let snapshot = [], refreshJob = null, paintFrame = null, mouseFrame = null;
     let currentHighlight = null, gesture = null, lastPointer = null, lastReveal = 0;
@@ -119,8 +122,7 @@
       let next = Array.from(document.querySelectorAll(TEXT_RECTS)).map(svgRun).filter(Boolean);
       if (!next.length) next = legacyRuns();
       if (!next.length) next = captured;
-      next.sort((a, b) => Math.abs(a.rect.top - b.rect.top) > Math.min(a.rect.bottom - a.rect.top, b.rect.bottom - b.rect.top) * .5
-        ? a.rect.top - b.rect.top : ((a.rtl && b.rtl) ? b.rect.left - a.rect.left : a.rect.left - b.rect.left));
+      next = G.orderRuns(next);
       // Adjacent tiles may paint the same line twice. Keep distinct repeated
       // phrases at different positions, remove only geometric duplicates.
       const seen = new Set();
@@ -133,10 +135,7 @@
       // snapshots that start with a repeated short phrase.
       const firstKnown = next.find(run => runAnchors.has(run.element) && runAnchors.get(run.element).text === run.text);
       const base = firstKnown && next[0] === firstKnown ? runAnchors.get(firstKnown.element).start : 0;
-      runs = G.alignRuns(source.slice(base), next).map(run => ({ ...run,
-        start: Number.isInteger(run.start) ? run.start + base : undefined,
-        end: Number.isInteger(run.end) ? run.end + base : undefined,
-        sourceOffsets: run.sourceOffsets.map(offset => Number.isInteger(offset) ? offset + base : null) }));
+      runs = G.alignRuns(source, next, base);
       for (const run of runs) if (Number.isInteger(run.start)) runAnchors.set(run.element, { text: run.text, start: run.start });
       if (runAnchors.size > 500) runAnchors.clear();
       schedulePaint();
@@ -163,15 +162,16 @@
     });
 
     async function load(force = false) {
-      if (key() !== loadedKey) { source = ""; loadedAt = 0; runAnchors.clear(); }
+      if (key() !== loadedKey) { source = flat = ""; loadedAt = 0; runAnchors.clear(); }
       if (!force && source && Date.now() - loadedAt < 3000) { await refresh(); return source; }
       if (pendingLoad) return pendingLoad;
       const documentKey = key(), requestedRevision = revision;
       pendingLoad = (async () => {
-        const text = G.normalize(await options.fetchText());
+        const text = G.normalizeLines(G.cleanDocsExport(await options.fetchText()));
         if (key() !== documentKey || revision !== requestedRevision) throw new Error("The document changed. Press Play again.");
-        if (!text) throw new Error("Could not read this document. Check your connection and that copying is allowed.");
-        source = text; loadedAt = Date.now(); loadedKey = documentKey; runAnchors.clear();
+        if (!text) throw new Error("This document has no text to read yet.");
+        source = text; flat = text.replace(/\n/g, " ");
+        loadedAt = Date.now(); loadedKey = documentKey; runAnchors.clear();
         await refresh(); return source;
       })().finally(() => { pendingLoad = null; });
       return pendingLoad;
@@ -198,12 +198,80 @@
       const line = runs.filter(run => Number.isInteger(run.start) && Math.abs(run.rect.top - found.run.rect.top) < 3);
       const rect = { left: Math.min(...line.map(run => run.rect.left)), right: Math.max(...line.map(run => run.rect.right)),
         top: found.run.rect.top, bottom: found.run.rect.bottom };
+      const rtl = G.lineDirection(line);
       anchor = { offset: Math.min(...line.map(run => run.start)), text: source.slice(Math.min(...line.map(run => run.start)), found.run.end),
-        rect, rtl: found.run.rtl };
-      const pos = G.buttonPosition(rect, false, 36, innerWidth, innerHeight);
+        rect, rtl };
+      // Hebrew lines start on the right, so their play button sits there.
+      const pos = G.buttonPosition(rect, rtl, 36, innerWidth, innerHeight);
       button.style.left = pos.left + "px"; button.style.top = pos.top + "px"; button.style.display = "flex";
     }
     function rangeForSelection() { return G.selectedRange(runs, selectionRects); }
+    function editorViewport() {
+      return document.querySelector(EDITOR)?.getBoundingClientRect() || { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
+    }
+    function onScreen(offset) {
+      const viewport = editorViewport();
+      return rectsFor(offset, offset + 1).some(box => box.bottom > viewport.top && box.top < viewport.bottom);
+    }
+    // The user's own text caret (collaborators' carets carry their name).
+    function caretOffset() {
+      for (const cursor of document.querySelectorAll(".kix-cursor")) {
+        if (cursor.querySelector?.(".kix-cursor-name")?.textContent?.trim()) continue;
+        const caret = cursor.querySelector?.(".kix-cursor-caret")?.getBoundingClientRect();
+        if (!caret || caret.height <= 0) continue;
+        const found = hit(caret.left + Math.max(1, caret.width) / 2 + 1, caret.top + caret.height / 2);
+        if (found) return found.offset;
+      }
+      return null;
+    }
+    function firstVisibleOffset() {
+      const viewport = editorViewport();
+      const visible = runs.filter(run => Number.isInteger(run.start) && run.rect.top >= viewport.top - 4 &&
+        run.rect.bottom <= viewport.bottom + 4);
+      if (!visible.length) return null;
+      const top = Math.min(...visible.map(run => run.rect.top));
+      return Math.min(...visible.filter(run => Math.abs(run.rect.top - top) < 3).map(run => run.start));
+    }
+    // Back up to the start of the sentence (never past its paragraph), so
+    // reading never begins mid-sentence. Very long unpunctuated paragraphs
+    // start at the line itself instead of far above the screen.
+    function sentenceStart(offset) {
+      for (let i = offset; i > 0 && offset - i <= 400; i--) {
+        if (source[i - 1] === "\n") return i;
+        if (/\s/u.test(source[i - 1]) && /[.!?\u2026\u05C3]["'\u201D\u2019)\]]*$/u.test(source.slice(Math.max(0, i - 4), i - 1))) return i;
+      }
+      return offset <= 400 ? 0 : offset;
+    }
+    // Play without a selection reads from where the user is: their caret or
+    // last click when still on screen, else the first line on screen. A
+    // document opened at the top therefore still reads from the beginning.
+    function readingStart() {
+      const caret = caretOffset();
+      if (Number.isInteger(caret)) return sentenceStart(caret);
+      if (clickAnchor && source.slice(clickAnchor.offset, clickAnchor.offset + clickAnchor.text.length) === clickAnchor.text &&
+          onScreen(clickAnchor.offset)) return sentenceStart(clickAnchor.offset);
+      const visible = firstVisibleOffset();
+      return Number.isInteger(visible) ? sentenceStart(visible) : 0;
+    }
+    function locateSelection(selectedText, selected) {
+      const needle = G.normalize(selectedText);
+      let found = flat.indexOf(needle);
+      if (selected && found >= 0) {
+        let covering = -1;
+        for (let match = found; match >= 0; match = flat.indexOf(needle, match + 1)) {
+          if (match <= selected.start && match + needle.length >= selected.end) { covering = match; break; }
+        }
+        // Text that does not cover the visible selection is not this
+        // selection (for example an older clipboard). Ignore it.
+        if (covering < 0) {
+          for (let match = found; match >= 0; match = flat.indexOf(needle, match + 1)) {
+            if (match < selected.end && match + needle.length > selected.start) { covering = match; break; }
+          }
+        }
+        found = covering;
+      }
+      return found;
+    }
     async function prepare(mode, savedAnchor, explicitSelection = "") {
       // Start native Copy while the Play click still has user activation. Its
       // payload includes text on virtualized pages that have no rendered boxes.
@@ -221,14 +289,9 @@
       if (selectedText) {
         // Use the visible part to choose the correct occurrence of repeated
         // text without restricting the selection to the rendered viewport.
-        let found = source.indexOf(selectedText);
-        if (selected) {
-          for (let match = found; match >= 0; match = source.indexOf(selectedText, match + 1)) {
-            if (match <= selected.start && match + selectedText.length >= selected.end) { found = match; break; }
-          }
-        }
-        if (found < 0) throw new Error("The selected text changed. Select it again and press Play.");
-        return { text: selectedText, start: found };
+        const found = locateSelection(selectedText, selected);
+        if (found >= 0) return { text: source.slice(found, found + selectedText.length), start: found };
+        if (explicitSelection || !selected) throw new Error("The selected text changed. Select it again and press Play.");
       }
       if (selectionRects.length) {
         const viewport = document.querySelector(EDITOR)?.getBoundingClientRect();
@@ -237,7 +300,8 @@
         return { text: source.slice(selected.start, selected.end), start: selected.start };
       }
       if (mode === "selection") throw new Error("Select text in the document first, then press Play.");
-      return { text: source, start: 0 };
+      const start = readingStart();
+      return { text: source.slice(start), start };
     }
     button.addEventListener("pointerdown", event => { event.preventDefault(); event.stopPropagation(); });
     button.addEventListener("click", event => {
@@ -264,6 +328,7 @@
           event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || down.generation !== seekGeneration) return;
       const found = hit(event.clientX, event.clientY);
       if (found && options.isPlaying()) options.seek(found.offset);
+      else if (found) clickAnchor = { offset: found.offset, text: source.slice(found.offset, found.offset + 12) };
     }, true);
     document.addEventListener("pointercancel", () => { gesture = null; }, true);
 
@@ -317,14 +382,20 @@
       }
       return editor;
     }
+    // Far jumps are instant: smooth-scrolling across many pages makes Docs
+    // paint every page on the way and outlasts the programmatic-scroll window,
+    // which then looked like the user scrolling and switched following off.
+    function scrollBehavior(distance, viewport) { return Math.abs(distance) > viewport.height * 2 ? "auto" : "smooth"; }
     function reveal(offset, force = false) {
       if (!following || (!force && Date.now() - lastReveal < 500)) return false;
       const editor = document.querySelector(EDITOR);
       const owner = scrollOwner();
       if (!editor || !owner) return false;
+      if (force) blindSteps = 0;
       const viewport = editor.getBoundingClientRect();
       const box = rectsFor(offset, offset + 1)[0];
       if (box) {
+        blindSteps = 0;
         const upper = viewport.top + viewport.height * .16;
         // Keep enough runway for the next sentence instead of waiting until
         // the current line is almost at the bottom of the viewport.
@@ -332,7 +403,8 @@
         if (force || box.top < upper || box.bottom > lower) {
           lastReveal = Date.now();
           options.markProgrammaticScroll?.();
-          owner.scrollBy?.({ top: box.top - (viewport.top + viewport.height * .35), left: 0, behavior: "smooth" });
+          const top = box.top - (viewport.top + viewport.height * .35);
+          owner.scrollBy?.({ top, left: 0, behavior: scrollBehavior(top, viewport) });
         }
         return true;
       }
@@ -340,11 +412,18 @@
       const first = mapped.length ? Math.min(...mapped.map(run => run.start)) : 0;
       const last = mapped.length ? Math.max(...mapped.map(run => run.end)) : 0;
       if (!mapped.length || offset < first || offset >= last) {
+        // Text Niv cannot place (images, drawings, unusual tables) must not
+        // turn following into an endless scroll or a back-and-forth search.
+        // Try again once reading has moved well past that spot.
+        if (!blindSteps || offset - blindFrom > 600 || offset < blindFrom) { blindSteps = 0; blindFrom = offset; }
+        if (!force && blindSteps >= 8) return false;
+        blindSteps++;
         lastReveal = Date.now();
         const maxScroll = Math.max(0, (owner.scrollHeight || 0) - (owner.clientHeight || 0));
-        if (force && source.length && maxScroll > 0 && typeof owner.scrollTo === "function") {
+        if ((force || !mapped.length) && source.length && maxScroll > 0 && typeof owner.scrollTo === "function") {
+          const top = maxScroll * Math.min(1, offset / source.length);
           options.markProgrammaticScroll?.();
-          owner.scrollTo({ top: maxScroll * Math.min(1, offset / source.length), left: 0, behavior: "smooth" });
+          owner.scrollTo({ top, left: 0, behavior: scrollBehavior(top - (owner.scrollTop || 0), viewport) });
         } else {
           const direction = mapped.length && offset < first ? -1 : 1;
           options.markProgrammaticScroll?.();

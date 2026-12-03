@@ -43,11 +43,16 @@
     const scale = maxWidth > 0 ? Math.min(1, maxWidth / metrics.width) : 1;
     const width = metrics.width * scale;
     const matrix = ctx.getTransform();
-    const rtl = ctx.direction === "rtl" || (ctx.direction === "inherit" && /^[^\p{L}]*[\u0590-\u08FF]/u.test(text));
+    // Glyph order follows the run's own script: Hebrew glyphs run right to
+    // left even when the canvas base direction is "ltr", and Latin glyphs
+    // run left to right inside an "rtl" paragraph. The base direction only
+    // decides what "start"/"end" alignment means.
+    const rtl = /^[^\p{L}]*[\u0590-\u08FF]/u.test(text);
+    const baseRtl = ctx.direction === "rtl" || (ctx.direction === "inherit" && rtl);
     const align = ctx.textAlign;
     let left = x;
     if (align === "center") left -= width / 2;
-    else if (align === "right" || (align === "start" && rtl) || (align === "end" && !rtl)) left -= width;
+    else if (align === "right" || (align === "start" && baseRtl) || (align === "end" && !baseRtl)) left -= width;
     const size = Number(ctx.font.match(/([\d.]+)px/)?.[1]) || 16;
     const ascent = metrics.fontBoundingBoxAscent || metrics.actualBoundingBoxAscent || size * .8;
     const descent = metrics.fontBoundingBoxDescent || metrics.actualBoundingBoxDescent || size * .2;

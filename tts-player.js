@@ -113,8 +113,10 @@
   const isClaudeArtifactHost = /(^|\.)(claudeusercontent\.com|claude\.site|artifacts\.claude\.ai)$/i
     .test(location.hostname);
   const isClaude = isClaudeHost && !isClaudeArtifactHost;
-  const isGoogleAiMode = /(^|\.)google\./.test(location.hostname) &&
-    (location.pathname === "/ai" || new URLSearchParams(location.search).get("udm") === "50");
+  // Google AI answers: AI Mode ("mode") and the AI Overview on ordinary search
+  // results ("overview"). Site logic lives in sites/google-ai.js.
+  const googleAiKind = globalThis.NivGoogleAi?.pageKind(location) || null;
+  const isGoogleAiMode = !!googleAiKind;
   const isPdfSourcePage =
     !document.getElementById("niv-pdf-document") &&
     (document.contentType === "application/pdf" || /\.pdf$/i.test(location.pathname));
@@ -639,6 +641,9 @@
   hoverBtn.id = "niv-tts-hover-button";
   hoverBtn.type = "button";
   const isAiSurface = isGemini || isGoogleAiMode || isClaude;
+  // On search results only the AI Overview gets AI paragraph buttons; the
+  // ordinary results keep the generic hover button.
+  const usesGenericHover = !isAiSurface || googleAiKind === "overview";
   const hoverGlyph = document.createElement("span");
   hoverGlyph.className = "niv-hover-glyph";
   hoverGlyph.textContent = "▶";
@@ -1182,30 +1187,29 @@
 
   function getGoogleAiResponseRoots() {
     if (!isGoogleAiMode) return [];
-    return Array.from(document.querySelectorAll("[data-container-id]"))
-      .filter(root => root.querySelector("button[aria-label='Copy text']"))
-      .filter(root => readGoogleAiResponseText(root).length >= 2);
+    return NivGoogleAi.responseRoots(document);
   }
 
   function getGoogleAiResponseRootForElement(element) {
     if (!isGoogleAiMode || !element) return null;
-    const root = element.closest("[data-container-id]");
-    return root?.querySelector("button[aria-label='Copy text']") ? root : null;
+    return NivGoogleAi.responseRootFor(element, document);
+  }
+
+  // AI Mode: the latest answer. Search results: the AI Overview, opened if it
+  // is collapsed so the highlighted text stays visible.
+  function getGoogleAiDefaultRoot() {
+    if (!isGoogleAiMode) return null;
+    const root = NivGoogleAi.preferredRoot(getGoogleAiResponseRoots(), googleAiKind);
+    if (root && googleAiKind === "overview") NivGoogleAi.expandCollapsed(root);
+    return root;
   }
 
   function readGoogleAiResponseText(root) {
     if (!root) return "";
-    const copyButton = root.querySelector("button[aria-label='Copy text']");
-    const actionBoundary = copyButton?.closest("[data-ignore-copy]") || copyButton?.parentElement;
-    if (!actionBoundary) return buildTextMap(root, false).normText.trim();
-    try {
-      const range = document.createRange();
-      range.selectNodeContents(root);
-      range.setEndBefore(actionBoundary);
-      return buildTextMap(range.cloneContents(), false).normText.trim();
-    } catch (error) {
-      return buildTextMap(root, false).normText.trim();
-    }
+    // UI chrome (action bar, disclaimer, screen-reader-only markers, math
+    // annotations) is marked data-niv-ignore, which the text map skips.
+    NivGoogleAi.prepare(root);
+    return buildTextMap(root, false).normText.trim();
   }
 
   function getDefaultReadingRoot() {
@@ -1214,8 +1218,8 @@
       if (responses.length) return responses[responses.length - 1];
     }
     if (isGoogleAiMode) {
-      const responses = getGoogleAiResponseRoots();
-      if (responses.length) return responses[responses.length - 1];
+      const response = getGoogleAiDefaultRoot();
+      if (response) return response;
     }
     if (isClaude) {
       const responses = getClaudeResponseRoots();
@@ -1253,7 +1257,7 @@
     },
     defaultText() {
       const roots = this.responseRoots();
-      const root = roots[roots.length - 1] || getDefaultReadingRoot();
+      const root = getGoogleAiDefaultRoot() || roots[roots.length - 1] || getDefaultReadingRoot();
       return { root, text: readRootText(root) };
     }
   };
@@ -1268,35 +1272,76 @@
 
   async function readGoogleDocsCopiedSelection() {
     const frame = document.querySelector(".docs-texteventtarget-iframe");
+    let doc;
     try {
-      const doc = frame?.contentDocument;
+      doc = frame?.contentDocument;
       if (!doc) return "";
       const selected = NivGeometry.normalize(doc.getSelection()?.toString());
       if (selected) return selected;
-      // Used only when Docs reports a real visual selection. Never put a
-      // marker onto the clipboard or mistake an old clipboard for a selection.
-      const previous = await navigator.clipboard.read();
-      const before = await navigator.clipboard.readText();
-      if (!doc.execCommand("copy")) return "";
-      const copied = await navigator.clipboard.readText();
-      if (copied === before) return "";
-      try { return NivGeometry.normalize(copied); }
-      finally {
-        if (await navigator.clipboard.readText() === copied) await navigator.clipboard.write(previous);
-      }
     } catch (_) { return ""; }
+    // Used only when Docs reports a real visual selection. Never put a
+    // marker onto the clipboard. Docs' own Copy replaces the clipboard, so
+    // only copy when the user's clipboard can be saved first, and always put
+    // it back (falling back to its plain text if the rich formats are refused).
+    let previous = null, before = "";
+    try {
+      before = await navigator.clipboard.readText();
+      previous = await navigator.clipboard.read().catch(() => null);
+    } catch (_) { return ""; }
+    let copied = "";
+    try {
+      if (!doc.execCommand("copy")) return "";
+      copied = await navigator.clipboard.readText();
+    } catch (_) {
+      copied = "";
+    } finally {
+      try {
+        const now = await navigator.clipboard.readText();
+        if (now !== before) {
+          try {
+            if (!previous) throw new Error("no rich clipboard");
+            await navigator.clipboard.write(previous);
+          } catch (_) { await navigator.clipboard.writeText(before); }
+        }
+      } catch (_) { /* clipboard unavailable: nothing more we can do safely */ }
+    }
+    // Unchanged text means Copy did nothing; never mistake an old clipboard
+    // for the selection.
+    return copied === before ? "" : NivGeometry.normalizeLines(copied);
+  }
+
+  // Turn the background's export result into document text, or a specific
+  // reason the user can act on instead of a generic failure.
+  function googleDocsExportError(reason) {
+    const messages = {
+      forbidden: "Google Docs would not share this document's text with Niv. The owner may have turned off downloading and copying for viewers.",
+      signin: "Niv can't open this document's text. Make sure you are signed in to the Google account that can open it, then press Play again.",
+      notfound: "Niv could not find this document. Reload the page and press Play again.",
+      timeout: "This document took too long to load. Wait a moment and press Play again.",
+      network: "Niv could not reach Google Docs. Check your internet connection and press Play again.",
+      empty: "This document has no text to read yet."
+    };
+    return new Error(messages[reason] || "Could not read this document. Reload the page and press Play again.");
   }
 
   async function readGoogleDocsExportText() {
     const docId = location.pathname.match(/\/document\/(?:u\/\d+\/)?d\/([^/]+)/)?.[1];
-    if (!docId) return "";
+    if (!docId) throw googleDocsExportError("notfound");
     const query = new URLSearchParams(location.search);
-    const result = await chrome.runtime.sendMessage({
-      type: "GET_GOOGLE_DOC_TEXT", docId,
-      tabId: query.get("tab") || "",
-      authUser: query.get("authuser") || location.pathname.match(/\/u\/(\d+)\//)?.[1] || ""
-    });
-    return NivGeometry.normalize(result?.text || "");
+    let result;
+    try {
+      result = await chrome.runtime.sendMessage({
+        type: "GET_GOOGLE_DOC_TEXT", docId,
+        tabId: query.get("tab") || "",
+        authUser: query.get("authuser") || location.pathname.match(/\/u\/(\d+)\//)?.[1] || ""
+      });
+    } catch (_) {
+      throw new Error("Niv was updated or restarted. Reload this page, then press Play again.");
+    }
+    // Keep line breaks: the reader uses them for pauses and paragraph order.
+    const text = String(result?.text || "");
+    if (!NivGeometry.normalize(text)) throw googleDocsExportError(result?.error || "empty");
+    return text;
   }
 
   async function startGoogleDocsPlayback(mode = "page", anchor = null, selectedText = "") {
@@ -1511,12 +1556,18 @@
     return findMatch(activeHighlightMap.normText, needle);
   }
 
+  let docsFlatSource = { text: null, flat: "" };
   function locateDocsChunk(rawChunk) {
     const needle = normalizeWhitespace(rawChunk);
     if (!needle || !playbackSourceText) return -1;
+    // Chunks are whitespace-normalized; search the same-offset flat copy.
+    if (docsFlatSource.text !== playbackSourceText) {
+      docsFlatSource = { text: playbackSourceText, flat: playbackSourceText.replace(/\n/g, " ") };
+    }
+    const flat = docsFlatSource.flat;
     const expected = Math.max(0, searchFrom - playbackSourceStart);
-    let offset = playbackSourceText.indexOf(needle, Math.max(0, expected - 1));
-    if (offset === -1) offset = playbackSourceText.indexOf(needle);
+    let offset = flat.indexOf(needle, Math.max(0, expected - 1));
+    if (offset === -1) offset = flat.indexOf(needle);
     if (offset === -1) offset = expected;
     activeDocsChunkSourceOffset = offset;
     activeChunkMatch = { start: playbackSourceStart + offset, len: needle.length };
@@ -1890,8 +1941,8 @@
     await waitForPreparedDocument();
 
     if (isGoogleDocs) {
-      const exportedText = await readGoogleDocsExportText();
-      if (exportedText) return { text: exportedText, root: document.body };
+      const exportedText = await readGoogleDocsExportText().catch(() => "");
+      if (exportedText) return { text: NivGeometry.normalizeLines(NivGeometry.cleanDocsExport(exportedText)), root: document.body };
 
       // Modern Docs paints text into virtualized canvases. Its DOM only holds
       // fragments near the cursor/viewport, so treating it as the document is
@@ -1919,7 +1970,9 @@
     await settingsReady;
     if (myStart !== startToken) return;
 
-    playbackSourceText = normalizeWhitespace(text);
+    // Docs keeps paragraph breaks (same offsets as normalizeWhitespace) so
+    // headings, list items and table cells are spoken as separate sentences.
+    playbackSourceText = isGoogleDocs ? NivGeometry.normalizeLines(text) : normalizeWhitespace(text);
     playbackSourceStart = startFromNorm;
     textQueue = buildPlaybackQueue(playbackSourceText);
     if (!textQueue.length) {
@@ -1968,13 +2021,7 @@
     } catch (e) {
       return readRootText(root);
     }
-    if (isGoogleAiMode) {
-      const copyButton = root.querySelector?.("button[aria-label='Copy text']");
-      const actionBoundary = copyButton?.closest("[data-ignore-copy]") || copyButton?.parentElement;
-      if (actionBoundary) {
-        try { from.setEndBefore(actionBoundary); } catch (error) {}
-      }
-    }
+    if (isGoogleAiMode) NivGoogleAi.prepare(root);
     return buildTextMap(from.cloneContents(), false).normText.trim();
   }
 
@@ -2285,10 +2332,12 @@
   function getHoverTarget(target) {
     if (!target || !target.closest) return null;
     if (target.closest(HOVER_EXCLUDED) || target.closest(INTERACTIVE_SELECTOR)) return null;
-    const responseRoot = isAiSurface ? siteAdapter.responseRootFor(target) : null;
+    if (googleAiKind === "overview" && NivGoogleAi.isInAiArea(target)) return null;
+    const aiHover = isAiSurface && !usesGenericHover;
+    const responseRoot = aiHover ? siteAdapter.responseRootFor(target) : null;
     const block = target.closest(READABLE);
-    if (block && looksLikeProse(block) && (!isAiSurface || responseRoot?.contains(block))) return block;
-    if (!responseRoot && !isAiSurface) {
+    if (block && looksLikeProse(block) && (!aiHover || responseRoot?.contains(block))) return block;
+    if (!responseRoot && !aiHover) {
       for (let candidate = target; candidate && candidate !== document.body && candidate !== document.documentElement;
           candidate = candidate.parentElement) {
         if (candidate.matches?.(INTERACTIVE_SELECTOR) || isLikelyTitle(candidate)) continue;
@@ -2298,6 +2347,10 @@
           const display = getComputedStyle(candidate).display;
           if (["block", "list-item", "table-cell", "flex", "grid", "inline-block", "flow-root"].includes(display) &&
               NivGeometry.firstTextLine(candidate)) return candidate;
+          if (googleAiKind === "overview" && display === "inline") {
+            const snippet = getGoogleResultSnippet(candidate);
+            if (snippet) return snippet;
+          }
         } catch (_) {}
       }
       return null;
@@ -2318,6 +2371,20 @@
     return candidate === responseRoot ? null : candidate;
   }
 
+  // Google result snippets keep their sentence in an inline span inside a
+  // block div (with a date span beside it). The div is the paragraph.
+  function getGoogleResultSnippet(inline) {
+    let block = inline.parentElement;
+    while (block && block !== document.body && ["inline", "contents"].includes(getComputedStyle(block).display)) {
+      block = block.parentElement;
+    }
+    if (!block || block === document.body || block.closest(HOVER_EXCLUDED) ||
+        block.matches(INTERACTIVE_SELECTOR) || isLikelyTitle(block)) return null;
+    const own = normalizeWhitespace(inline.innerText || inline.textContent).length;
+    const all = normalizeWhitespace(block.innerText || block.textContent).length;
+    return all <= own * 2 + 80 && NivGeometry.firstTextLine(block) ? block : null;
+  }
+
   function insideHoverCorridor(x, y) {
     if (!hoverEl) return false;
     const textRect = hoverEl.getBoundingClientRect();
@@ -2334,7 +2401,7 @@
   }
 
   function refreshHoverAtPoint(x, y, eventTarget = null) {
-    if (!enabled || dragging || isGoogleDocs || isAiSurface) return;
+    if (!enabled || dragging || isGoogleDocs || !usesGenericHover) return;
     if (hasActiveSelection()) {
       hideHoverBtn();
       return;
@@ -2365,7 +2432,7 @@
   // The paragraph, gutter, and button form one protected travel corridor. This
   // also supports diagonal movement from a tall right-to-left paragraph.
   document.addEventListener("mousemove", (e) => {
-    if (!enabled || dragging || isGoogleDocs || isAiSurface) return;
+    if (!enabled || dragging || isGoogleDocs || !usesGenericHover) return;
     lastHoverPoint = { x: e.clientX, y: e.clientY };
     if (hoverPressedEl) { cancelHide(); return; }
     lastHoverTarget = e.composedPath?.().find(node => node instanceof Element) || e.target;
@@ -2444,12 +2511,10 @@
   let aiHoverPoint = null;
 
   function isAfterAiActionBoundary(element, root) {
+    // Google AI answer chrome is marked data-niv-ignore by sites/google-ai.js.
     if (!isGoogleAiMode) return false;
-    const copyButton = root.querySelector("button[aria-label='Copy text']");
-    const boundary = copyButton?.closest("[data-ignore-copy]") || copyButton?.parentElement;
-    if (!boundary) return false;
-    if (boundary === element || boundary.contains(element)) return true;
-    return !!(boundary.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+    NivGoogleAi.prepare(root);
+    return !!element.closest(`[${NivGoogleAi.IGNORE_ATTR}]`);
   }
 
   function isAiControlOrCitation(element, root) {
@@ -2474,18 +2539,50 @@
       ...(root.matches?.(semanticSelector) ? [root] : []),
       ...root.querySelectorAll(semanticSelector)
     ].filter(element => normalizeWhitespace(element.innerText || element.textContent).length >= 2);
+    // Bold text counts as its own block only when it is the whole line, such
+    // as a section label. A bold word inside a sentence is part of that
+    // sentence's paragraph; giving it a control would steal the paragraph's.
+    const isStandaloneBold = (element, text) => {
+      const bold = element.matches?.("strong, b") ? element : element.querySelector?.("strong, b");
+      const boldText = normalizeWhitespace(bold?.innerText || bold?.textContent);
+      if (!boldText) return false;
+      const onlyBold = value => (normalizeWhitespace(value).replace(boldText, "")
+        .match(/[\p{L}\p{N}]/gu) || []).length <= 3;
+      if (!onlyBold(text)) return false;
+      let context = element;
+      while (context.parentElement && context !== root) {
+        let display = "block";
+        try { display = getComputedStyle(context).display; } catch (error) {}
+        if (display !== "inline" && display !== "contents") break;
+        context = context.parentElement;
+      }
+      return context === element || onlyBold(context.innerText || context.textContent);
+    };
     const generic = Array.from(root.querySelectorAll("div, span, strong, b")).filter(element => {
       // A short bold-only line can be a section label such as “C. Both, a
       // touch longer:”. It is readable inside a response even without a
       // direct text node on its enclosing div.
+      const text = normalizeWhitespace(element.innerText || element.textContent);
       const boldOnly = (element.matches?.("strong, b") || element.querySelector("strong, b")) &&
-        !element.querySelector("p, li, div, blockquote") &&
-        normalizeWhitespace(element.innerText || element.textContent).length >= 2;
+        !element.querySelector("p, li, div, blockquote") && text.length >= 2 &&
+        isStandaloneBold(element, text);
       const shortTextBlock = !boldOnly && hasOwnReadableText(element) &&
         !element.querySelector("p, li, div, blockquote, h1, h2, h3, h4, h5, h6");
-      if (!looksLikeProse(element, true) && !boldOnly && !shortTextBlock) return false;
+      // Google AI answers put each paragraph in a div whose text is entirely
+      // in inline runs (span, strong, mark) with no direct text node.
+      // An inline formula is a div shown inline-block; it does not split them.
+      const inlineTextBlock = isGoogleAiMode && !boldOnly && !shortTextBlock &&
+        element.matches?.("div") && text.length >= 2 &&
+        !Array.from(element.querySelectorAll("p, li, div, blockquote, ul, ol, table, pre, h1, h2, h3, h4, h5, h6"))
+          .some(child => {
+            try { return !getComputedStyle(child).display.startsWith("inline"); } catch (error) { return true; }
+          });
+      if (!looksLikeProse(element, true) && !boldOnly && !shortTextBlock && !inlineTextBlock) return false;
       try {
         const display = getComputedStyle(element).display;
+        // Google answers draw inline formulas as inline-block boxes inside a
+        // sentence; they belong to that sentence's paragraph.
+        if (isGoogleAiMode && !boldOnly && display.startsWith("inline-")) return false;
         // A standalone strong/span is often the entire subtitle. A containing
         // paragraph, when present, wins below to avoid duplicate controls.
         return display !== "none" && (display !== "inline" || boldOnly);
