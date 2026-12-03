@@ -958,15 +958,19 @@
     const chunks = [];
     let buffer = "";
 
-    for (const char of text) {
+    for (let index = 0; index < text.length; index++) {
+      const char = text[index];
       buffer += char;
-      const isBreak = ".!?".includes(char) || char === "\n";
+      // A sentence ends at . ! ? followed by a space, not inside a web
+      // address ("watch?v=...") or a number ("4.07").
+      const next = text[index + 1] || "";
+      const isBreak = (".!?".includes(char) && (!next || /\s/.test(next))) || char === "\n";
 
       if (isBreak && buffer.length >= maxLen * 0.6) {
         chunks.push(buffer.trim());
         buffer = "";
       } else if (buffer.length >= maxLen) {
-        const match = buffer.match(/(.+?[.!?\n])/);
+        const match = buffer.match(/(.+?(?:[.!?](?=\s)|\n))/);
         if (match) {
           chunks.push(match[1].trim());
           buffer = buffer.slice(match[1].length);
@@ -1647,6 +1651,23 @@
   // Strip characters that the speech engine reads aloud by name (quotation
   // marks of every style, Hebrew geresh/gershayim, and other stray symbols).
   // The highlight still uses the original text — only the spoken audio is cleaned.
+  // A web address is spoken as its site name only ("youtube.com"), never
+  // letter by letter. Returns the site name's position inside the address,
+  // so the word highlight lands on that part of the link.
+  const SPEECH_URL = /(?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)\]}'’”]/giy;
+  function speakableUrlAt(text, index) {
+    if (index > 0 && !/[\s(\[{<"'“‘]/.test(text[index - 1])) return null;
+    SPEECH_URL.lastIndex = index;
+    const match = SPEECH_URL.exec(text);
+    if (!match) return null;
+    const url = match[0];
+    const hostStart = url.replace(/^(?:https?:\/\/)?(?:www\.)?/i, "").length;
+    const offset = url.length - hostStart;
+    const host = url.slice(offset).split(/[\/?#:]/)[0];
+    if (!host) return null;
+    return { end: index + url.length, hostStart: index + offset, host };
+  }
+
   function buildSpeechProjection(text) {
     const normalized = text.replace(/\s+/g, " ").trim();
     const spokenChars = [];
@@ -1654,6 +1675,16 @@
     let lastWasSpace = true;
 
     for (let rawIndex = 0; rawIndex < normalized.length; rawIndex++) {
+      const url = /[hw]/i.test(normalized[rawIndex]) ? speakableUrlAt(normalized, rawIndex) : null;
+      if (url) {
+        for (let offset = 0; offset < url.host.length; offset++) {
+          spokenChars.push(url.host[offset]);
+          spokenToRaw.push(url.hostStart + offset);
+        }
+        lastWasSpace = false;
+        rawIndex = url.end - 1;
+        continue;
+      }
       const rawChar = normalized[rawIndex];
       if (/["'“”„‟‘’‛«»‹›′″׳״`]/.test(rawChar)) continue;
       const char = /[*_#~|^§¶•]/.test(rawChar) ? " " : rawChar;
