@@ -187,32 +187,34 @@ body.file-drop-active .pdf-document {
   .pdf-actions button, .file-error-actions button { transition: none; }
 }
 
-/* Notes: a side sheet under the toolbar, hidden until "Notes" is pressed.
-   No scrim, so reading and listening carry on beside it. */
-#notes-toggle.has-notes::after {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px;
-  border-radius: 50%; background: var(--reader-accent); vertical-align: middle;
+/* Sidebar (Notes): full height on the right, under the toolbar. It slides
+   in and out along the same path; the page makes room on wide screens. */
+.pdf-actions .sidebar-toggle {
+  position: relative; width: 34px; padding: 0 !important;
+  display: inline-grid; place-items: center;
+  background: transparent !important; border-color: transparent !important; color: var(--reader-muted) !important;
+}
+.pdf-actions .sidebar-toggle:hover, .sidebar-toggle[aria-expanded="true"] {
+  color: var(--reader-ink) !important; background: var(--reader-line) !important;
+}
+.sidebar-toggle.has-notes::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--reader-accent);
 }
 #niv-notes {
-  position: fixed; top: 64px; right: 16px; bottom: 16px; z-index: 20;
-  width: min(340px, calc(100vw - 32px));
-  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  position: fixed; top: var(--niv-toolbar-h, 56px); right: 0; bottom: 0; z-index: 20;
+  width: min(360px, 100vw);
+  display: flex; flex-direction: column; gap: 10px; padding: 16px;
   background: var(--reader-paper); color: var(--reader-ink);
-  border: 1px solid var(--reader-line); border-radius: 14px;
-  box-shadow: var(--reader-shadow);
+  border-left: 1px solid var(--reader-line);
   font-family: var(--reader-ui);
-  animation: niv-notes-in 180ms ease-out;
+  transform: translateX(100%); visibility: hidden;
+  transition: transform 260ms cubic-bezier(.32,.72,0,1), visibility 0s linear 260ms;
 }
-#niv-notes[hidden] { display: none; }
-@keyframes niv-notes-in { from { opacity: 0; transform: translateX(12px); } }
-.notes-head { display: flex; align-items: center; gap: 8px; }
-.notes-head strong { font-size: 14px; letter-spacing: -.01em; }
+#niv-notes.open { transform: none; visibility: visible; transition: transform 260ms cubic-bezier(.32,.72,0,1), visibility 0s; }
+.notes-head { display: flex; align-items: baseline; gap: 8px; }
+.notes-head strong { font-size: 15px; letter-spacing: -.01em; }
 .notes-state { flex: 1; font-size: 12px; color: var(--reader-muted); }
-.notes-close {
-  width: 28px; height: 28px; border: 0; border-radius: 50%;
-  background: transparent; color: var(--reader-muted); cursor: pointer; font-size: 13px;
-}
-.notes-close:hover { background: var(--reader-line); color: var(--reader-ink); }
 #niv-notes textarea {
   flex: 1; resize: none; padding: 12px; border: 1px solid var(--reader-line); border-radius: 10px;
   background: var(--reader-bg); color: var(--reader-ink);
@@ -224,6 +226,11 @@ body.file-drop-active .pdf-document {
   border: 0; background: none; padding: 4px 2px; cursor: pointer;
   color: var(--reader-accent); font: 500 13px var(--reader-ui);
 }
-@media (min-width: 1100px) { body.notes-open .pdf-document { padding-right: 372px !important; } }
-@media (prefers-reduced-motion: reduce) { #niv-notes { animation: none; } }
-@media (prefers-contrast: more) { #niv-notes { border-color: currentColor; } }
+.pdf-document { transition: padding-right 260ms cubic-bezier(.32,.72,0,1); }
+@media (min-width: 900px) { body.notes-open .pdf-document { padding-right: 376px !important; } }
+@media (max-width: 899px) { #niv-notes { box-shadow: var(--reader-shadow); } }
+@media (prefers-reduced-motion: reduce) {
+  #niv-notes, #niv-notes.open, .pdf-document { transition: opacity 150ms ease, visibility 0s; transform: none; }
+  #niv-notes { opacity: 0; } #niv-notes.open { opacity: 1; }
+}
+@media (prefers-contrast: more) { #niv-notes { border-left-color: currentColor; } }

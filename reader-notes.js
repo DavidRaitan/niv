@@ -1,5 +1,5 @@
-// Notes for Niv's PDF and file reader: a quiet side panel, hidden until the
-// toolbar "Notes" button opens it. Saved per document in storage.local
+// Notes for Niv's PDF and file reader: a right sidebar, hidden until the
+// sidebar icon at the right end of the toolbar opens it (same icon closes). Saved per document in storage.local
 // (nivNotes, newest 100). Niv never reads the panel aloud (data-niv-ignore).
 (function () {
   "use strict";
@@ -11,21 +11,25 @@
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.id = "notes-toggle";
-  toggle.textContent = "Notes";
+  toggle.className = "sidebar-toggle";
+  toggle.innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none"
+    stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/>
+    <line x1="12.5" y1="3.5" x2="12.5" y2="16.5"/></svg>`;
   toggle.setAttribute("aria-expanded", "false");
   toggle.setAttribute("aria-controls", "niv-notes");
-  actions.prepend(toggle);
+  toggle.setAttribute("aria-label", "Show sidebar");
+  toggle.title = "Notes";
+  actions.append(toggle);
 
   const panel = document.createElement("aside");
   panel.id = "niv-notes";
-  panel.hidden = true;
+  panel.inert = true;
   panel.setAttribute("data-niv-ignore", "");
   panel.setAttribute("aria-label", "Notes");
   panel.innerHTML = `
     <div class="notes-head">
       <strong>Notes</strong>
       <span class="notes-state" role="status"></span>
-      <button type="button" class="notes-close" aria-label="Hide notes">✕</button>
     </div>
     <textarea spellcheck="true" placeholder="Write anything about this document. Notes save as you type and stay with this file."></textarea>
     <div class="notes-foot"><button type="button" class="notes-download">Download notes</button></div>`;
@@ -58,10 +62,13 @@
     toggle.classList.toggle("has-notes", !!text.trim());
   }
 
+  const isOpen = () => panel.classList.contains("open");
   function show(open, remember = true) {
-    panel.hidden = !open;
+    panel.classList.toggle("open", open);
+    panel.inert = !open;
     document.body.classList.toggle("notes-open", open);
     toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Hide sidebar" : "Show sidebar");
     if (open) area.focus({ preventScroll: true });
     if (remember) chrome.storage.local.set({ [OPEN_KEY]: open });
   }
@@ -73,8 +80,13 @@
   });
   // Keys typed in the notes must not reach page shortcuts or the player.
   area.addEventListener("keydown", event => event.stopPropagation());
-  toggle.addEventListener("click", () => show(panel.hidden));
-  panel.querySelector(".notes-close").addEventListener("click", () => show(false));
+  toggle.addEventListener("click", () => show(!isOpen()));
+  panel.addEventListener("keydown", event => { if (event.key === "Escape") { show(false); toggle.focus(); } });
+  // The sidebar starts right under the toolbar, whatever its height.
+  const bar = document.querySelector(".pdf-toolbar");
+  const fitUnderToolbar = () => document.documentElement.style.setProperty("--niv-toolbar-h", `${bar?.offsetHeight || 56}px`);
+  fitUnderToolbar();
+  if (bar && globalThis.ResizeObserver) new ResizeObserver(fitUnderToolbar).observe(bar);
   panel.querySelector(".notes-download").addEventListener("click", () => {
     const name = (document.title || "notes").replace(/\s+—\s+Niv.*$/, "").replace(/[\\/:*?"<>|]+/g, "-");
     const link = document.createElement("a");

@@ -14,7 +14,8 @@ test("both Niv readers load the notes panel after the player", () => {
 
 test("notes are hidden by default, never read aloud, and saved per document", () => {
   const notes = read("reader-notes.js");
-  assert.match(notes, /panel\.hidden = true/);
+  assert.match(notes, /panel\.inert = true/);
+  assert.match(notes, /actions\.append\(toggle\)/);
   assert.match(notes, /data-niv-ignore/);
   assert.match(notes, /const STORE = "nivNotes"/);
   assert.match(notes, /location\.pathname\}\$\{location\.search\}\|\$\{document\.title\}/);

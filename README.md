@@ -17,7 +17,7 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 - Settings: right-click the Niv icon → **Voice and speed settings…** to pick the voice for each language (with a ▶ to hear it) and the speed.
 - Optional keys for **Play or pause**, **Previous sentence** and **Next sentence**: set them in `chrome://extensions/shortcuts` (none are set by default).
 - Long PDFs and files opened in Niv's reader continue where you stopped when you press Play again.
-- **Notes** in Niv's reader: press Notes in the toolbar to write notes beside the document. They save as you type, stay with that file, and hide again with ✕.
+- **Notes** in Niv’s reader: the sidebar icon at the right of the toolbar opens a notes sidebar (the same icon closes it). Notes save as you type and stay with that file.
 - Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file to read aloud…**).
 
 ## Gemini side panel
