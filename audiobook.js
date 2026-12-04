@@ -67,7 +67,24 @@
   const done = $(".book-done"), saved = $(".book-saved");
   let kind = "female", running = null, lastFile = null;
 
-  const documentText = () => document.getElementById("niv-pdf-document")?.innerText || "";
+  // The words Niv reads: page labels, running headers and other marked parts
+  // (data-niv-ignore) are left out, one line per block.
+  function documentText() {
+    const root = document.getElementById("niv-pdf-document");
+    if (!root) return "";
+    const parts = [];
+    let lastBlock = null;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: node => (node.parentElement?.closest("[data-niv-ignore], script, style, [hidden]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const block = node.parentElement.closest("p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, figcaption, div, section");
+      if (block !== lastBlock && parts.length) parts.push("\n");
+      parts.push(node.data);
+      lastBlock = block;
+    }
+    return parts.join("");
+  }
   const bookName = () => (document.title || "Audiobook").replace(/\s+—\s+Niv.*$/, "").replace(/[\\/:*?"<>|]+/g, "-").trim() || "Audiobook";
   function minutes(seconds) {
     const total = Math.max(1, Math.round(seconds / 60));
@@ -112,10 +129,12 @@
   let sample = { key: "", url: "" };
   function sampleText() {
     const root = document.getElementById("niv-pdf-document");
-    const blocks = root ? [...root.querySelectorAll("p, li, .pdf-page, pre")] : [];
-    const middle = innerHeight / 2;
-    const near = blocks.find(el => { const r = el.getBoundingClientRect(); return r.bottom > middle * 0.5 && el.innerText.trim().length > 60; });
-    const text = (near?.innerText || documentText()).replace(/\s+/g, " ").trim();
+    // A real paragraph near where the reader is: skip labels, codes, headings
+    // and page furniture so the sample sounds like the book.
+    const prose = globalThis.NivPdfText?.looksLikeProse || (text => text.split(/\s+/).length >= 10);
+    const blocks = root ? [...root.querySelectorAll("p, li, blockquote")].filter(el => !el.closest("[data-niv-ignore]") && prose(el.textContent)) : [];
+    const near = blocks.find(el => el.getBoundingClientRect().bottom > innerHeight * 0.25) || blocks[0];
+    const text = (near?.textContent || documentText()).replace(/\s+/g, " ").trim();
     const cut = text.slice(0, 320);
     const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
     return (end > 80 ? cut.slice(0, end + 1) : cut).trim();

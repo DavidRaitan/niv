@@ -39,7 +39,14 @@
           <span class="fmt-aa">Aa</span><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l4 4-4 4"/></svg>
         </button>
         <div class="fmt-bar" id="niv-fmt-bar" role="toolbar" aria-label="Formatting" hidden>
-          <button type="button" class="fmt-style" data-style title="Text style: tap again for the next level">Body</button>
+          <div class="fmt-styles" role="group" aria-label="Text style">
+            <button type="button" data-style="H1" title="Title">Title</button>
+            <span class="fmt-heading">
+              <button type="button" data-style="H2" class="fmt-heading-main" title="Heading · hold for more levels">Heading</button><button type="button" class="fmt-more" aria-haspopup="menu" aria-expanded="false" aria-label="Heading levels" title="Heading levels"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></button>
+            </span>
+            <button type="button" data-style="H3" class="fmt-wide-only" title="Subheading">Subheading</button>
+            <button type="button" data-style="P" title="Body text">Body</button>
+          </div>
           <span class="fmt-sep"></span>
           <button type="button" data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
           <button type="button" data-cmd="italic" title="Italic (⌘I)"><i>I</i></button>
@@ -80,6 +87,7 @@
         </div>
         <div class="ask-row">
           <span class="ask-hint">Knows where you are reading. Select text to focus on it. Searches the web when it helps.</span>
+          <button type="button" class="ask-clear" hidden>Clear chat</button>
         </div>
       </form>
     </section>
@@ -183,15 +191,71 @@
   }
   fmtToggle.addEventListener("click", () => showFormatBar(fmtToggle.getAttribute("aria-expanded") !== "true"));
   chrome.storage.local.get("nivNotesBar").then(value => { if (value.nivNotesBar) showFormatBar(true, false); }).catch(() => {});
-  // Text styles: tap once for Title, again for Heading, again for Subheading, then Body.
-  const STYLES = [["P", "Body"], ["H1", "Title"], ["H2", "Heading"], ["H3", "Subheading"]];
-  const styleButton = panel.querySelector(".fmt-style");
+  // Text styles, all in view: Title, Heading, Subheading (when there is room)
+  // and Body. Hold Heading, or tap its small arrow, for Heading 1 to 6.
+  const STYLE_NAMES = { P: "Body", H1: "Title", H2: "Heading", H3: "Subheading" };
   const currentBlock = () => String(document.queryCommandValue("formatBlock") || "p").toUpperCase();
+  const headingMain = panel.querySelector(".fmt-heading-main"), moreButton = panel.querySelector(".fmt-more");
+  const levelMenu = document.createElement("div");
+  levelMenu.className = "fmt-levels";
+  levelMenu.setAttribute("role", "menu");
+  levelMenu.setAttribute("aria-label", "Heading levels");
+  levelMenu.hidden = true;
+  levelMenu.innerHTML = [1, 2, 3, 4, 5, 6].map(level =>
+    `<button type="button" role="menuitemradio" aria-checked="false" data-level="H${level}"><span class="fmt-check" aria-hidden="true"></span><span class="fmt-level-name lv${level}">Heading ${level}</span></button>`).join("");
+  panel.append(levelMenu);
+  function showLevels(open) {
+    levelMenu.hidden = !open;
+    moreButton.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const block = currentBlock();
+    for (const item of levelMenu.querySelectorAll("[data-level]")) item.setAttribute("aria-checked", String(item.dataset.level === block));
+    // Open from the Heading control, inside the sidebar.
+    const anchor = headingMain.getBoundingClientRect(), box = panel.getBoundingClientRect();
+    levelMenu.style.top = `${anchor.bottom - box.top + 6}px`;
+    levelMenu.style.left = `${Math.max(12, Math.min(anchor.left - box.left, box.width - 200))}px`;
+    levelMenu.style.transformOrigin = `${anchor.left - box.left - parseFloat(levelMenu.style.left) + 20}px top`;
+  }
+  levelMenu.addEventListener("mousedown", event => event.preventDefault());
+  levelMenu.addEventListener("click", event => {
+    const item = event.target.closest("[data-level]");
+    if (!item) return;
+    area.focus({ preventScroll: true });
+    document.execCommand("formatBlock", false, item.dataset.level);
+    showLevels(false);
+    area.dispatchEvent(new Event("input"));
+    syncFormatState();
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!levelMenu.hidden && !event.target.closest(".fmt-levels, .fmt-more, .fmt-heading-main")) showLevels(false);
+  });
+  levelMenu.addEventListener("keydown", event => {
+    const items = [...levelMenu.querySelectorAll("[data-level]")], at = items.indexOf(document.activeElement);
+    if (event.key === "Escape") { event.preventDefault(); showLevels(false); moreButton.focus(); }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+    }
+  });
+  moreButton.addEventListener("click", () => {
+    showLevels(levelMenu.hidden);
+    if (!levelMenu.hidden && moreButton.matches(":focus-visible")) levelMenu.querySelector("[data-level]").focus();
+  });
+  // Long press on Heading opens the levels instead of applying Heading.
+  let holdTimer = 0, held = false;
+  headingMain.addEventListener("pointerdown", () => {
+    held = false;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { held = true; showLevels(true); }, 450);
+  });
+  for (const type of ["pointerup", "pointerleave", "pointercancel"]) headingMain.addEventListener(type, () => clearTimeout(holdTimer));
+  headingMain.addEventListener("contextmenu", event => { event.preventDefault(); showLevels(true); });
+
   function toggleQuote() {
     if (currentBlock() === "BLOCKQUOTE") return document.execCommand("formatBlock", false, "P");
     const selection = getSelection();
     const text = selection.toString();
-    const block = node => (node?.nodeType === 1 ? node : node?.parentElement)?.closest("p, h1, h2, h3, li, blockquote, div.notes-text");
+    const block = node => (node?.nodeType === 1 ? node : node?.parentElement)?.closest("p, h1, h2, h3, h4, h5, h6, li, blockquote, div.notes-text");
     const start = block(selection.anchorNode), end = block(selection.focusNode);
     // Part of one paragraph selected: only that part becomes the quote.
     if (text.trim() && start && start === end && start !== area && text.trim() !== start.innerText.trim()) {
@@ -205,10 +269,13 @@
     const button = event.target.closest("button");
     if (!button) return;
     area.focus({ preventScroll: true });
+    if (button.classList.contains("fmt-more")) return;
+    if (button === headingMain && held) { held = false; return; }
     if (button.dataset.cmd) document.execCommand(button.dataset.cmd);
-    if (button.hasAttribute("data-style")) {
-      const index = STYLES.findIndex(([tag]) => tag === currentBlock());
-      document.execCommand("formatBlock", false, STYLES[index < 0 ? 1 : (index + 1) % STYLES.length][0]);
+    if (button.dataset.style) {
+      // Tapping the style that is already on turns the line back into Body.
+      const tag = button.dataset.style;
+      document.execCommand("formatBlock", false, currentBlock() === tag && tag !== "P" ? "P" : tag);
     }
     if (button.dataset.block === "BLOCKQUOTE") toggleQuote();
     area.dispatchEvent(new Event("input"));
@@ -216,15 +283,24 @@
   });
   function syncFormatState() {
     if (fmtBar.hidden) return;
+    const block = currentBlock();
     for (const button of fmtBar.querySelectorAll("[data-cmd]")) {
       let on = false;
       try { on = document.queryCommandState(button.dataset.cmd); } catch {}
+      // Headings are bold by style, not by the B button.
+      if (button.dataset.cmd === "bold" && /^H[1-6]$/.test(block)) on = false;
       button.classList.toggle("on", on);
     }
-    const block = currentBlock();
-    const style = STYLES.find(([tag]) => tag === block);
-    styleButton.textContent = style ? style[1] : "Body";
-    styleButton.classList.toggle("on", !!style && block !== "P");
+    const wide = panel.querySelector(".fmt-wide-only")?.offsetParent != null;
+    const level = /^H([1-6])$/.exec(block)?.[1];
+    for (const button of fmtBar.querySelectorAll("[data-style]")) {
+      button.classList.toggle("on", button.dataset.style === block || (button.dataset.style === "P" && !level && block !== "BLOCKQUOTE"));
+    }
+    // Levels without their own button light up Heading and show the level.
+    const underHeading = level && (level >= 4 || (level === "3" && !wide));
+    headingMain.classList.toggle("on", block === "H2" || !!underHeading);
+    headingMain.textContent = underHeading ? `Heading ${level}` : "Heading";
+    headingMain.title = underHeading ? STYLE_NAMES[block] || `Heading ${level}` : "Heading · hold for more levels";
     fmtBar.querySelector('[data-block="BLOCKQUOTE"]').classList.toggle("on", block === "BLOCKQUOTE");
   }
   document.addEventListener("selectionchange", () => { if (panel.contains(document.activeElement)) syncFormatState(); });
@@ -281,7 +357,7 @@
   function exportHtml() {
     return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(notesName())}</title><style>
       body { font: 12pt/1.6 "New York", "Iowan Old Style", Georgia, serif; color: #1d1d1f; max-width: 40em; margin: 2.5em auto; padding: 0 1em; }
-      h1 { font-size: 22pt; line-height: 1.2; } h2 { font-size: 16pt; } blockquote { margin-left: 0; padding-left: 1em; border-left: 3px solid #ccc; color: #555; }
+      h1 { font-size: 22pt; line-height: 1.2; } h2 { font-size: 16pt; } h3 { font-size: 13pt; } h4, h5, h6 { font-size: 11.5pt; } blockquote { margin-left: 0; padding-left: 1em; border-left: 3px solid #ccc; color: #555; }
     </style></head><body dir="auto">${area.innerHTML}</body></html>`;
   }
   function saveFile(blob, filename) {
@@ -334,6 +410,53 @@
   const askInput = panel.querySelector(".ask-input");
   const askSetup = panel.querySelector(".ask-setup");
   const history = [];
+  const askClear = panel.querySelector(".ask-clear");
+
+  // The chat is kept per file, like notes (nivAsk: newest 50 files, last 40
+  // messages each), so reopening a document brings its conversation back.
+  const ASK_STORE = "nivAsk";
+  let askKey = "", askMessages = [];
+  async function loadAsk() {
+    const key = documentKey();
+    if (key === askKey) return;
+    askKey = key;
+    const saved = ((await chrome.storage.local.get(ASK_STORE))[ASK_STORE] || {})[key];
+    if (key !== askKey) return;
+    askMessages = saved?.messages || [];
+    askLog.replaceChildren();
+    history.length = 0;
+    for (const message of askMessages) {
+      showAnswer(message);
+      history.push({ role: message.role, content: message.text });
+    }
+    askClear.hidden = !askMessages.length;
+  }
+  async function saveAsk(key, messages) {
+    const all = { ...((await chrome.storage.local.get(ASK_STORE))[ASK_STORE] || {}) };
+    if (messages.length) all[key] = { messages: messages.slice(-40), savedAt: Date.now() };
+    else delete all[key];
+    const kept = Object.entries(all).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 50);
+    await chrome.storage.local.set({ [ASK_STORE]: Object.fromEntries(kept) });
+  }
+  function showAnswer(message) {
+    const bubble = addBubble(message.role, message.text, message.sources || []);
+    if (message.searched) {
+      const note = document.createElement("div");
+      note.className = "ask-searched";
+      note.textContent = `Searched the web for “${message.searched}”`;
+      bubble.prepend(note);
+    }
+    return bubble;
+  }
+  askClear.addEventListener("click", () => {
+    askMessages = [];
+    history.length = 0;
+    askLog.replaceChildren();
+    askClear.hidden = true;
+    saveAsk(askKey, []).catch(() => {});
+    askInput.focus();
+  });
+  if (title) new MutationObserver(() => loadAsk().catch(() => {})).observe(title, { childList: true, characterData: true, subtree: true });
 
   async function refreshAskSetup() {
     const { nivCloudflare = {}, nivAskCode = "" } = await chrome.storage.local.get(["nivCloudflare", "nivAskCode"]);
@@ -468,6 +591,7 @@
     askInput.value = "";
     growAsk();
     askForm.classList.add("busy");
+    const key = askKey || documentKey();
     addBubble("user", question);
     const pending = addBubble("assistant pending", "Thinking…");
     const reply = await chrome.runtime.sendMessage({
@@ -479,13 +603,13 @@
     if (reply?.needsSetup) { refreshAskSetup(); return; }
     if (reply?.error || !reply?.answer) { addBubble("assistant error", reply?.error || "No answer came back. Try again."); return; }
     history.push({ role: "user", content: question }, { role: "assistant", content: reply.answer });
-    const answer = addBubble("assistant", reply.answer, reply.sources || []);
-    if (reply.searched) {
-      const note = document.createElement("div");
-      note.className = "ask-searched";
-      note.textContent = `Searched the web for “${reply.searched}”`;
-      answer.prepend(note);
+    const message = { role: "assistant", text: reply.answer, sources: reply.sources || [], searched: reply.searched || "" };
+    showAnswer(message);
+    if (key === askKey) {
+      askMessages.push({ role: "user", text: question }, message);
+      askClear.hidden = false;
     }
+    saveAsk(key, key === askKey ? askMessages : [...((await chrome.storage.local.get(ASK_STORE))[ASK_STORE]?.[key]?.messages || []), { role: "user", text: question }, message]).catch(() => {});
   });
   askInput.addEventListener("keydown", event => {
     event.stopPropagation();
@@ -498,6 +622,7 @@
   // The question box grows with its text, up to six lines.
   const growAsk = () => { askInput.style.height = "auto"; askInput.style.height = `${Math.min(askInput.scrollHeight, 150)}px`; };
   askInput.addEventListener("input", growAsk);
+  loadAsk().catch(() => {});
 
   // ---- Voice typing (Chrome's free speech recognition) for notes and Ask ----
   // Niv's three languages. The default comes from Settings, else the browser.

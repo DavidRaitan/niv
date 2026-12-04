@@ -130,6 +130,20 @@ button:focus-visible { outline: 2px solid var(--reader-accent) !important; outli
 .file-sheet blockquote { border-left-color: var(--reader-line) !important; color: var(--reader-muted); }
 .file-sheet hr { border-color: var(--reader-line) !important; }
 .pdf-page-number { color: var(--reader-muted) !important; font-family: var(--reader-ui); }
+/* Larger lines in the PDF become headings; repeated headers, footers and page
+   numbers stay visible but quiet, and are not read aloud. */
+.pdf-page .pdf-heading {
+  margin: 1.1em 0 .45em;
+  font: 600 1.25rem/1.25 var(--reader-ui);
+  letter-spacing: -.012em;
+  color: var(--reader-ink);
+}
+.pdf-page .pdf-heading:first-of-type { margin-top: .2em; }
+.pdf-page p.pdf-running {
+  font: .75rem/1.4 var(--reader-ui);
+  color: var(--reader-muted);
+  opacity: .7;
+}
 
 /* Code, logs, JSON and tables keep a clear, quiet UI font. */
 .code-block, .code-view, .file-table, .table-wrap, .json-line, .file-log .line {
@@ -475,7 +489,6 @@ body.niv-resizing #niv-notes, body.niv-resizing .pdf-document { transition: none
 @keyframes niv-fmt-slide { from { clip-path: inset(0 100% 0 0 round 11px); opacity: .4; transform: translateX(-8px); } to { clip-path: inset(0 0 0 0 round 11px); opacity: 1; transform: none; } }
 @keyframes niv-fmt-slide-back { from { clip-path: inset(0 0 0 0 round 11px); opacity: 1; } to { clip-path: inset(0 100% 0 0 round 11px); opacity: 0; transform: translateX(-8px); } }
 .fmt-bar button { flex: none; }
-.fmt-bar .fmt-style { min-width: 84px; font-size: 12.5px; font-weight: 500; }
 .fmt-bar .fmt-sep { flex: none; }
 @media (prefers-reduced-motion: reduce) { .fmt-bar, .fmt-bar.closing { animation: none; } }
 
@@ -513,3 +526,71 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
 @media (prefers-reduced-transparency: reduce) { .niv-dock { background: var(--reader-paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .niv-dock, .find-field { transition: none; animation: none; } }
 @media print { .niv-dock, .niv-find { display: none !important; } }
+
+/* Round 4: every text style in view (like Notes on iPhone), Heading 1–6 behind
+   a hold or the small arrow, and more room for labels when the sidebar is wide. */
+.fmt-styles { display: inline-flex; flex: none; align-items: center; gap: 1px; }
+.fmt-bar .fmt-styles button { font-size: 12.5px; font-weight: 500; padding: 0 7px; white-space: nowrap; }
+.fmt-heading { display: inline-flex; flex: none; border-radius: 8px; }
+.fmt-bar .fmt-heading-main { border-radius: 8px 0 0 8px; padding-inline-end: 3px; }
+.fmt-bar .fmt-more { min-width: 16px; padding: 0 4px 0 2px; border-radius: 0 8px 8px 0; color: var(--reader-muted); }
+.fmt-heading:hover button { background: var(--reader-paper); }
+.fmt-bar .fmt-heading-main.on + .fmt-more { background: var(--reader-paper); color: var(--reader-accent); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
+.fmt-bar .fmt-more[aria-expanded="true"] { color: var(--reader-ink); }
+.fmt-wide-only { display: none !important; }
+/* Narrow sidebar: styles fill the first row, B I U and lists the second. */
+.fmt { align-items: flex-start; }
+.fmt-bar { flex-wrap: wrap; row-gap: 2px; overflow: visible; }
+.fmt-bar .fmt-styles { flex: 1 0 100%; display: flex; }
+.fmt-bar .fmt-styles > button, .fmt-bar .fmt-heading { flex: 1 1 0; }
+.fmt-bar .fmt-heading { flex-grow: 1.4; }
+.fmt-bar .fmt-heading-main { flex: 1; }
+.fmt-bar .fmt-styles + .fmt-sep { display: none; }
+@container (min-width: 520px) {
+  .fmt { align-items: center; }
+  .fmt-bar { flex-wrap: nowrap; overflow-x: auto; }
+  .fmt-bar .fmt-styles { flex: none; }
+  .fmt-bar .fmt-styles > button, .fmt-bar .fmt-heading, .fmt-bar .fmt-heading-main { flex: none; }
+  .fmt-bar .fmt-styles + .fmt-sep { display: block; }
+  .fmt-wide-only { display: inline-grid !important; }
+  .fmt-bar { gap: 3px; padding: 4px; }
+  .fmt-bar button { min-width: 30px; height: 30px; }
+  .fmt-bar .fmt-styles button { font-size: 13px; padding: 0 10px; }
+  .fmt-bar .fmt-heading-main { padding-inline-end: 4px; }
+  .fmt-bar .fmt-more { padding: 0 6px 0 2px; }
+  .fmt-sep { margin: 0 5px; }
+}
+.notes-text h4 { margin: .8em 0 .25em; font: 650 15.5px/1.4 var(--reader-ui); }
+.notes-text h5 { margin: .8em 0 .2em; font: 650 14px/1.4 var(--reader-ui); color: var(--reader-muted); }
+.notes-text h6 { margin: .8em 0 .2em; font: 600 12px/1.4 var(--reader-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--reader-muted); }
+.fmt-levels {
+  position: absolute; z-index: 30; width: 188px; padding: 5px;
+  border-radius: 12px; border: .5px solid var(--reader-line);
+  background: color-mix(in srgb, var(--reader-paper) 86%, transparent);
+  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .16), 0 1px 3px rgb(0 0 0 / .08);
+  animation: niv-levels-in 180ms cubic-bezier(.32,.72,0,1);
+}
+.fmt-levels[hidden] { display: none; }
+@keyframes niv-levels-in { from { opacity: 0; transform: scale(.94); } }
+.fmt-levels button {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 3px 8px;
+  border: 0; border-radius: 7px; background: none; color: var(--reader-ink); text-align: start; cursor: pointer;
+}
+.fmt-levels button:hover, .fmt-levels button:focus-visible { background: var(--reader-accent); color: #fff; outline: none; }
+.fmt-check { width: 14px; flex: none; font-size: 12px; }
+.fmt-levels [aria-checked="true"] .fmt-check::before { content: "✓"; }
+.fmt-level-name { font-family: var(--reader-ui); font-weight: 650; line-height: 1.2; }
+.fmt-level-name.lv1 { font-size: 19px; } .fmt-level-name.lv2 { font-size: 17px; } .fmt-level-name.lv3 { font-size: 15.5px; }
+.fmt-level-name.lv4 { font-size: 14.5px; } .fmt-level-name.lv5 { font-size: 13.5px; }
+.fmt-level-name.lv6 { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .fmt-levels { animation: none; } }
+@media (prefers-reduced-transparency: reduce) { .fmt-levels { background: var(--reader-paper); backdrop-filter: none; } }
+.ask-row { display: flex; align-items: baseline; gap: 10px; }
+.ask-row .ask-hint { flex: 1; }
+.ask-clear {
+  flex: none; border: 0; padding: 2px 4px; background: none; cursor: pointer;
+  color: var(--reader-accent); font: 500 12px var(--reader-ui);
+}
+.ask-clear:hover { text-decoration: underline; }
+.ask-clear[hidden] { display: none; }

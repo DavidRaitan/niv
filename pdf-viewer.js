@@ -15,118 +15,8 @@ let pdfBytes = null;
 let originalUrl = "";
 let downloadUrl = "";
 
-function normalizeFragment(value) {
-  return (value || "")
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .replace(/\u00A0/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function finishLine(lines, currentLine) {
-  const text = normalizeFragment(currentLine.parts.join(""));
-  if (text) {
-    lines.push({
-      text,
-      x: currentLine.x,
-      y: currentLine.y,
-      height: currentLine.height
-    });
-  }
-  currentLine.parts = [];
-  currentLine.x = 0;
-  currentLine.y = 0;
-  currentLine.height = 0;
-  currentLine.lastXEnd = null;
-}
-
-function textItemsToLines(items) {
-  const lines = [];
-  const currentLine = { parts: [], x: 0, y: 0, height: 0, lastXEnd: null };
-
-  for (const item of items) {
-    if (typeof item?.str !== "string") continue;
-
-    const text = normalizeFragment(item.str);
-    const x = Number(item.transform?.[4]) || 0;
-    const y = Number(item.transform?.[5]) || 0;
-    const height = Math.max(1, Math.abs(Number(item.transform?.[3])) || Number(item.height) || 1);
-    const hasCurrentLine = currentLine.parts.length > 0;
-    const yTolerance = Math.max(2, Math.min(currentLine.height || height, height) * 0.55);
-
-    if (hasCurrentLine && Math.abs(y - currentLine.y) > yTolerance) {
-      finishLine(lines, currentLine);
-    }
-
-    if (text) {
-      if (!currentLine.parts.length) {
-        currentLine.x = x;
-        currentLine.y = y;
-        currentLine.height = height;
-      } else {
-        const previousText = currentLine.parts[currentLine.parts.length - 1];
-        const gap = currentLine.lastXEnd == null ? 0 : x - currentLine.lastXEnd;
-        const startsWithPunctuation = /^[,.;:!?%)\]}]/.test(text);
-        const needsSpace =
-          !/\s$/.test(previousText) &&
-          !startsWithPunctuation &&
-          gap > Math.max(1, height * 0.08);
-        if (needsSpace) currentLine.parts.push(" ");
-        currentLine.height = Math.max(currentLine.height, height);
-      }
-
-      currentLine.parts.push(text);
-      currentLine.lastXEnd = x + Math.max(0, Number(item.width) || 0);
-    }
-
-    if (item.hasEOL) finishLine(lines, currentLine);
-  }
-
-  finishLine(lines, currentLine);
-  return lines;
-}
-
-function linesToParagraphs(lines) {
-  const paragraphs = [];
-  let paragraph = "";
-  let previousLine = null;
-
-  const flush = () => {
-    const text = normalizeFragment(paragraph);
-    if (text) paragraphs.push(text);
-    paragraph = "";
-  };
-
-  for (const line of lines) {
-    if (!previousLine) {
-      paragraph = line.text;
-      previousLine = line;
-      continue;
-    }
-
-    const lineHeight = Math.max(previousLine.height, line.height, 1);
-    const verticalGap = Math.abs(previousLine.y - line.y);
-    const indentChange = Math.abs(previousLine.x - line.x);
-    const sizeChange = Math.abs(previousLine.height - line.height) / lineHeight;
-    const startsNewParagraph =
-      verticalGap > lineHeight * 1.85 ||
-      sizeChange > 0.3 ||
-      (indentChange > lineHeight * 1.8 && /[.!?:]$/.test(previousLine.text));
-
-    if (startsNewParagraph) {
-      flush();
-      paragraph = line.text;
-    } else if (/-$/.test(paragraph) && /^[\p{Ll}]/u.test(line.text)) {
-      paragraph = paragraph.slice(0, -1) + line.text;
-    } else {
-      paragraph += " " + line.text;
-    }
-    previousLine = line;
-  }
-
-  flush();
-  return paragraphs;
-}
+// Text repair lives in pdf-text.js (loaded first as a classic script, tested in Node).
+const { normalizeFragment, textItemsToLines, linesToBlocks, headingIndexes, findRunningParagraphs } = globalThis.NivPdfText;
 
 function isMostlyRtl(text) {
   const letters = text.match(/\p{L}/gu) || [];
@@ -137,7 +27,7 @@ function isMostlyRtl(text) {
 async function renderPage(pdfDocument, pageNumber, section) {
   const page = await pdfDocument.getPage(pageNumber);
   const textContent = await page.getTextContent({ disableNormalization: false });
-  const paragraphs = linesToParagraphs(textItemsToLines(textContent.items));
+  const paragraphs = linesToBlocks(textItemsToLines(textContent.items));
 
   if (!paragraphs.length) {
     const empty = document.createElement("p");
@@ -149,9 +39,12 @@ async function renderPage(pdfDocument, pageNumber, section) {
     return;
   }
 
-  for (const text of paragraphs) {
-    const paragraph = document.createElement("p");
+  const headings = headingIndexes(paragraphs);
+  for (const [index, { text, size }] of paragraphs.entries()) {
+    const paragraph = document.createElement(headings.has(index) ? "h3" : "p");
+    if (headings.has(index)) paragraph.className = "pdf-heading";
     paragraph.textContent = text;
+    paragraph.nivSize = size;
     if (isMostlyRtl(text)) paragraph.dir = "rtl";
     section.appendChild(paragraph);
   }
@@ -186,6 +79,20 @@ async function renderDocument(pdfDocument) {
     }
   });
   await Promise.all(workers);
+  markRunningParagraphs(sections);
+}
+
+// Headers, footers and page numbers that repeat on every page stay visible but
+// muted, and Niv skips them when reading aloud or making an audiobook.
+function markRunningParagraphs(sections) {
+  const pages = sections.map(section => [...section.querySelectorAll(":scope > p:not(.pdf-page-empty)")]);
+  const running = findRunningParagraphs(pages.map(paragraphs => paragraphs.map(paragraph => ({ text: paragraph.textContent, size: paragraph.nivSize }))));
+  pages.forEach((paragraphs, page) => {
+    for (const index of running[page]) {
+      paragraphs[index].classList.add("pdf-running");
+      paragraphs[index].dataset.nivIgnore = "";
+    }
+  });
 }
 
 async function openNativeViewer() {
@@ -234,7 +141,7 @@ async function loadPdf() {
     statusElement.textContent = `Preparing text… 0 of ${pdfDocument.numPages} pages`;
 
     await renderDocument(pdfDocument);
-    statusElement.textContent = `${pdfDocument.numPages} page${pdfDocument.numPages === 1 ? "" : "s"} ready`;
+    statusElement.textContent = `PDF · ${pdfDocument.numPages} page${pdfDocument.numPages === 1 ? "" : "s"}`;
     document.documentElement.dataset.nivDocumentState = "ready";
     document.dispatchEvent(new CustomEvent("niv:document-ready"));
   } catch (error) {
