@@ -1,0 +1,176 @@
+/* Niv reader theme, shared by the PDF and file readers and loaded last.
+   Calm, book-like page: system UI type, a serif reading column, a
+   translucent toolbar the text scrolls under, and light/dark/contrast
+   variants. Layout only: no selector here changes what Niv reads. */
+
+:root {
+  --reader-bg: #f4f2ee;
+  --reader-paper: #fffdf9;
+  --reader-ink: #1d1b18;
+  --reader-muted: #6f6a62;
+  --reader-line: rgb(29 27 24 / .09);
+  --reader-accent: #3b82f6;
+  --reader-bar: rgb(244 242 238 / .72);
+  --reader-shadow: 0 1px 2px rgb(29 27 24 / .05), 0 8px 28px rgb(29 27 24 / .07);
+  --reader-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --reader-text: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, ui-serif, serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --reader-bg: #161616;
+    --reader-paper: #1f1f1f;
+    --reader-ink: #e9e6e1;
+    --reader-muted: #9b968e;
+    --reader-line: rgb(255 255 255 / .08);
+    --reader-accent: #6aa4ff;
+    --reader-bar: rgb(22 22 22 / .72);
+    --reader-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 30px rgb(0 0 0 / .35);
+  }
+}
+
+body {
+  background: var(--reader-bg) !important;
+  color: var(--reader-ink) !important;
+  font-family: var(--reader-ui) !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Toolbar: a thin translucent layer; the page scrolls underneath it. */
+.pdf-toolbar {
+  position: sticky !important;
+  top: 0;
+  z-index: 10;
+  min-height: 52px;
+  padding: 8px max(16px, calc((100vw - 860px) / 2)) !important;
+  background: var(--reader-bar) !important;
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  border-bottom: 1px solid var(--reader-line) !important;
+  box-shadow: none !important;
+  color: var(--reader-ink) !important;
+}
+.pdf-title-group { gap: 1px !important; min-width: 0; }
+#file-title, #pdf-title {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -.01em;
+  color: var(--reader-ink) !important;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#file-status, #pdf-status {
+  font-size: 12px !important;
+  color: var(--reader-muted) !important;
+  letter-spacing: .01em;
+}
+.pdf-actions { gap: 8px !important; }
+.pdf-actions button, .file-error-actions button {
+  height: 32px;
+  padding: 0 14px !important;
+  border: 1px solid var(--reader-line) !important;
+  border-radius: 999px !important;
+  background: var(--reader-paper) !important;
+  color: var(--reader-ink) !important;
+  font: 500 13px/1 var(--reader-ui) !important;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background-color 150ms ease, border-color 150ms ease;
+}
+.pdf-actions button:hover:not(:disabled), .file-error-actions button:hover {
+  border-color: var(--reader-accent) !important;
+}
+.pdf-actions button:active:not(:disabled), .file-error-actions button:active { transform: scale(.97); }
+#choose-file {
+  background: var(--reader-ink) !important;
+  color: var(--reader-paper) !important;
+  border-color: transparent !important;
+}
+button:focus-visible { outline: 2px solid var(--reader-accent) !important; outline-offset: 2px; }
+
+/* The page: one comfortable reading column. */
+.pdf-document {
+  padding: 32px 16px 96px !important;
+  background: transparent !important;
+}
+.pdf-page, .file-sheet {
+  max-width: 760px !important;
+  margin: 0 auto 24px !important;
+  background: var(--reader-paper) !important;
+  color: var(--reader-ink) !important;
+  border: 1px solid var(--reader-line) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--reader-shadow) !important;
+}
+.file-sheet {
+  padding: 56px clamp(24px, 7vw, 84px) 64px !important;
+  font: 1.125rem/1.7 var(--reader-text) !important;
+}
+.pdf-page p { font-family: var(--reader-text); line-height: 1.65; }
+.file-sheet h1, .file-sheet h2, .file-sheet h3,
+.file-sheet h4, .file-sheet h5, .file-sheet h6 {
+  font-family: var(--reader-ui) !important;
+  color: var(--reader-ink);
+  line-height: 1.2 !important;
+  letter-spacing: -.015em;
+}
+.file-sheet h1 { font-size: 2rem !important; letter-spacing: -.025em; }
+.file-sheet a { color: var(--reader-accent) !important; }
+.file-sheet blockquote { border-left-color: var(--reader-line) !important; color: var(--reader-muted); }
+.file-sheet hr { border-color: var(--reader-line) !important; }
+.pdf-page-number { color: var(--reader-muted) !important; font-family: var(--reader-ui); }
+
+/* Code, logs, JSON and tables keep a clear, quiet UI font. */
+.code-block, .code-view, .file-table, .table-wrap, .json-line, .file-log .line {
+  font-size: .86rem;
+}
+.code-block pre, .code-view {
+  border-radius: 10px !important;
+  border: 1px solid var(--reader-line) !important;
+}
+.file-table { font-family: var(--reader-ui) !important; }
+.file-table td, .file-table thead th { border-color: var(--reader-line) !important; }
+.file-table thead th { background: var(--reader-bg) !important; }
+
+/* Empty state and errors: centered, friendly cards. */
+.file-empty, .pdf-error {
+  max-width: 460px !important;
+  margin: 12vh auto 0 !important;
+  padding: 36px 32px !important;
+  text-align: center;
+  background: var(--reader-paper) !important;
+  color: var(--reader-ink) !important;
+  border: 1px solid var(--reader-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--reader-shadow) !important;
+  font: 14px/1.55 var(--reader-ui) !important;
+  gap: 8px !important;
+}
+.file-empty::before {
+  content: "";
+  display: block;
+  width: 44px; height: 44px;
+  margin: 0 auto 6px;
+  border-radius: 12px;
+  background: var(--reader-bg) center / 22px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f6a62' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E");
+}
+.file-empty strong, .pdf-error strong { font-size: 17px; letter-spacing: -.01em; }
+.file-empty span, .pdf-error span { color: var(--reader-muted); }
+body.file-drop-active .pdf-document {
+  outline: 2px dashed var(--reader-accent) !important;
+  outline-offset: -12px;
+  border-radius: 18px;
+}
+
+@media (max-width: 680px) {
+  .file-sheet { padding: 32px 22px 40px !important; font-size: 1.0625rem !important; }
+  .pdf-page, .file-sheet { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pdf-toolbar { background: var(--reader-bg) !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  :root { --reader-line: currentColor; --reader-muted: var(--reader-ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-actions button, .file-error-actions button { transition: none; }
+}

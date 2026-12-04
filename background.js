@@ -5,6 +5,7 @@ const STOP_READING_MENU = "niv-stop-reading";
 const READ_LINKED_FILE_MENU = "niv-read-linked-file";
 const OPEN_FILE_MENU = "niv-open-file";
 const AUTO_READ_MENU = "niv-auto-read";
+const SETTINGS_MENU = "niv-settings";
 const nativePdfBypassTabs = new Set();
 const pagePlaybackOwners = new Map();
 const embeddedDocsFrames = new Map();
@@ -64,7 +65,18 @@ async function sendToFrame(tabId, frameId, message) {
   }
 }
 
+// "Stop Niv reading" appears in the right-click menu only while Niv is
+// reading, so the menu normally holds a single, relevant Niv item.
+let stopMenuVisible = false;
+function setStopMenuVisible(visible) {
+  visible = !!visible;
+  if (visible === stopMenuVisible) return;
+  stopMenuVisible = visible;
+  chrome.contextMenus?.update?.(STOP_READING_MENU, { visible }, () => { void chrome.runtime.lastError; });
+}
+
 async function publishPagePlaybackState(tabId, active, owner = null) {
+  setStopMenuVisible(active || !!backgroundReading);
   await sendToFrame(tabId, 0, {
     type: "PAGE_TTS_STATE",
     active: !!active,
@@ -320,6 +332,7 @@ async function readSelection(text, tabId) {
   await stopPagePlayback(tabId);
   const reading = { text };
   backgroundReading = reading;
+  setStopMenuVisible(true);
   chrome.tts.stop();
   const lastIndex = chunks.length - 1;
   for (let index = 0; index < chunks.length; index++) {
@@ -333,6 +346,7 @@ async function readSelection(text, tabId) {
         if ((event.type === "end" && index === lastIndex) ||
             ["error", "interrupted", "cancelled"].includes(event.type)) {
           backgroundReading = null;
+          setStopMenuVisible(false);
         }
       }
     });
@@ -416,36 +430,46 @@ async function handleReadCopiedTextCommand() {
 
 function installContextMenus() {
   chrome.contextMenus.removeAll(() => {
+    stopMenuVisible = false;
+    // Page menu: one short, specific item for what was right-clicked.
     chrome.contextMenus.create({
       id: READ_SELECTION_MENU,
-      title: "Read selected text with Niv",
+      title: "Read “%s” aloud",
       contexts: ["selection"]
-    });
-    chrome.contextMenus.create({
-      id: STOP_READING_MENU,
-      title: "Stop Niv reading",
-      contexts: ["all"]
     });
     const linkPatterns = globalThis.NivFileFormats?.linkUrlPatterns() || [];
     if (linkPatterns.length) {
       chrome.contextMenus.create({
         id: READ_LINKED_FILE_MENU,
-        title: "Read linked file with Niv",
+        title: "Read this file aloud with Niv",
         contexts: ["link"],
         targetUrlPatterns: linkPatterns
       });
     }
     chrome.contextMenus.create({
+      id: STOP_READING_MENU,
+      title: "Stop reading",
+      contexts: ["all"],
+      visible: false
+    });
+    // Niv icon menu: open a file, the optional auto-read switch, settings.
+    chrome.contextMenus.create({
       id: OPEN_FILE_MENU,
-      title: "Open a file with Niv…",
+      title: "Open a file to read aloud…",
       contexts: ["action"]
     });
+    chrome.contextMenus.create({ id: "niv-separator", type: "separator", contexts: ["action"] });
     // Off unless the user ticks it; the same switch is in Niv's settings.
     chrome.contextMenus.create({
       id: AUTO_READ_MENU,
       title: "Read new AI answers aloud",
       type: "checkbox",
       checked: false,
+      contexts: ["action"]
+    });
+    chrome.contextMenus.create({
+      id: SETTINGS_MENU,
+      title: "Voice and speed settings…",
       contexts: ["action"]
     });
     chrome.storage.local.get("ttsAutoRead").then(syncAutoReadMenu).catch(() => {});
@@ -595,6 +619,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     return;
   }
 
+  if (info.menuItemId === SETTINGS_MENU) {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
   if (info.menuItemId === AUTO_READ_MENU) {
     await chrome.storage.local.set({ ttsAutoRead: !!info.checked });
     return;
@@ -605,6 +633,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 
   if (info.menuItemId === STOP_READING_MENU) {
+    setStopMenuVisible(false);
     chrome.tts.stop();
     stopActivePagePlayback();
     stopPagePlayback(tab?.id);
