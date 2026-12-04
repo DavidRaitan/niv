@@ -5,6 +5,7 @@ updated: 2026-12-03
 ---
 
 ## Must know
+- 2026-12-04 (David): Settings open as a normal tab (`options_ui.open_in_tab: true`), styled like the toolbar panel (grouped Apple-style cards). He disliked the small box inside chrome://extensions.
 - Toolbar icon (David, 2026-12-04): LEFT-click opens Niv's panel (popup.html: on/off switch, "Read this PDF/file in Niv" when relevant, Open a file, auto-read switch, settings). This replaced the one-click on/off toggle; he chose it knowing on/off is now two clicks. Chrome's right-click menu is native and cannot be styled.
 - No badge on the toolbar icon (David, 2026-12-04): the "ON" badge was built and removed at his request. Don't add icon badges.
 - 2026-12-03: Niv is shared for free from GitHub (public repo DavidRaitan/niv) and installed with "Load unpacked". David passed on the Chrome Web Store because it charges a one-time $5 developer fee.

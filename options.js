@@ -1,4 +1,4 @@
-// Niv settings: opened from "Options" when right-clicking the Niv icon.
+// Niv settings: a normal tab, opened from the Niv panel, the icon menu or the reader sidebar.
 // Everything here is stored in chrome.storage.local, which the player and the
 // background read and follow live, so changes apply without a reload.
 (function () {

@@ -2,51 +2,69 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Niv settings</title>
+  <link rel="icon" href="icons/icon32.png">
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
   <main class="settings">
-    <label class="row">
-      <span class="text">
-        <span class="name">Read new AI answers aloud</span>
-        <span class="hint">ChatGPT, Claude, Gemini and Google AI Mode. Never interrupts what is already playing.</span>
-      </span>
-      <input type="checkbox" id="auto-read" class="switch">
-    </label>
+    <header class="masthead">
+      <img src="icons/icon128.png" alt="" width="56" height="56">
+      <h1>Niv</h1>
+      <p>Settings save as you change them.</p>
+    </header>
 
-    <div class="row">
-      <span class="text">
-        <span class="name">Speed</span>
-      </span>
-      <span class="speed">
-        <input type="range" id="speed" min="0.25" max="5" step="0.05" aria-label="Speed">
-        <output id="speed-value" for="speed"></output>
-      </span>
-    </div>
-
-    <section class="voices" aria-labelledby="voices-title">
-      <div class="text">
-        <span class="name" id="voices-title">Voices</span>
-        <span class="hint">Niv switches voice by language when the player says “Auto”.</span>
+    <section aria-labelledby="reading-title">
+      <h2 id="reading-title">Reading</h2>
+      <div class="group">
+        <label class="row">
+          <span class="text">
+            <span class="name">Read new AI answers aloud</span>
+            <span class="hint">ChatGPT, Claude, Gemini and Google AI Mode. Never interrupts what is already playing.</span>
+          </span>
+          <input type="checkbox" id="auto-read" class="switch">
+        </label>
+        <div class="row">
+          <span class="name">Speed</span>
+          <span class="speed">
+            <input type="range" id="speed" min="0.25" max="5" step="0.05" aria-label="Speed">
+            <output id="speed-value" for="speed"></output>
+          </span>
+        </div>
       </div>
-      <div id="voice-rows"></div>
+    </section>
+
+    <section aria-labelledby="voices-title">
+      <h2 id="voices-title">Voices</h2>
+      <div class="group" id="voice-rows"></div>
+      <p class="footnote">Niv switches voice by language when the player says “Auto”. Press ▶ to hear one.</p>
     </section>
 
     <section class="ask-ai" aria-labelledby="ask-title">
-      <div class="text">
-        <span class="name" id="ask-title">Ask AI in the reader (optional)</span>
-        <span class="hint">Uses your free Cloudflare Workers AI account. In the Cloudflare dashboard: AI → Workers AI → “Use REST API” gives the Account ID and a token. The question and part of the document go to Cloudflare; “Search the web” also sends the question to DuckDuckGo.</span>
+      <h2 id="ask-title">Ask AI in the reader <span class="tag">Optional</span></h2>
+      <div class="group">
+        <label class="row field">
+          <span class="name">Account ID</span>
+          <input id="cf-account" type="text" placeholder="Paste here" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="row field">
+          <span class="name">API token</span>
+          <input id="cf-token" type="password" placeholder="Paste here" autocomplete="off" spellcheck="false">
+        </label>
       </div>
-      <input id="cf-account" type="text" placeholder="Account ID" autocomplete="off" spellcheck="false">
-      <input id="cf-token" type="password" placeholder="API token" autocomplete="off" spellcheck="false">
-      <span class="hint" id="cf-state"></span>
+      <p class="footnote"><span class="saved" id="cf-state"></span> Uses your free Cloudflare Workers AI account. In the Cloudflare dashboard: AI → Workers AI → “Use REST API” gives the Account ID and a token. The question and part of the document go to Cloudflare; “Search the web” also sends the question to DuckDuckGo.</p>
     </section>
 
-    <p class="footer">
-      <span id="shortcut-list">Read copied text: <kbd>⌘⇧Y</kbd></span>
-      <button type="button" class="link" id="shortcuts">Change</button>
-    </p>
+    <section aria-labelledby="keys-title">
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <div class="group">
+        <div class="row">
+          <span class="hint" id="shortcut-list">Read copied text: <kbd>⌘⇧Y</kbd></span>
+          <button type="button" class="link" id="shortcuts">Change</button>
+        </div>
+      </div>
+    </section>
   </main>
   <script src="options.js"></script>
 </body>

@@ -96,4 +96,6 @@ test("the icon menu has an off-by-default auto-read checkbox and settings wins i
   assert.match(background, /settings\.ttsPreferredVoices\?\.\[languagePrefix\]/);
   const manifest = JSON.parse(fs.readFileSync(require.resolve("../manifest.json"), "utf8"));
   assert.equal(manifest.options_ui.page, "options.html");
+  // David: settings open as a normal tab, not the small box inside chrome://extensions.
+  assert.equal(manifest.options_ui.open_in_tab, true);
 });
