@@ -482,22 +482,9 @@ function syncAutoReadMenu(settings) {
   });
 }
 
-// A small "ON" on the toolbar icon while Niv's player is switched on, so a
-// hidden player is never a mystery. Off shows the plain icon.
-function syncActionBadge(enabled) {
-  const action = chrome.action;
-  action?.setBadgeText?.({ text: enabled ? "ON" : "" })?.catch?.(() => {});
-  action?.setBadgeBackgroundColor?.({ color: "#1f8f4e" })?.catch?.(() => {});
-  action?.setBadgeTextColor?.({ color: "#ffffff" })?.catch?.(() => {});
-  action?.setTitle?.({ title: enabled ? "Niv is on. Click to hide the player." : "Niv is off. Click to show the player." })?.catch?.(() => {});
-}
-
-chrome.storage.local.get?.("ttsEnabled")?.then?.(settings => syncActionBadge(!!settings?.ttsEnabled)).catch?.(() => {});
-
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.ttsAutoRead) syncAutoReadMenu({ ttsAutoRead: changes.ttsAutoRead.newValue });
-  if (changes.ttsEnabled) syncActionBadge(!!changes.ttsEnabled.newValue);
 });
 
 function getHeader(headers, name) {

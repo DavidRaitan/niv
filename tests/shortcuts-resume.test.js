@@ -100,15 +100,6 @@ async function background(enabled) {
   return { chrome, badges, sent };
 }
 
-test("the toolbar icon shows ON while Niv is switched on", async () => {
-  const on = await background(true);
-  assert.deepEqual(on.badges, ["ON"]);
-  on.chrome.storage.onChanged.listener({ ttsEnabled: { newValue: false } }, "local");
-  assert.deepEqual(on.badges, ["ON", ""]);
-  const off = await background(false);
-  assert.deepEqual(off.badges, [""]);
-});
-
 test("play/pause goes to the page in front; sentence skips need something playing", async () => {
   const bg = await background(true);
   bg.chrome.commands.onCommand.listener("next-sentence");

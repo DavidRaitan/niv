@@ -5,6 +5,7 @@ updated: 2026-12-03
 ---
 
 ## Must know
+- No badge on the toolbar icon (David, 2026-12-04): the "ON" badge was built and removed at his request. Don't add icon badges.
 - 2026-12-03: Niv is shared for free from GitHub (public repo DavidRaitan/niv) and installed with "Load unpacked". David passed on the Chrome Web Store because it charges a one-time $5 developer fee.
 - 2026-12-03: The repo is public because David asked for it ("make it public").
 - 2026-12-03: The big fixes are done by parallel agents, one git worktree and branch each, and merged into main after real-Chrome testing. David asked for "a bunch of agents to fix fast and good".
