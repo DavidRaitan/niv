@@ -12,7 +12,10 @@ updated: 2026-12-03
 - There are two kinds of ▶ button:
   - Generic pages: one floating `#niv-tts-hover-button` that moves to the hovered paragraph (`getHoverTarget`).
   - AI pages (`isAiSurface` = Gemini, AI Mode, Claude or ChatGPT): one `.niv-ai-paragraph-button` per block, chosen by `getAiReadableBlocks`.
-- `popup.html`, `popup.js` and `content.js` are unused leftovers from the starter template.
+- Toolbar badge: `syncActionBadge` in background.js shows "ON" (green) while `ttsEnabled` is true and changes the icon tooltip; nothing when off.
+- Shortcuts: manifest commands `play-pause`, `previous-sentence`, `next-sentence` ship with no keys (user sets them in chrome://extensions/shortcuts). background.js `handlePlayerShortcut` sends `NIV_SHORTCUT` to the frame that owns playback (any tab), or for play/pause with nothing playing to frame 0 of the front tab; play/pause also stops a copied-text reading. In tts-player.js, `skipSentence` uses getSentenceRange + restartFromPlaybackOffset (previous goes back one sentence when <12 chars into the current one); play/pause turns Niv on if it was off.
+- Resume: in Niv's own reader (root `#niv-pdf-document`), the spot is saved to `ttsResumeSpots` (key = viewer URL + title + text length, newest 25) every ~3 s and on pause; Play continues from the start of that sentence (shows "Continuing where you left off" in the toolbar status) unless it is within 200 chars of either end. Finishing the document forgets it. Google Docs is excluded: it already starts at the cursor.
+- popup.html, popup.js and content.js (starter leftovers) were deleted in v1.1.
 
 ## Good to know (DOM checked live in real Chrome on 2026-12-03)
 - **ChatGPT** no longer uses `data-message-author-role` or `.markdown`. An answer root is `[data-chatgpt-assistant-response]` (also `[data-response-body=<msgId>]` and `[data-dil-response]`). Paragraphs are `p[data-d-component=text]`. A turn's state is `[data-talvt-turn-state=complete]`, which can be used to detect a reply still being written. Handled by `sites/chat-sites.js` (global `NivChatSites`, also Claude): reads only answers, skips code, "Thought for…" labels, tool messages and citation chips, follows answers still being written, and reads the answer in view.

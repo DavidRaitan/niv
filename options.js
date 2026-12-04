@@ -93,8 +93,18 @@
   };
   $("shortcuts").onclick = () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
   chrome.commands?.getAll?.(commands => {
-    const shortcut = commands.find(command => command.name === "read-copied-text")?.shortcut;
-    $("shortcut").textContent = shortcut || "not set";
+    // Only shortcuts that have keys are listed; the rest are one line.
+    const list = $("shortcut-list");
+    list.textContent = "";
+    const set = commands.filter(command => command.shortcut && command.description);
+    set.forEach((command, index) => {
+      if (index) list.append(" · ");
+      const key = document.createElement("kbd");
+      key.textContent = command.shortcut;
+      list.append(`${command.description.replace(/ with Niv$/, "")}: `, key);
+    });
+    const unset = commands.some(command => !command.shortcut && command.name !== "_execute_action");
+    if (unset) list.append(set.length ? ". You can add keys for play/pause and previous/next sentence." : "Add keys for play/pause and previous/next sentence.");
   });
 
   // Keep the page in step when the icon menu or the player changes a setting.

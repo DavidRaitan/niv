@@ -482,10 +482,22 @@ function syncAutoReadMenu(settings) {
   });
 }
 
+// A small "ON" on the toolbar icon while Niv's player is switched on, so a
+// hidden player is never a mystery. Off shows the plain icon.
+function syncActionBadge(enabled) {
+  const action = chrome.action;
+  action?.setBadgeText?.({ text: enabled ? "ON" : "" })?.catch?.(() => {});
+  action?.setBadgeBackgroundColor?.({ color: "#1f8f4e" })?.catch?.(() => {});
+  action?.setBadgeTextColor?.({ color: "#ffffff" })?.catch?.(() => {});
+  action?.setTitle?.({ title: enabled ? "Niv is on. Click to hide the player." : "Niv is off. Click to show the player." })?.catch?.(() => {});
+}
+
+chrome.storage.local.get?.("ttsEnabled")?.then?.(settings => syncActionBadge(!!settings?.ttsEnabled)).catch?.(() => {});
+
 chrome.storage.onChanged?.addListener((changes, area) => {
-  if (area === "local" && changes.ttsAutoRead) {
-    syncAutoReadMenu({ ttsAutoRead: changes.ttsAutoRead.newValue });
-  }
+  if (area !== "local") return;
+  if (changes.ttsAutoRead) syncAutoReadMenu({ ttsAutoRead: changes.ttsAutoRead.newValue });
+  if (changes.ttsEnabled) syncActionBadge(!!changes.ttsEnabled.newValue);
 });
 
 function getHeader(headers, name) {
@@ -640,7 +652,32 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 });
 
+// Optional shortcuts (no keys by default; set them in chrome://extensions/shortcuts).
+const PLAYER_SHORTCUTS = { "play-pause": "toggle", "previous-sentence": "previous", "next-sentence": "next" };
+
+async function handlePlayerShortcut(action) {
+  if (action === "toggle" && backgroundReading) {
+    backgroundReading = null;
+    setStopMenuVisible(false);
+    chrome.tts.stop();
+    return;
+  }
+  // Control what is already playing (any tab); otherwise the page in front.
+  const owner = activePagePlaybackOwner;
+  if (owner) {
+    await sendToFrame(owner.tabId, owner.frameId, { type: "NIV_SHORTCUT", action });
+    return;
+  }
+  if (action !== "toggle") return;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab?.id) await sendToFrame(tab.id, 0, { type: "NIV_SHORTCUT", action });
+}
+
 chrome.commands.onCommand.addListener(async command => {
+  if (PLAYER_SHORTCUTS[command]) {
+    handlePlayerShortcut(PLAYER_SHORTCUTS[command]).catch(() => {});
+    return;
+  }
   if (command !== "read-copied-text") return;
   try {
     await handleReadCopiedTextCommand();

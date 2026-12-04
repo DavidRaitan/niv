@@ -78,6 +78,12 @@
   let highlightedMarks = [];
   let highlightedWordMarks = [];
   let activeChunkMatch = null;
+  // Resume spot in Niv's PDF/file reader (see RESUME below).
+  const RESUME_STORE = "ttsResumeSpots";
+  const RESUME_MARGIN = 200;
+  let resumeDocKey = "";
+  let resumeSavedAt = 0;
+  let resumeWrites = Promise.resolve();
   let followStreamingAnswer = false; // keep reading a chat answer that is still being written
   let streamWaitStarted = 0;
   let activeHighlightMap = null;
@@ -927,6 +933,7 @@
       else if (!msg.active && !isPlaying && !isStarting) playBtn.textContent = "▶";
     }
     if (msg?.type === "PAGE_TTS_EVENT") handlePageTtsEvent(msg);
+    if (msg?.type === "NIV_SHORTCUT" && canOperateReaderHere()) handleShortcut(msg.action);
     if (msg?.type === "READ_DOCS_SELECTION" && docsReader && typeof msg.text === "string") {
       setEnabled(true);
       startGoogleDocsPlayback("selection", null, msg.text);
@@ -1811,6 +1818,8 @@
   }
 
   function stopPlayback(notifyOwner = true) {
+    if (resumeDocKey && isPlaying) rememberReadingSpot(true);
+    resumeDocKey = "";
     docsReadToken++;
     docsReader?.clear();
     isStarting = false;
@@ -1913,9 +1922,14 @@
   function speakCurrentChunk() {
     if (!isPlaying) return;
     if (currentChunk >= textQueue.length) {
-      if (!continueStreamingAnswer()) stopPlayback();
+      if (!continueStreamingAnswer()) {
+        writeResumeSpot(resumeDocKey, null);
+        resumeDocKey = "";
+        stopPlayback();
+      }
       return;
     }
+    rememberReadingSpot();
 
     const queueItem = textQueue[currentChunk];
     const chunk = queueItem.text;
@@ -2098,6 +2112,8 @@
     }
     currentChunk = 0;
     playbackRoot = root?.isConnected ? root : document.body;
+    resumeDocKey = readerDocumentKey(playbackRoot);
+    resumeSavedAt = Date.now();
     searchFrom = startFromNorm;
     lastMatchEnd = startFromNorm;
     const claimId = `${playbackInstanceId}:${myStart}`;
@@ -2219,7 +2235,9 @@
 
     const page = await readPageText();
     if (preparation !== startToken) return;
-    await startPlayback(page.text, 0, page.root, true);
+    const resume = await resumeStartFor(page);
+    if (preparation !== startToken) return;
+    await startPlayback(resume ? resume.text : page.text, resume ? resume.start : 0, page.root, true);
   }
 
   playBtn.onclick = event => {
@@ -2227,6 +2245,83 @@
     event.stopPropagation();
     handlePlayClick().catch(reportPlaybackFailure);
   };
+
+  /* ---- KEYBOARD SHORTCUTS (chrome://extensions/shortcuts, none by default) ---- */
+
+  // Previous: back to the start of this sentence, or to the one before when
+  // it has only just started (like a music player). Next: the next sentence.
+  function skipSentence(direction) {
+    if (!isPlaying || !playbackSourceText) return;
+    const text = playbackSourceText;
+    const current = Math.max(0, Math.min(followController.getCurrentOffset() - playbackSourceStart, text.length));
+    const sentence = getSentenceRange(text, current);
+    if (!sentence) return;
+    let target = sentence.start;
+    if (direction > 0) {
+      const next = getSentenceRange(text, Math.min(text.length, sentence.end + 1));
+      if (!next || next.start <= sentence.start) return;
+      target = next.start;
+    } else if (current - sentence.start < 12 && sentence.start > 0) {
+      target = getSentenceRange(text, sentence.start - 1)?.start ?? sentence.start;
+    }
+    followController.resumeFollow(false);
+    restartFromPlaybackOffset(target);
+  }
+
+  function handleShortcut(action) {
+    if (action === "previous") return skipSentence(-1);
+    if (action === "next") return skipSentence(1);
+    if (action !== "toggle") return;
+    if (!isPlaying && !isStarting && !remotePlaybackActive && !enabled) setEnabled(true);
+    handlePlayClick().catch(reportPlaybackFailure);
+  }
+
+  /* ---- RESUME (Niv's own PDF and file reader) ---- */
+
+  // Play in a long PDF or file continues where the last listen stopped.
+  // Finishing the document forgets the spot; clicking any word still seeks.
+
+  function readerDocumentKey(root) {
+    if (root?.id !== "niv-pdf-document") return "";
+    return `${location.href}|${document.title}|${(root.textContent || "").length}`;
+  }
+
+  function writeResumeSpot(key, offset) {
+    if (!key) return resumeWrites;
+    resumeWrites = resumeWrites.then(async () => {
+      const spots = { ...(await storage.get(RESUME_STORE, {})) };
+      if (offset === null) delete spots[key];
+      else spots[key] = { offset, savedAt: Date.now() };
+      const kept = Object.entries(spots).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 25);
+      await storage.set(RESUME_STORE, Object.fromEntries(kept));
+    }).catch(() => {});
+    return resumeWrites;
+  }
+
+  function rememberReadingSpot(force = false) {
+    if (!resumeDocKey || (!force && Date.now() - resumeSavedAt < 3000)) return;
+    resumeSavedAt = Date.now();
+    writeResumeSpot(resumeDocKey, searchFrom);
+  }
+
+  async function resumeStartFor(page) {
+    const key = readerDocumentKey(page?.root);
+    if (!key) return null;
+    const spot = (await storage.get(RESUME_STORE, {}))?.[key];
+    const text = normalizeWhitespace(page.text);
+    if (!Number.isInteger(spot?.offset) || spot.offset < RESUME_MARGIN || spot.offset > text.length - RESUME_MARGIN) return null;
+    const start = getSentenceRange(text, spot.offset)?.start ?? spot.offset;
+    showReaderStatus("Continuing where you left off");
+    return { text: text.slice(start), start };
+  }
+
+  function showReaderStatus(message) {
+    const status = document.getElementById("file-status") || document.getElementById("pdf-status");
+    if (!status) return;
+    const previous = status.textContent;
+    status.textContent = message;
+    setTimeout(() => { if (status.textContent === message) status.textContent = previous; }, 4000);
+  }
 
   /* ---- SPEED UI ---- */
 

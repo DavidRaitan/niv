@@ -1,7 +1,7 @@
 ---
 name: plan
 description: Current status of Niv, open bugs from real-Chrome tests, agent branches in flight, and next steps. Read first when resuming work.
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 ## Must know: status (2026-12-03, evening)
@@ -17,7 +17,7 @@ updated: 2026-12-03
 - main pushed to GitHub (97dff61). The `../niv-worktrees/` worktrees and the `niv/*` branches are removed (all were merged).
 - Round 6 (2026-12-03): built opt-in auto-read of new AI answers and a settings page (voice per language with preview, speed, auto-read switch). Tests 184/184.
 - Round 7 (2026-12-04): live in Docs, a URL line is now spoken as the site name (reached "4:07" in 1.4 s instead of spelling the link). Sentence highlight no longer breaks at "?" inside a URL (4326405, unit-tested; not seen live because Niv was switched off in Chrome at the time). Not yet tried live: auto-read and the Options page (claude-in-chrome cannot click the toolbar icon). Next ideas: ON badge on the icon, assignable shortcuts (play/pause, previous/next sentence), resume position in long docs, delete popup.html/popup.js/content.js and bump to 1.1.
-- 2026-12-04, David's next request (in progress): make the right-click UX much better (page menu + Niv icon menu: clearer names, grouping, fewer items, only relevant ones) and redesign the file reader (file-viewer.html/css, pdf-viewer.css) using the design skills (apple-design, minimalist-ui). Then build the 4 suggestions: ON badge, assignable shortcuts, resume position, cleanup + v1.1.
+- Round 8 (2026-12-04, v1.1): right-click menus reworked (cc2a584) and the reader restyled (reader-theme.css). Checked the reader look in a local preview, light and dark: fixed light code blocks and a gray page edge in dark mode. Then built the 4 suggestions: "ON" badge on the toolbar icon while Niv is on; optional shortcuts play/pause, previous/next sentence (no default keys); resume position in Niv's PDF/file reader; deleted popup.html, popup.js, content.js; version 1.1. Tests 191/191. Not yet tried live: badge, shortcuts, resume (Niv was switched off in David's Chrome).
 - Only thing left to check live: copy + Cmd+Shift+Y in the Ask Gemini panel (David tries it; if it fails, ask where focus was and suggest setting the shortcut to Global in chrome://extensions/shortcuts).
 - claude-in-chrome cannot inspect chrome-extension:// pages (Niv's file viewer). Use a read-only computer-use screenshot instead.
 
@@ -25,6 +25,5 @@ updated: 2026-12-03
 All confirmed fixed live: AI Mode bold-word paragraphs, Claude ▶ click, list-item ▶ over the bullet, missing ▶ beside hidden sidebars, stale AI Mode footer marks, AI Overview first paragraph. Ask Gemini panel: Niv can never inject there; the route is copy, then Cmd+Shift+Y.
 
 ## Next (not started)
-- Quick cleanup: delete popup.html, popup.js and content.js; bump the version to 1.1. (mime_types_handler is already removed.)
-- An ON badge on the icon, a GIF in the README, splitting tts-player.js, and a GitHub Release.
+- A GIF in the README, splitting tts-player.js, and a GitHub Release.
 - The GitHub branches `experimentation` and `docs-issue-exploration` only have the old baseline commit and could be deleted.
