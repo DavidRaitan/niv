@@ -470,7 +470,25 @@
   function addBubble(role, text, sources = []) {
     const bubble = document.createElement("div");
     bubble.className = `ask-msg ${role}`;
-    bubble.textContent = text;
+    // "[1]" becomes a small raised link to that web source; a number with no
+    // matching source is dropped so no stray "[1]" is left in the answer.
+    if (role === "assistant") {
+      const parts = String(text).split(/\s*\[(\d{1,2})\]/);
+      parts.forEach((part, index) => {
+        if (index % 2 === 0) { bubble.append(part); return; }
+        const source = sources[Number(part) - 1];
+        if (!source) return;
+        const sup = document.createElement("sup");
+        const link = document.createElement("a");
+        link.className = "ask-cite";
+        link.href = source.url; link.target = "_blank"; link.rel = "noopener";
+        link.textContent = part;
+        link.title = source.title || source.url;
+        sup.append(link);
+        bubble.append(sup);
+      });
+      text = parts.filter((part, index) => index % 2 === 0).join("");
+    } else bubble.textContent = text;
     if (sources.length) {
       const list = document.createElement("ol");
       list.className = "ask-sources";
