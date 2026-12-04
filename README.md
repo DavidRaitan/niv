@@ -4,10 +4,27 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 
 ## Install (free, no Web Store)
 
-1. Click the green **Code** button above, then **Download ZIP**, and unzip it.
-2. Open `chrome://extensions` in Chrome.
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and choose the unzipped folder.
+1. Click the green **Code** button above, then **Download ZIP**.
+2. Unzip it. You get a folder called `niv-main`. Move it somewhere it will stay, such as Documents (not Downloads). **This folder is Niv from now on:** Chrome runs Niv straight from it, so don't delete or move it.
+3. In Chrome, open `chrome://extensions`.
+4. Turn on **Developer mode** (top right).
+5. Click **Load unpacked** and choose the `niv-main` folder.
+6. Niv's icon appears in the toolbar. Pin it (the puzzle-piece icon) so it's always visible.
+
+Comfortable with Terminal? Run `git clone https://github.com/DavidRaitan/niv` instead of steps 1–2, and load that folder.
+
+## Update
+
+1. Once a day, Niv checks GitHub for a newer version. When there is one, a blue **NEW** badge appears on its icon.
+2. Click the icon. A card at the top says "Niv … is ready". Click **Download**.
+3. Unzip the download. Copy everything inside it into your existing `niv-main` folder and choose **Replace** when asked.
+4. Within 30 seconds Niv reloads itself and the badge goes away. Refresh any open tabs to use the new version.
+
+You don't need to go back to `chrome://extensions`. If you installed with `git clone`, run `git pull` in that folder instead of steps 2–3.
+
+**Always use the same folder.** If you load a new download as a second folder, Chrome treats it as a different extension: you get two Nivs, and your notes, Ask chats and settings stay with the old one.
+
+**Installed before version 1.2?** Your copy has no update check, so you won't see a badge. Download the ZIP from this page and do steps 3–4 once by hand. After that, Niv tells you about every update.
 
 ## Use
 
@@ -36,7 +53,3 @@ Chrome does not let extensions run inside its own Gemini panel (the **Ask Gemini
 3. Press the shortcut again to stop. Copying another answer and pressing it reads the new one.
 
 If nothing happens, open `chrome://extensions/shortcuts` and check that **Read copied text with Niv** has a shortcut. If it only fails while you are typing in the Gemini panel, set the shortcut there to **Global**. Gemini on gemini.google.com in a normal tab gets Niv's ▶ buttons as usual.
-
-## Update
-
-Niv checks GitHub once a day. When a new version is out, its icon shows a blue **NEW** badge and Niv's panel shows **Download**. Unzip it and put the new files in **the same folder** you installed Niv from (replace the old ones), or run `git pull` there. Niv notices within 30 seconds and reloads itself; refresh any open page to use the new version. Keep the same folder: Chrome treats a copy in a different folder as a new extension, so your notes and settings would not come along.
