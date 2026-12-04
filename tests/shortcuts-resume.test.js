@@ -108,11 +108,11 @@ test("play/pause goes to the page in front; sentence skips need something playin
   assert.deepEqual(JSON.parse(JSON.stringify(bg.sent)), [{ tabId: 7, message: { type: "NIV_SHORTCUT", action: "toggle" }, frameId: 0 }]);
 });
 
-test("new shortcuts ship without default keys; content.js is gone; version 1.1", () => {
+test("new shortcuts ship without default keys; content.js is gone; version is dotted numbers", () => {
   for (const name of ["play-pause", "previous-sentence", "next-sentence"]) {
     assert.ok(manifest.commands[name], name);
     assert.equal(manifest.commands[name].suggested_key, undefined);
   }
-  assert.equal(manifest.version, "1.1");
+  assert.match(manifest.version, /^\d+(\.\d+){1,3}$/);
   for (const file of ["content.js"]) assert.equal(fs.existsSync(path.join(root, file)), false, file);
 });

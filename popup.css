@@ -28,6 +28,15 @@ body { margin: 0; width: 300px; background: var(--bg); color: var(--ink);
   font: 600 13px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: transform 100ms ease-out; }
 .primary:active { transform: scale(.97); }
 .primary[hidden] { display: none; }
+.update { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px;
+  background: color-mix(in srgb, #0a84ff 10%, var(--card)); box-shadow: 0 0 0 1px color-mix(in srgb, #0a84ff 22%, transparent); }
+.update[hidden] { display: none; }
+.update-text { flex: 1; display: grid; gap: 2px; }
+.update-text strong { font-size: 13px; }
+.update-text span { color: var(--muted); font-size: 11.5px; }
+.update-button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: #0a84ff; color: #fff;
+  font: 600 12px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: transform 100ms ease-out; }
+.update-button:active { transform: scale(.96); }
 .hint { margin: 0 4px; color: var(--muted); font-size: 11.5px; }
 .hint:empty { display: none; }
 .switch { appearance: none; flex: none; width: 42px; height: 26px; margin: 0; border-radius: 999px;
@@ -40,5 +49,5 @@ body { margin: 0; width: 300px; background: var(--bg); color: var(--ink);
 .switch.small::after { width: 18px; height: 18px; }
 .switch.small:checked::after { transform: translateX(14px); }
 :focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .switch, .switch::after, .primary { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after, .primary, .update-button { transition: none; } }
 @media (prefers-contrast: more) { .hero, .group { box-shadow: 0 0 0 1px currentColor; } }

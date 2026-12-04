@@ -28,6 +28,18 @@
       .finally(() => window.close());
   });
 
+  // A newer Niv on GitHub (found by update-check.js once a day).
+  chrome.storage.local.get(NivUpdate.STORE_KEY).then(values => {
+    const version = values[NivUpdate.STORE_KEY]?.version;
+    if (!NivUpdate.isNewer(version, chrome.runtime.getManifest().version)) return;
+    $("update-title").textContent = `Niv ${version} is ready`;
+    $("update").hidden = false;
+    $("update-download").onclick = () => {
+      chrome.tabs.create({ url: "https://github.com/DavidRaitan/niv/archive/refs/heads/main.zip" });
+      window.close();
+    };
+  });
+
   chrome.commands?.getAll?.(commands => {
     const copied = commands.find(command => command.name === "read-copied-text")?.shortcut;
     if (copied) $("shortcut-hint").textContent = `Copy any text and press ${copied} to hear it.`;

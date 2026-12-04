@@ -9,6 +9,7 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 
 ## Top rules
 - Users install from GitHub with "Load unpacked". Keep the README install steps correct.
+- Bump manifest.json "version" on every push meant for users: that number is what update-check.js compares to show "update available".
 - Test in David's real Chrome before saying a fix works ("test using my pc so its real").
 - Never type into David's ChatGPT or Claude message boxes: they may hold unsent drafts. Test on his existing chats, read-only.
 - Branch `main` is what Chrome loads. Agent work goes on `niv/*` branches in `../niv-worktrees/` and is merged into main.

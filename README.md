@@ -39,4 +39,4 @@ If nothing happens, open `chrome://extensions/shortcuts` and check that **Read c
 
 ## Update
 
-Download the ZIP again and put the new files in the same folder (or run `git pull` there). Niv notices the change within 30 seconds and reloads itself; refresh any open page to use the new version. If you put Niv in a different folder, load it again with **Load unpacked**.
+Niv checks GitHub once a day. When a new version is out, its icon shows a blue **NEW** badge and Niv's panel shows **Download**. Unzip it and put the new files in **the same folder** you installed Niv from (replace the old ones), or run `git pull` there. Niv notices within 30 seconds and reloads itself; refresh any open page to use the new version. Keep the same folder: Chrome treats a copy in a different folder as a new extension, so your notes and settings would not come along.

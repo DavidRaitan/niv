@@ -1,4 +1,4 @@
-importScripts("language-utils.js", "file-formats.js", "dev-reload.js");
+importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "update-check.js");
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
@@ -603,7 +603,7 @@ async function syncReadableBadge(tabId, url) {
   if (url && !url.startsWith(chrome.runtime.getURL(""))) {
     readable = isPdfUrl(url) || !!(await readableFileKindForTab(url));
   }
-  await chrome.action.setBadgeText({ tabId, text: readable ? "READ" : "" }).catch(() => {});
+  await chrome.action.setBadgeText({ tabId, text: readable ? "READ" : null }).catch(() => {});
   if (readable) await chrome.action.setBadgeBackgroundColor?.({ tabId, color: "#1d1d1f" })?.catch?.(() => {});
 }
 

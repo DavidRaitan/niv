@@ -85,5 +85,5 @@ test("sidebar has Notes | Ask | Audiobook, voice typing, and a smart Ask context
 test("READ badge shows on readable tabs only", async () => {
   const src = read("background.js");
   assert.match(src, /async function syncReadableBadge/);
-  assert.match(src, /text: readable \? "READ" : ""/);
+  assert.match(src, /text: readable \? "READ" : null/);
 });
