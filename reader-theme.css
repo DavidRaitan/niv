@@ -234,3 +234,35 @@ body.file-drop-active .pdf-document {
   #niv-notes { opacity: 0; } #niv-notes.open { opacity: 1; }
 }
 @media (prefers-contrast: more) { #niv-notes { border-left-color: currentColor; } }
+
+/* Sidebar tabs and the Ask chat */
+.side-tab {
+  border: 0; background: none; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  color: var(--reader-muted); font: 600 13px var(--reader-ui);
+}
+.side-tab[aria-selected="true"] { background: var(--reader-line); color: var(--reader-ink); }
+.side-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.side-pane[hidden] { display: none; }
+.ask-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.ask-msg { max-width: 92%; padding: 8px 12px; border-radius: 14px; font: 14px/1.5 var(--reader-ui); white-space: pre-wrap; }
+.ask-msg.user { align-self: flex-end; background: var(--reader-accent); color: #fff; border-bottom-right-radius: 4px; }
+.ask-msg.assistant { align-self: flex-start; background: var(--reader-bg); border: 1px solid var(--reader-line); border-bottom-left-radius: 4px; }
+.ask-msg.pending { color: var(--reader-muted); }
+.ask-msg.error { color: #c0392b; }
+.ask-sources { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+.ask-sources a { color: var(--reader-accent); }
+.ask-form { display: grid; gap: 6px; }
+.ask-form[hidden], .ask-setup[hidden] { display: none; }
+.ask-input {
+  resize: none; padding: 10px 12px; border: 1px solid var(--reader-line); border-radius: 12px;
+  background: var(--reader-bg); color: var(--reader-ink); font: 14px/1.45 var(--reader-ui); outline: none;
+}
+.ask-input:focus { border-color: var(--reader-accent); }
+.ask-row { display: flex; align-items: center; justify-content: space-between; }
+.ask-web-label { font: 12.5px var(--reader-ui); color: var(--reader-muted); display: flex; gap: 6px; align-items: center; }
+.ask-send, .ask-settings {
+  border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  background: var(--reader-ink); color: var(--reader-paper); font: 600 13px var(--reader-ui);
+}
+.ask-send:active, .ask-settings:active { transform: scale(.97); }
+.ask-setup { margin: auto 0; text-align: center; color: var(--reader-muted); font: 14px/1.5 var(--reader-ui); }

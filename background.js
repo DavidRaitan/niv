@@ -673,7 +673,73 @@ chrome.commands.onCommand.addListener(async command => {
   }
 });
 
+
+// "Ask" in Niv's reader sidebar: Cloudflare Workers AI with the user's own
+// key (nivCloudflare in storage), optionally grounded on DuckDuckGo results.
+const ASK_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+
+function decodeHtml(text) {
+  return String(text || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+}
+
+function parseSearchResults(html, limit = 5) {
+  const results = [];
+  const pattern = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+  for (const match of html.matchAll(pattern)) {
+    let url = match[1].replace(/&amp;/g, "&");
+    const target = url.match(/[?&]uddg=([^&]+)/);
+    if (target) url = decodeURIComponent(target[1]);
+    if (url.startsWith("//")) url = `https:${url}`;
+    if (/duckduckgo\.com\/y\.js|[?&]ad_/.test(url)) continue;
+    results.push({ title: decodeHtml(match[2]), url, snippet: decodeHtml(match[3]) });
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
+async function searchWeb(query) {
+  const response = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`);
+  if (!response.ok) throw new Error("Web search did not answer. Try again without it.");
+  return parseSearchResults(await response.text());
+}
+
+async function askAboutDocument({ question, context, title, history, web }) {
+  const { nivCloudflare = {} } = await chrome.storage.local.get("nivCloudflare");
+  if (!nivCloudflare.accountId || !nivCloudflare.token) return { needsSetup: true };
+  const sources = web ? await searchWeb(question).catch(() => []) : [];
+  const system = [
+    "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
+    "Use the document first. If it does not hold the answer, say so" + (sources.length ? ", then use the web results and cite them as [1], [2]." : "."),
+    `Document "${String(title || "").slice(0, 200)}":\n${String(context || "").slice(0, 12000)}`,
+    sources.length ? "Web results:\n" + sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join("\n") : ""
+  ].filter(Boolean).join("\n\n");
+  const messages = [{ role: "system", content: system },
+    ...(Array.isArray(history) ? history.slice(-6) : []).filter(m => m && /^(user|assistant)$/.test(m.role)).map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) })),
+    { role: "user", content: String(question).slice(0, 2000) }];
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(nivCloudflare.accountId)}/ai/run/${ASK_MODEL}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${nivCloudflare.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages, max_tokens: 700 })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) {
+    const reason = data.errors?.[0]?.message || `HTTP ${response.status}`;
+    throw new Error(response.status === 401 || response.status === 403
+      ? "Cloudflare refused the key. Check the Account ID and token in Niv's settings."
+      : `Cloudflare could not answer (${reason}).`);
+  }
+  return { answer: String(data.result?.response || "").trim(), sources };
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "NIV_ASK") {
+    // Only Niv's own reader pages may use the stored key.
+    if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return;
+    askAboutDocument(message).then(sendResponse)
+      .catch(error => sendResponse({ error: String(error.message || error) }));
+    return true;
+  }
   if (message?.type === "REGISTER_EMBEDDED_DOCS_FRAME") {
     sendResponse({ registered: registerEmbeddedDocsFrame(sender) });
     return;

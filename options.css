@@ -44,3 +44,7 @@ body { margin: 0; color: var(--text); background: transparent; }
 kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 .link { border: 0; padding: 0; margin-left: 6px; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .link:hover { text-decoration: underline; }
+
+.ask-ai { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
+.ask-ai input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.ask-ai input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

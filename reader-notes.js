@@ -27,14 +27,31 @@
   panel.setAttribute("data-niv-ignore", "");
   panel.setAttribute("aria-label", "Notes");
   panel.innerHTML = `
-    <div class="notes-head">
-      <strong>Notes</strong>
+    <div class="notes-head" role="tablist">
+      <button type="button" role="tab" class="side-tab" data-tab="notes" aria-selected="true">Notes</button>
+      <button type="button" role="tab" class="side-tab" data-tab="ask" aria-selected="false">Ask</button>
       <span class="notes-state" role="status"></span>
     </div>
-    <textarea spellcheck="true" placeholder="Write anything about this document. Notes save as you type and stay with this file."></textarea>
-    <div class="notes-foot"><button type="button" class="notes-download">Download notes</button></div>`;
+    <section class="side-pane" data-pane="notes">
+      <textarea class="notes-text" spellcheck="true" placeholder="Write anything about this document. Notes save as you type and stay with this file."></textarea>
+      <div class="notes-foot"><button type="button" class="notes-download">Download notes</button></div>
+    </section>
+    <section class="side-pane" data-pane="ask" hidden>
+      <div class="ask-setup" hidden>
+        <p>Ask questions about this document with a free Cloudflare AI account.</p>
+        <button type="button" class="ask-settings">Add your Cloudflare key</button>
+      </div>
+      <div class="ask-log" aria-live="polite"></div>
+      <form class="ask-form">
+        <textarea class="ask-input" rows="2" placeholder="Ask about this document… (select text to ask about just that)"></textarea>
+        <div class="ask-row">
+          <label class="ask-web-label"><input type="checkbox" class="ask-web"> Search the web</label>
+          <button type="submit" class="ask-send">Ask</button>
+        </div>
+      </form>
+    </section>`;
   document.body.append(panel);
-  const area = panel.querySelector("textarea");
+  const area = panel.querySelector(".notes-text");
   const state = panel.querySelector(".notes-state");
 
   const documentKey = () => `${location.pathname}${location.search}|${document.title}`;
@@ -105,6 +122,83 @@
     saveTimer = 0;
     (pending ? save() : Promise.resolve()).catch(() => {}).then(load).catch(() => {});
   }).observe(title, { childList: true, characterData: true, subtree: true });
+
+  // ---- Tabs: Notes | Ask ----
+  function selectTab(name) {
+    for (const tab of panel.querySelectorAll(".side-tab")) tab.setAttribute("aria-selected", String(tab.dataset.tab === name));
+    for (const pane of panel.querySelectorAll(".side-pane")) pane.hidden = pane.dataset.pane !== name;
+    state.textContent = "";
+    (name === "ask" ? askInput : area).focus({ preventScroll: true });
+    if (name === "ask") refreshAskSetup();
+  }
+  panel.querySelectorAll(".side-tab").forEach(tab => tab.addEventListener("click", () => selectTab(tab.dataset.tab)));
+
+  // ---- Ask: Cloudflare AI about this document (background does the call) ----
+  const askLog = panel.querySelector(".ask-log");
+  const askForm = panel.querySelector(".ask-form");
+  const askInput = panel.querySelector(".ask-input");
+  const askWeb = panel.querySelector(".ask-web");
+  const askSetup = panel.querySelector(".ask-setup");
+  const history = [];
+
+  async function refreshAskSetup() {
+    const { nivCloudflare = {} } = await chrome.storage.local.get("nivCloudflare");
+    const ready = !!(nivCloudflare.accountId && nivCloudflare.token);
+    askSetup.hidden = ready;
+    askForm.hidden = !ready;
+  }
+  panel.querySelector(".ask-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+  chrome.storage.onChanged?.addListener(changes => { if (changes.nivCloudflare) refreshAskSetup(); });
+
+  function addBubble(role, text, sources = []) {
+    const bubble = document.createElement("div");
+    bubble.className = `ask-msg ${role}`;
+    bubble.textContent = text;
+    if (sources.length) {
+      const list = document.createElement("ol");
+      list.className = "ask-sources";
+      for (const source of sources) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = source.url; link.target = "_blank"; link.rel = "noopener";
+        link.textContent = source.title || source.url;
+        item.append(link);
+        list.append(item);
+      }
+      bubble.append(list);
+    }
+    askLog.append(bubble);
+    askLog.scrollTop = askLog.scrollHeight;
+    return bubble;
+  }
+
+  function documentContext() {
+    const selected = String(window.getSelection?.() || "").trim();
+    if (selected.length > 20) return `(The reader selected this part)\n${selected}`;
+    return document.getElementById("niv-pdf-document")?.innerText || "";
+  }
+
+  askForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const question = askInput.value.trim();
+    if (!question) return;
+    askInput.value = "";
+    addBubble("user", question);
+    const pending = addBubble("assistant pending", askWeb.checked ? "Searching and thinking…" : "Thinking…");
+    const reply = await chrome.runtime.sendMessage({
+      type: "NIV_ASK", question, context: documentContext(), title: document.title,
+      history: history.slice(-6), web: askWeb.checked
+    }).catch(error => ({ error: String(error.message || error) }));
+    pending.remove();
+    if (reply?.needsSetup) { refreshAskSetup(); return; }
+    if (reply?.error || !reply?.answer) { addBubble("assistant error", reply?.error || "No answer came back. Try again."); return; }
+    history.push({ role: "user", content: question }, { role: "assistant", content: reply.answer });
+    addBubble("assistant", reply.answer, reply.sources || []);
+  });
+  askInput.addEventListener("keydown", event => {
+    event.stopPropagation();
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); askForm.requestSubmit(); }
+  });
 
   load().catch(() => {});
   chrome.storage.local.get(OPEN_KEY).then(value => { if (value[OPEN_KEY]) show(true, false); }).catch(() => {});

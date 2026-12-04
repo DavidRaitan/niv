@@ -33,6 +33,16 @@
       <div id="voice-rows"></div>
     </section>
 
+    <section class="ask-ai" aria-labelledby="ask-title">
+      <div class="text">
+        <span class="name" id="ask-title">Ask AI in the reader (optional)</span>
+        <span class="hint">Uses your free Cloudflare Workers AI account. In the Cloudflare dashboard: AI → Workers AI → “Use REST API” gives the Account ID and a token. The question and part of the document go to Cloudflare; “Search the web” also sends the question to DuckDuckGo.</span>
+      </div>
+      <input id="cf-account" type="text" placeholder="Account ID" autocomplete="off" spellcheck="false">
+      <input id="cf-token" type="password" placeholder="API token" autocomplete="off" spellcheck="false">
+      <span class="hint" id="cf-state"></span>
+    </section>
+
     <p class="footer">
       <span id="shortcut-list">Read copied text: <kbd>⌘⇧Y</kbd></span>
       <button type="button" class="link" id="shortcuts">Change</button>

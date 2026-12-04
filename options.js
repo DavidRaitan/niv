@@ -91,6 +91,21 @@
     showSpeed(speed.value);
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
   };
+  // Cloudflare Workers AI key for "Ask" in the reader sidebar (optional).
+  const cfAccount = $("cf-account"), cfToken = $("cf-token"), cfState = $("cf-state");
+  chrome.storage.local.get("nivCloudflare").then(({ nivCloudflare = {} }) => {
+    cfAccount.value = nivCloudflare.accountId || "";
+    cfToken.value = nivCloudflare.token || "";
+    cfState.textContent = nivCloudflare.accountId && nivCloudflare.token ? "Saved." : "";
+  });
+  const saveCloudflare = () => {
+    const accountId = cfAccount.value.trim(), token = cfToken.value.trim();
+    chrome.storage.local.set({ nivCloudflare: { accountId, token } });
+    cfState.textContent = accountId && token ? "Saved." : "";
+  };
+  cfAccount.onchange = saveCloudflare;
+  cfToken.onchange = saveCloudflare;
+
   $("shortcuts").onclick = () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
   chrome.commands?.getAll?.(commands => {
     // Only shortcuts that have keys are listed; the rest are one line.
