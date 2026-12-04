@@ -56,3 +56,17 @@ test("Ask sends the document and question to Workers AI and returns the answer",
   assert.equal(request.init.headers.Authorization, "Bearer tok");
   assert.match(JSON.parse(request.init.body).messages[0].content, /Avian carriers carry IP/);
 });
+
+test("the toolbar icon opens Niv's panel, and only the panel may drive its messages", async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
+  assert.equal(manifest.action.default_popup, "popup.html");
+  const { context } = load({});
+  const reply = await new Promise(resolve => {
+    const async = context.chrome.runtime.onMessage.listener({ type: "NIV_POPUP_READER_KIND", url: "https://a.com/x.pdf" },
+      { url: "chrome-extension://niv/popup.html" }, resolve);
+    assert.equal(async, true);
+  });
+  assert.equal(reply.kind, "pdf");
+  const outsider = context.chrome.runtime.onMessage.listener({ type: "NIV_POPUP_OPEN_FILE" }, { url: "https://evil.example/" }, () => {});
+  assert.notEqual(outsider, true);
+});

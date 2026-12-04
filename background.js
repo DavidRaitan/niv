@@ -733,6 +733,24 @@ async function askAboutDocument({ question, context, title, history, web }) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Messages from Niv's toolbar panel (popup.html).
+  if (message?.type?.startsWith("NIV_POPUP_") && sender.url?.startsWith(chrome.runtime.getURL("popup.html"))) {
+    (async () => {
+      if (message.type === "NIV_POPUP_OPEN_FILE") await chrome.tabs.create({ url: getFileReaderUrl() });
+      if (message.type === "NIV_POPUP_READER_KIND") {
+        return { kind: isPdfUrl(message.url) ? "pdf" : await readableFileKindForTab(message.url) };
+      }
+      if (message.type === "NIV_POPUP_OPEN_READER" && Number.isInteger(message.tabId)) {
+        if (isPdfUrl(message.url)) await openPdfReader(message.tabId, message.url);
+        else {
+          const kind = await readableFileKindForTab(message.url);
+          if (kind) await openFileReader(message.tabId, message.url, kind);
+        }
+      }
+      return { ok: true };
+    })().then(sendResponse).catch(error => sendResponse({ error: String(error.message || error) }));
+    return true;
+  }
   if (message?.type === "NIV_ASK") {
     // Only Niv's own reader pages may use the stored key.
     if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return;
