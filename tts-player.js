@@ -1002,10 +1002,18 @@
     if (globalThis.Intl?.Segmenter) {
       const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
       let previous = { start: 0, end: text.length };
+      let groupStart = null;
       for (const segment of segmenter.segment(text)) {
-        const start = segment.index + (segment.segment.match(/^\s*/u)?.[0].length || 0);
-        const trailing = segment.segment.match(/\s*$/u)?.[0].length || 0;
-        const end = Math.max(start, segment.index + segment.segment.length - trailing);
+        // A real sentence ends before a space. "watch?v=" in a web address
+        // is split by the segmenter but must stay one sentence.
+        const segmentEnd = segment.index + segment.segment.length;
+        if (groupStart === null) groupStart = segment.index;
+        if (!/\s$/u.test(segment.segment) && segmentEnd < text.length) continue;
+        const piece = text.slice(groupStart, segmentEnd);
+        const start = groupStart + (piece.match(/^\s*/u)?.[0].length || 0);
+        const trailing = piece.match(/\s*$/u)?.[0].length || 0;
+        const end = Math.max(start, segmentEnd - trailing);
+        groupStart = null;
         const current = { start, end };
         if (safeOffset <= end) return current;
         previous = current;

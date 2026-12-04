@@ -43,3 +43,14 @@ test("sentences are not split inside a web address or a number", () => {
   const chunks = vm.runInContext(`splitText(${JSON.stringify(text)})`, context);
   assert.ok(chunks.some(chunk => chunk.includes("watch?v=abc and version 4.07 here.")), chunks.join(" | "));
 });
+
+test("the sentence highlight does not stop at the ? inside a web address", () => {
+  const context = vm.createContext({ Intl });
+  vm.runInContext(declaration("getSentenceRange"), context);
+  const text = "Video: https://www.youtube.com/watch?v=abc [4:07, first published 2025] Next one here.";
+  const range = vm.runInContext(`getSentenceRange(${JSON.stringify(text)}, 3)`, context);
+  assert.ok(text.slice(range.start, range.end).includes("watch?v=abc [4:07"), text.slice(range.start, range.end));
+  const two = "First sentence. Second sentence.";
+  const second = vm.runInContext(`getSentenceRange(${JSON.stringify(two)}, 20)`, context);
+  assert.equal(two.slice(second.start, second.end), "Second sentence.");
+});
