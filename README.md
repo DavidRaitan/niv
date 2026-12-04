@@ -16,15 +16,15 @@ Comfortable with Terminal? Run `git clone https://github.com/DavidRaitan/niv` in
 ## Update
 
 1. Once a day, Niv checks GitHub for a newer version. When there is one, a blue **NEW** badge appears on its icon.
-2. Click the icon. A card at the top says "Niv … is ready". Click **Download**.
-3. Unzip the download. Copy everything inside it into your existing `niv-main` folder and choose **Replace** when asked.
-4. Within 30 seconds Niv reloads itself and the badge goes away. Refresh any open tabs to use the new version.
+2. Click the icon, then **Update** on the card at the top.
+3. **The first time only:** Niv asks for your Niv folder. Choose the `niv-main` folder you installed from and allow Niv to edit it (choose **Allow on every visit** if Chrome offers it).
+4. Niv downloads only the files that changed, puts them in that folder, and restarts. Refresh open tabs to use the new version. Your notes, Ask chats and settings stay.
 
-You don't need to go back to `chrome://extensions`. If you installed with `git clone`, run `git pull` in that folder instead of steps 2–3.
+Installed with `git clone`? Run `git pull` in that folder instead; Niv reloads itself within 30 seconds.
 
-**Always use the same folder.** If you load a new download as a second folder, Chrome treats it as a different extension: you get two Nivs, and your notes, Ask chats and settings stay with the old one.
+**Doing it by hand** (or if the update page says it can't): download the ZIP from this page, unzip it, and copy everything inside into your existing `niv-main` folder, choosing **Replace**. Niv reloads itself within 30 seconds. Always use the same folder: Chrome treats a copy in a different folder as a new extension, so your notes and settings would not come along.
 
-**Installed before version 1.2?** Your copy has no update check, so you won't see a badge. Download the ZIP from this page and do steps 3–4 once by hand. After that, Niv tells you about every update.
+**Installed before version 1.2?** Your copy has no update check, so you won't see a badge. Update by hand once as above; after that, Niv tells you about every update.
 
 ## Use
 

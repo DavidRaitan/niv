@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Update Niv</title>
+  <link rel="stylesheet" href="update.css">
+</head>
+<body>
+  <main class="sheet">
+    <img src="icons/icon128.png" alt="" width="64" height="64" class="app-icon">
+    <h1>Update Niv</h1>
+    <p id="versions" class="versions"></p>
+    <p id="message" class="message"></p>
+    <div id="progress" class="progress" hidden><span id="bar"></span></div>
+    <button type="button" id="action" class="action" hidden></button>
+    <a id="zip" class="zip" href="https://github.com/DavidRaitan/niv/archive/refs/heads/main.zip" hidden>Download the ZIP instead</a>
+  </main>
+  <script src="update-check.js"></script>
+  <script src="self-update.js"></script>
+  <script src="update.js"></script>
+</body>
+</html>

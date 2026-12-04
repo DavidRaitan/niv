@@ -40,6 +40,9 @@
   }
 
   async function check() {
+    // update.html is writing new files: wait until it finishes (it reloads Niv itself).
+    const { nivUpdating } = await chrome.storage.local.get("nivUpdating");
+    if (nivUpdating && Date.now() - nivUpdating < 2 * 60 * 1000) return;
     const current = await fingerprint();
     const stored = (await chrome.storage.local.get(STORE_KEY))[STORE_KEY];
     if (stored === current) return;

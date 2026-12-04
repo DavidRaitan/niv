@@ -35,7 +35,7 @@
     $("update-title").textContent = `Niv ${version} is ready`;
     $("update").hidden = false;
     $("update-download").onclick = () => {
-      chrome.tabs.create({ url: "https://github.com/DavidRaitan/niv/archive/refs/heads/main.zip" });
+      chrome.tabs.create({ url: chrome.runtime.getURL("update.html") });
       window.close();
     };
   });
