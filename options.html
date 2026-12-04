@@ -45,6 +45,13 @@
       <h2 id="ask-title">Ask AI in the reader <span class="tag">Optional</span></h2>
       <div class="group">
         <label class="row field">
+          <span class="name">Access code</span>
+          <input id="ask-code" type="text" placeholder="If you were given one" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <p class="footnote">Or use your own free Cloudflare account:</p>
+      <div class="group">
+        <label class="row field">
           <span class="name">Account ID</span>
           <input id="cf-account" type="text" placeholder="Paste here" autocomplete="off" spellcheck="false">
         </label>
@@ -53,7 +60,30 @@
           <input id="cf-token" type="password" placeholder="Paste here" autocomplete="off" spellcheck="false">
         </label>
       </div>
-      <p class="footnote"><span class="saved" id="cf-state"></span> Uses your free Cloudflare Workers AI account. In the Cloudflare dashboard: AI → Workers AI → “Use REST API” gives the Account ID and a token. The question and part of the document go to Cloudflare; “Search the web” also sends the question to DuckDuckGo.</p>
+      <p class="footnote"><span class="saved" id="cf-state"></span> Uses your free Cloudflare Workers AI account. In the Cloudflare dashboard: AI → Workers AI → “Use REST API” gives the Account ID and a token. The question and the document go to Cloudflare. When Ask needs the web, it sends a short search to DuckDuckGo.</p>
+    </section>
+
+    <section aria-labelledby="dictation-title">
+      <h2 id="dictation-title">Dictation</h2>
+      <div class="group">
+        <label class="row">
+          <span class="name">Language</span>
+          <select id="dictation-lang">
+            <option value="">Automatic</option>
+            <option value="en-US">English</option>
+            <option value="he-IL">Hebrew</option>
+            <option value="es-ES">Spanish</option>
+          </select>
+        </label>
+        <div class="row" id="offline-row" hidden>
+          <span class="text">
+            <span class="name">Use without internet</span>
+            <span class="hint" id="offline-state">Download this language to your computer so dictation works offline.</span>
+          </span>
+          <button type="button" class="link" id="offline-get">Download</button>
+        </div>
+      </div>
+      <p class="footnote">The mic in Notes and Ask types what you say. Tap EN / עב / ES next to it to switch.</p>
     </section>
 
     <section aria-labelledby="keys-title">

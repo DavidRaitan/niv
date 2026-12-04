@@ -689,9 +689,14 @@ chrome.commands.onCommand.addListener(async command => {
 });
 
 
-// "Ask" in Niv's reader sidebar: Cloudflare Workers AI with the user's own
-// key (nivCloudflare in storage), optionally grounded on DuckDuckGo results.
-const ASK_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+// "Ask" in Niv's reader sidebar: Cloudflare Workers AI, either with the user's
+// own key (nivCloudflare in storage) or with an access code through Niv's shared
+// Worker (worker/niv-ask; ASK_SHARED_URL is set once David deploys it).
+// Llama 4 Scout reads up to 131k tokens, so a long document and the question
+// always fit (the 8B model's window is much smaller). The 8B model is the fallback.
+const ASK_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
+const ASK_FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const ASK_SHARED_URL = "";
 
 function decodeHtml(text) {
   return String(text || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
@@ -722,8 +727,8 @@ async function searchWeb(query) {
 // Ask: the model answers from the document, and decides by itself when a web
 // search would help (it replies "SEARCH: <query>"; Niv searches and asks again).
 // David, 2026-12-04: no "Search the web" checkbox; that is Niv's call.
-async function runAskModel(nivCloudflare, messages) {
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(nivCloudflare.accountId)}/ai/run/${ASK_MODEL}`, {
+async function runCloudflare(nivCloudflare, model, messages) {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(nivCloudflare.accountId)}/ai/run/${model}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${nivCloudflare.token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ messages, max_tokens: 700 })
@@ -731,16 +736,51 @@ async function runAskModel(nivCloudflare, messages) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.success) {
     const reason = data.errors?.[0]?.message || `HTTP ${response.status}`;
-    throw new Error(response.status === 401 || response.status === 403
+    const error = new Error(response.status === 401 || response.status === 403
       ? "Cloudflare refused the key. Check the Account ID and token in Niv's settings."
       : `Cloudflare could not answer (${reason}).`);
+    error.refused = response.status === 401 || response.status === 403;
+    throw error;
   }
-  return String(data.result?.response || "").trim();
+  return answerText(data.result?.response);
+}
+
+async function runShared(code, messages) {
+  const response = await fetch(ASK_SHARED_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, messages, max_tokens: 700 })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) throw new Error("That access code is not valid. Check it in Niv's settings.");
+  if (response.status === 429) throw new Error("Ask has reached today's limit. Try again tomorrow.");
+  if (!response.ok) throw new Error(`Ask could not answer (${data.error || `HTTP ${response.status}`}).`);
+  return answerText(data.response);
+}
+
+function answerText(value) {
+  if (typeof value === "string") return value.trim();
+  if (value && typeof value === "object") return String(value.content ?? value.text ?? JSON.stringify(value)).trim();
+  return "";
+}
+
+async function runAskModel(access, messages) {
+  if (access.code) return runShared(access.code, messages);
+  try {
+    return await runCloudflare(access, ASK_MODEL, messages);
+  } catch (error) {
+    if (error.refused) throw error;
+    // Older accounts or a busy model: answer with the small model and a shorter document.
+    const shorter = messages.map(m => (m.role === "system" ? { ...m, content: m.content.slice(0, 14000) } : m));
+    return runCloudflare(access, ASK_FALLBACK_MODEL, shorter);
+  }
 }
 
 async function askAboutDocument({ question, context, title, history }) {
-  const { nivCloudflare = {} } = await chrome.storage.local.get("nivCloudflare");
-  if (!nivCloudflare.accountId || !nivCloudflare.token) return { needsSetup: true };
+  const { nivCloudflare = {}, nivAskCode = "" } = await chrome.storage.local.get(["nivCloudflare", "nivAskCode"]);
+  const access = nivCloudflare.accountId && nivCloudflare.token ? nivCloudflare
+    : ASK_SHARED_URL && nivAskCode ? { code: nivAskCode } : null;
+  if (!access) return { needsSetup: true };
   const base = [
     "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
     "Marks in the document: [Selected by the reader] is what they highlighted; when the question says \"this\", \"here\" or \"it\", it means the selection, or else the text after [The reader is here]. Use the rest of the document for background. [… left out …] marks parts not included.",
@@ -754,9 +794,10 @@ async function askAboutDocument({ question, context, title, history }) {
     ...base,
     "Answer from the document when it holds the answer. If answering well needs outside knowledge the document lacks (a technical term or concept to explain, facts, people, events, or anything recent), reply with exactly one line: SEARCH: <a short web search query> and nothing else. Do not search when the document is enough."
   ].join("\n\n");
-  const first = await runAskModel(nivCloudflare, [{ role: "system", content: decide }, ...turns, ask]);
+  const first = await runAskModel(access, [{ role: "system", content: decide }, ...turns, ask]);
   const wanted = first.match(/^\s*SEARCH:\s*(.+)$/im);
   if (!wanted) return { answer: first, sources: [] };
+  // (The second call below never offers a search, so it always answers.)
   const query = wanted[1].trim().slice(0, 200);
   const sources = await searchWeb(query).catch(() => []);
   const withWeb = [
@@ -765,8 +806,9 @@ async function askAboutDocument({ question, context, title, history }) {
       ? "Use the document first, then these web results; cite them as [1], [2].\nWeb results:\n" + sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join("\n")
       : "The web search found nothing; answer from the document and say what is missing."
   ].join("\n\n");
-  const answer = await runAskModel(nivCloudflare, [{ role: "system", content: withWeb }, ...turns, ask]);
-  return { answer: answer.replace(/^\s*SEARCH:.*$/gim, "").trim(), sources, searched: query };
+  const answer = await runAskModel(access, [{ role: "system", content: withWeb }, ...turns, ask]);
+  const clean = answer.replace(/^\s*SEARCH:.*$/gim, "").trim();
+  return { answer: clean || "I could not find an answer to that. Try asking it another way.", sources, searched: query };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

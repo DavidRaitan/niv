@@ -386,16 +386,14 @@ body.file-drop-active .pdf-document {
 .notes-text li { margin: .2em 0; }
 
 .fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.fmt-toggle, .notes-wide {
+.fmt-toggle {
   flex: none; display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 8px; border: 0; border-radius: 9px;
   background: none; color: var(--reader-muted); cursor: pointer; font: 600 13px var(--reader-ui);
 }
-.fmt-toggle:hover, .notes-wide:hover { background: var(--reader-line); color: var(--reader-ink); }
+.fmt-toggle:hover { background: var(--reader-line); color: var(--reader-ink); }
 .fmt-toggle svg { transition: transform 220ms cubic-bezier(.32,.72,0,1); }
 .fmt-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .fmt-aa { font-family: ui-serif, "New York", Georgia, serif; font-size: 15px; }
-.notes-wide { margin-left: auto; padding: 0 7px; }
-.notes-wide[aria-pressed="true"] { color: var(--reader-accent); }
 .fmt-bar { order: 3; flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1px; padding: 3px; border-radius: 11px; background: var(--reader-line); animation: niv-fmt-in 220ms cubic-bezier(.32,.72,0,1); }
 .fmt-bar[hidden] { display: none; }
 @keyframes niv-fmt-in { from { opacity: 0; transform: translateY(-4px); } }
@@ -418,7 +416,100 @@ body.file-drop-active .pdf-document {
 .notes-menu button:hover { background: var(--reader-accent); color: #fff; }
 
 /* Wide page for long writing */
-#niv-notes.wide { width: min(680px, calc(100vw - 120px)); }
-@media (min-width: 900px) { body.notes-open.notes-wide-open .pdf-document { padding-right: calc(min(680px, 100vw - 120px) + 32px) !important; } }
-#niv-notes.wide .notes-text { padding: 36px 48px 40vh; font-size: 18px; }
 @media (prefers-reduced-motion: reduce) { .fmt-bar, .notes-menu { animation: none; } .fmt-toggle svg { transition: none; } }
+
+/* ---- Sidebar, round 3 (David, 2026-12-04) ---- */
+/* Any width: drag the left edge. The page slides left by the same amount. */
+#niv-notes { width: min(var(--niv-notes-w, 360px), 100vw); container-type: inline-size; }
+@media (min-width: 900px) { body.notes-open .pdf-document { padding-right: calc(var(--niv-notes-w, 360px) + 32px) !important; } }
+.notes-resize {
+  position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; z-index: 2; cursor: col-resize; touch-action: none; outline: none;
+}
+.notes-resize::after {
+  content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px;
+  background: var(--reader-muted); opacity: 0; transition: opacity 150ms ease;
+}
+#niv-notes:hover .notes-resize::after { opacity: .3; }
+.notes-resize:hover::after, .notes-resize:focus-visible::after, body.niv-resizing .notes-resize::after { opacity: .7; }
+body.niv-resizing { cursor: col-resize; user-select: none; }
+body.niv-resizing #niv-notes, body.niv-resizing .pdf-document { transition: none !important; }
+
+/* The writing page: no box, it runs to the panel's edges; the tools float on it. */
+.side-pane[data-pane="notes"] { position: relative; gap: 0; margin: 0 -16px -16px; }
+.side-pane[data-pane="notes"] .fmt { padding: 0 16px 6px; }
+#niv-notes .notes-text {
+  background: none; box-shadow: none; border-radius: 0;
+  padding: 14px 22px calc(45vh + 64px);
+}
+#niv-notes .notes-text:focus { box-shadow: none; }
+@container (min-width: 560px) { #niv-notes .notes-text { padding-inline: 48px; font-size: 18px; } }
+.notes-text h3 { margin: .9em 0 .3em; font: 650 17px/1.35 var(--reader-ui); letter-spacing: -.005em; color: var(--reader-muted); }
+.dictation-interim { color: var(--reader-muted); opacity: .7; }
+.notes-foot {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 1;
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 6px; border-radius: 18px;
+  background: color-mix(in srgb, var(--reader-paper) 74%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .08), inset 0 0 0 .5px var(--reader-line);
+}
+.notes-foot .mic, .notes-foot .mic-lang { background: none; }
+.notes-foot .mic:hover, .notes-foot .mic-lang:hover { background: var(--reader-line); }
+.notes-foot .mic.listening { background: #ff3b30; color: #fff; }
+.notes-count.notice { color: var(--reader-ink); }
+.notes-download { padding: 6px 10px; border-radius: 10px; }
+.notes-download:hover { background: var(--reader-line); }
+@media (prefers-reduced-transparency: reduce) { .notes-foot { background: var(--reader-paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .notes-foot { box-shadow: inset 0 0 0 1px currentColor; } }
+
+/* Format tools slide out to the right of "Aa", in the same row, and slide back. */
+.fmt { flex-wrap: nowrap; min-height: 34px; }
+.fmt-toggle svg { transition: transform 260ms cubic-bezier(.32,.72,0,1); }
+.fmt-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fmt-bar {
+  order: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; gap: 1px;
+  overflow-x: auto; scrollbar-width: none; transform-origin: left center;
+  animation: niv-fmt-slide 260ms cubic-bezier(.32,.72,0,1);
+}
+.fmt-bar::-webkit-scrollbar { display: none; }
+.fmt-bar.closing { animation: niv-fmt-slide-back 200ms cubic-bezier(.32,.72,0,1) forwards; }
+@keyframes niv-fmt-slide { from { clip-path: inset(0 100% 0 0 round 11px); opacity: .4; transform: translateX(-8px); } to { clip-path: inset(0 0 0 0 round 11px); opacity: 1; transform: none; } }
+@keyframes niv-fmt-slide-back { from { clip-path: inset(0 0 0 0 round 11px); opacity: 1; } to { clip-path: inset(0 100% 0 0 round 11px); opacity: 0; transform: translateX(-8px); } }
+.fmt-bar button { flex: none; }
+.fmt-bar .fmt-style { min-width: 84px; font-size: 12.5px; font-weight: 500; }
+.fmt-bar .fmt-sep { flex: none; }
+@media (prefers-reduced-motion: reduce) { .fmt-bar, .fmt-bar.closing { animation: none; } }
+
+/* One question at a time. */
+.ask-form.busy .ask-send { opacity: .4; pointer-events: none; }
+
+/* Find in document: a field that grows out of the magnifying glass. */
+.niv-find { display: flex; align-items: center; gap: 2px; }
+.pdf-actions .niv-find button { border: 0 !important; background: none !important; box-shadow: none; padding: 0 !important; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px !important; color: var(--reader-muted) !important; }
+.pdf-actions .niv-find button:hover { background: var(--reader-line) !important; color: var(--reader-ink) !important; }
+.pdf-actions .niv-find.open .find-toggle { color: var(--reader-accent) !important; }
+.find-field { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px 0 10px; border-radius: 10px; background: var(--reader-line); transform-origin: right center; animation: niv-find-in 240ms cubic-bezier(.32,.72,0,1); }
+.find-field[hidden] { display: none; }
+@keyframes niv-find-in { from { opacity: 0; clip-path: inset(0 0 0 100% round 10px); } to { opacity: 1; clip-path: inset(0 round 10px); } }
+.find-input { flex: 1; min-width: 0; width: min(180px, 22vw); border: 0; outline: none; background: none; color: var(--reader-ink); font: 14px var(--reader-ui); }
+.find-input::-webkit-search-cancel-button { display: none; }
+.find-count { flex: none; min-width: 52px; text-align: right; padding-right: 2px; color: var(--reader-muted); font: 12px var(--reader-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-actions .find-field button { width: 26px; height: 26px; }
+::highlight(niv-find) { background-color: rgb(255 214 10 / .45); color: inherit; }
+::highlight(niv-find-current) { background-color: rgb(255 159 10 / .9); color: #000; }
+
+/* Floating tools while the sidebar is closed: a quiet glass column, bottom right. */
+.niv-dock {
+  position: fixed; right: 18px; bottom: 18px; z-index: 15; display: flex; flex-direction: column; gap: 2px; padding: 5px;
+  border-radius: 22px; background: color-mix(in srgb, var(--reader-paper) 72%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .10), inset 0 0 0 .5px var(--reader-line);
+  opacity: .85; transition: opacity 200ms ease, transform 260ms cubic-bezier(.32,.72,0,1), visibility 0s;
+}
+.niv-dock:hover, .niv-dock:focus-within { opacity: 1; }
+.niv-dock button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--reader-muted); cursor: pointer; transition: transform 100ms ease-out, background-color 150ms ease; }
+.niv-dock button:hover { background: var(--reader-line); color: var(--reader-ink); }
+.niv-dock button:active { transform: scale(.92); }
+body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translateX(12px); transition: opacity 150ms ease, transform 200ms ease, visibility 0s linear 200ms; }
+@media (prefers-reduced-transparency: reduce) { .niv-dock { background: var(--reader-paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce) { .niv-dock, .find-field { transition: none; animation: none; } }
+@media print { .niv-dock, .niv-find { display: none !important; } }

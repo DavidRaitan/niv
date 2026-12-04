@@ -105,6 +105,40 @@
   };
   cfAccount.onchange = saveCloudflare;
   cfToken.onchange = saveCloudflare;
+  const askCode = $("ask-code");
+  chrome.storage.local.get("nivAskCode").then(({ nivAskCode = "" }) => { askCode.value = nivAskCode; });
+  askCode.onchange = () => chrome.storage.local.set({ nivAskCode: askCode.value.trim() });
+
+  // Dictation: default language (empty = from the browser) and, where Chrome
+  // offers it, an on-device download so dictation works offline.
+  const dictationLang = $("dictation-lang"), offlineRow = $("offline-row"), offlineState = $("offline-state"), offlineGet = $("offline-get");
+  const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  const chosenLang = () => dictationLang.value || (/^he/i.test(navigator.language) ? "he-IL" : /^es/i.test(navigator.language) ? "es-ES" : "en-US");
+  async function showOffline() {
+    if (!Recognition?.available || !Recognition?.install) return;
+    let status = "unavailable";
+    try { status = await Recognition.available({ langs: [chosenLang()], processLocally: true }); } catch {}
+    offlineRow.hidden = status === "unavailable";
+    offlineGet.hidden = status === "available";
+    offlineGet.disabled = status === "downloading";
+    offlineState.textContent = status === "available" ? "Downloaded. Dictation in this language works offline."
+      : status === "downloading" ? "Downloading…" : "Download this language to your computer so dictation works offline.";
+  }
+  chrome.storage.local.get("nivDictationLang").then(({ nivDictationLang = "" }) => { dictationLang.value = nivDictationLang; showOffline(); });
+  dictationLang.onchange = () => {
+    if (dictationLang.value) chrome.storage.local.set({ nivDictationLang: dictationLang.value });
+    else chrome.storage.local.remove("nivDictationLang");
+    showOffline();
+  };
+  offlineGet.onclick = async () => {
+    offlineGet.disabled = true;
+    offlineState.textContent = "Downloading…";
+    let ok = false;
+    try { ok = await Recognition.install({ langs: [chosenLang()], processLocally: true }); } catch {}
+    if (!ok) offlineState.textContent = "Chrome could not download it. Try again later.";
+    else showOffline();
+    offlineGet.disabled = false;
+  };
 
   $("shortcuts").onclick = () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
   chrome.commands?.getAll?.(commands => {

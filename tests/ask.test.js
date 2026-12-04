@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const script = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
+let script = source;
 const slot = () => ({ listener: null, addListener(l) { this.listener = l; } });
 
 function load(stored, fetchImpl) {
@@ -52,7 +53,7 @@ test("Ask sends the document and question to Workers AI and returns the answer",
   const reply = await ask({ question: "Who carries packets?", context: "Avian carriers carry IP.", title: "rfc1149" },
     { url: "chrome-extension://niv/pdf-viewer.html" });
   assert.equal(reply.answer, "Pigeons.");
-  assert.match(request.url, /accounts\/acc\/ai\/run\/@cf\/meta\/llama-3\.1-8b-instruct$/);
+  assert.match(request.url, /accounts\/acc\/ai\/run\/@cf\/meta\/llama-4-scout-17b-16e-instruct$/);
   assert.equal(request.init.headers.Authorization, "Bearer tok");
   assert.match(JSON.parse(request.init.body).messages[0].content, /Avian carriers carry IP/);
 });
@@ -98,4 +99,37 @@ test("Ask answers in one call when the document is enough", async () => {
   assert.equal(reply.answer, "From the page.");
   assert.equal(reply.searched, undefined);
   assert.equal(calls, 1);
+});
+
+test("Ask falls back to the small model with a shorter document when the main one fails", async () => {
+  const urls = [];
+  const { ask } = load({ nivCloudflare: { accountId: "acc", token: "tok" } }, async (url, init) => {
+    urls.push(url);
+    if (urls.length === 1) return { ok: false, status: 500, json: async () => ({ success: false, errors: [{ message: "busy" }] }) };
+    assert.ok(JSON.parse(init.body).messages[0].content.length <= 14000);
+    return { ok: true, status: 200, json: async () => ({ success: true, result: { response: "Small answer" } }) };
+  });
+  const reply = await ask({ question: "q", context: "x".repeat(30000), title: "t" }, { url: "chrome-extension://niv/pdf-viewer.html" });
+  assert.equal(reply.answer, "Small answer");
+  assert.match(urls[1], /llama-3\.1-8b-instruct$/);
+});
+
+test("with an access code and no key, Ask goes through Niv's shared Worker", async () => {
+  script = source.replace('const ASK_SHARED_URL = "";', 'const ASK_SHARED_URL = "https://niv-ask.example.workers.dev/";');
+  try {
+    let request;
+    const { ask } = load({ nivAskCode: "1234" }, async (url, init) => {
+      request = { url, body: JSON.parse(init.body) };
+      return { ok: true, status: 200, json: async () => ({ response: "Shared answer" }) };
+    });
+    const reply = await ask({ question: "q", context: "doc", title: "t" }, { url: "chrome-extension://niv/pdf-viewer.html" });
+    assert.equal(reply.answer, "Shared answer");
+    assert.equal(request.url, "https://niv-ask.example.workers.dev/");
+    assert.equal(request.body.code, "1234");
+    assert.equal(request.init, undefined);
+    const wrong = load({ nivAskCode: "nope" }, async () => ({ ok: false, status: 401, json: async () => ({}) }));
+    assert.match((await wrong.ask({ question: "q" }, { url: "chrome-extension://niv/pdf-viewer.html" })).error, /access code/);
+  } finally {
+    script = source;
+  }
 });

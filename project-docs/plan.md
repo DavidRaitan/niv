@@ -29,6 +29,9 @@ updated: 2026-12-04
 ## Bugs found in real Chrome (2026-12-03)
 All confirmed fixed live: AI Mode bold-word paragraphs, Claude ▶ click, list-item ▶ over the bullet, missing ▶ beside hidden sidebars, stale AI Mode footer marks, AI Overview first paragraph. Ask Gemini panel: Niv can never inject there; the route is copy, then Cmd+Shift+Y.
 
+- Round 3 status (2026-12-04): done in code: reader-search.js (find bar ⌘F + floating dock), notes resize via --niv-notes-w (nivNotesWidth), floating notes-foot, fmt-style cycle, quote toggle, dictation EN/עב/ES + inline .dictation-interim span, Settings access code (nivAskCode) + Dictation language + offline download (feature-detected), Ask model llama-4-scout with 8B fallback, ASK_SHARED_URL in background.js (empty until the Worker is deployed). TODO: worker/niv-ask (AI binding, codes only in the NIV_CODES secret; the repo is public, so the code never goes in files), preview click-through, commit/push, David deploys (wrangler login), then set ASK_SHARED_URL.
+- Earlier note (2026-12-04, round 3): Ask repeated the same answer for David; could not reproduce (automation tools cannot open chrome-extension:// pages). Fixes: send disabled while waiting, late dictation results no longer refill the box, model moved to a long-context one. Plus the notes/search/teaser/resize/dictation changes in decisions.md, and the shared Ask Worker.
+
 ## Next (not started)
 - A GIF in the README, splitting tts-player.js, and a GitHub Release.
 - The GitHub branches `experimentation` and `docs-issue-exploration` only have the old baseline commit and could be deleted.

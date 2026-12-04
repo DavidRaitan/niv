@@ -1,0 +1,10 @@
+# Niv's shared "Ask" service: lets people with an access code use Ask without
+# their own Cloudflare key. Uses this account's Workers AI (free: 10,000
+# Neurons per day for the whole account). Access codes live only in the
+# NIV_CODES secret (comma-separated), never in this public repo.
+name = "niv-ask"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[ai]
+binding = "AI"
