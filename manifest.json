@@ -12,10 +12,12 @@
     "offscreen",
     "storage",
     "tts",
-    "webRequest"
+    "webRequest",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
-    "<all_urls>"
+    "<all_urls>",
+    "wss://speech.platform.bing.com/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
@@ -88,5 +90,14 @@
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "edge_voice",
+        "enabled": true,
+        "path": "edge-voice-rules.json"
+      }
+    ]
   }
 }

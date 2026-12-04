@@ -1,13 +1,16 @@
 ---
 name: decisions
 description: Distribution and workflow decisions for Niv, with dates and reasons. Read before publishing or changing how Niv is shared.
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 ## Must know
 - 2026-12-04 (David): Settings open as a normal tab (`options_ui.open_in_tab: true`), styled like the toolbar panel (grouped Apple-style cards). He disliked the small box inside chrome://extensions.
 - Toolbar icon (David, 2026-12-04): LEFT-click opens Niv's panel (popup.html: on/off switch, "Read this PDF/file in Niv" when relevant, Open a file, auto-read switch, settings). This replaced the one-click on/off toggle; he chose it knowing on/off is now two clicks. Chrome's right-click menu is native and cannot be styled.
-- No badge on the toolbar icon (David, 2026-12-04): the "ON" badge was built and removed at his request. Don't add icon badges.
+- Icon badge (David, 2026-12-04): no "ON" badge (built, then removed at his request). The only badge is "READ", shown on a tab that holds a PDF or a file Niv can open in its reader, so he knows to click. No other badges.
+- Audiobook voices (David, 2026-12-04): chose "Edge voices anyway" over Azure with his own key, knowing it is unofficial (Niv sends an Edge User-Agent to speech.platform.bing.com via a DNR rule plus a reverse-engineered Sec-MS-GEC v2 token), may break any time and the text goes to Microsoft. The Audiobook tab says this in its note. Fallback if blocked: Azure Speech or Google Cloud TTS with his own key.
+- Reader sidebar (David, 2026-12-04): opening it slides the page left and keeps its width (page shrinks only on small windows).
+- Ask context (David, 2026-12-04): whole document when it fits (~22k chars); otherwise priority = where the reader is now, then earlier pages (nearest first, weighted 2:1 over later), then later, plus the opening. A selection goes first but never alone.
 - 2026-12-03: Niv is shared for free from GitHub (public repo DavidRaitan/niv) and installed with "Load unpacked". David passed on the Chrome Web Store because it charges a one-time $5 developer fee.
 - 2026-12-03: The repo is public because David asked for it ("make it public").
 - 2026-12-03: The big fixes are done by parallel agents, one git worktree and branch each, and merged into main after real-Chrome testing. David asked for "a bunch of agents to fix fast and good".

@@ -30,11 +30,17 @@
     <div class="notes-head" role="tablist">
       <button type="button" role="tab" class="side-tab" data-tab="notes" aria-selected="true">Notes</button>
       <button type="button" role="tab" class="side-tab" data-tab="ask" aria-selected="false">Ask</button>
+      <button type="button" role="tab" class="side-tab" data-tab="audio" aria-selected="false">Audiobook</button>
       <span class="notes-state" role="status"></span>
     </div>
     <section class="side-pane" data-pane="notes">
-      <textarea class="notes-text" spellcheck="true" placeholder="Write anything about this document. Notes save as you type and stay with this file."></textarea>
-      <div class="notes-foot"><button type="button" class="notes-download">Download notes</button></div>
+      <textarea class="notes-text" dir="auto" spellcheck="true" placeholder="Write or speak your thoughts on this document. Notes save as you type and stay with this file."></textarea>
+      <div class="notes-foot">
+        <button type="button" class="mic" data-for="notes" aria-pressed="false" aria-label="Dictate a note" title="Dictate"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
+        <button type="button" class="mic-lang" title="Dictation language">EN</button>
+        <span class="notes-count"></span>
+        <button type="button" class="notes-download">Download</button>
+      </div>
     </section>
     <section class="side-pane" data-pane="ask" hidden>
       <div class="ask-setup" hidden>
@@ -43,13 +49,18 @@
       </div>
       <div class="ask-log" aria-live="polite"></div>
       <form class="ask-form">
-        <textarea class="ask-input" rows="2" placeholder="Ask about this document… (select text to ask about just that)"></textarea>
+        <div class="ask-box">
+          <textarea class="ask-input" dir="auto" rows="1" placeholder="Ask about this document…"></textarea>
+          <button type="button" class="mic" data-for="ask" aria-pressed="false" aria-label="Ask by voice" title="Speak"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
+          <button type="submit" class="ask-send" aria-label="Ask" title="Ask"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+        </div>
         <div class="ask-row">
           <label class="ask-web-label"><input type="checkbox" class="ask-web"> Search the web</label>
-          <button type="submit" class="ask-send">Ask</button>
+          <span class="ask-hint">Select text to focus on it</span>
         </div>
       </form>
-    </section>`;
+    </section>
+    <section class="side-pane" data-pane="audio" hidden></section>`;
   document.body.append(panel);
   const area = panel.querySelector(".notes-text");
   const state = panel.querySelector(".notes-state");
@@ -65,6 +76,11 @@
     area.value = notes[key]?.text || "";
     state.textContent = "";
     toggle.classList.toggle("has-notes", !!area.value.trim());
+    countWords();
+  }
+  function countWords() {
+    const words = area.value.trim() ? area.value.trim().split(/\s+/).length : 0;
+    panel.querySelector(".notes-count").textContent = words ? `${words} word${words === 1 ? "" : "s"}` : "";
   }
 
   async function save() {
@@ -92,6 +108,7 @@
 
   area.addEventListener("input", () => {
     state.textContent = "";
+    countWords();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => save().catch(() => { state.textContent = "Not saved"; }), 400);
   });
@@ -123,12 +140,12 @@
     (pending ? save() : Promise.resolve()).catch(() => {}).then(load).catch(() => {});
   }).observe(title, { childList: true, characterData: true, subtree: true });
 
-  // ---- Tabs: Notes | Ask ----
+  // ---- Tabs: Notes | Ask | Audiobook (audiobook.js fills its pane) ----
   function selectTab(name) {
     for (const tab of panel.querySelectorAll(".side-tab")) tab.setAttribute("aria-selected", String(tab.dataset.tab === name));
     for (const pane of panel.querySelectorAll(".side-pane")) pane.hidden = pane.dataset.pane !== name;
     state.textContent = "";
-    (name === "ask" ? askInput : area).focus({ preventScroll: true });
+    if (name !== "audio") (name === "ask" ? askInput : area).focus({ preventScroll: true });
     if (name === "ask") refreshAskSetup();
   }
   panel.querySelectorAll(".side-tab").forEach(tab => tab.addEventListener("click", () => selectTab(tab.dataset.tab)));
@@ -167,15 +184,104 @@
       }
       bubble.append(list);
     }
+    if (role === "assistant" && text) {
+      const speak = document.createElement("button");
+      speak.type = "button";
+      speak.className = "ask-speak";
+      speak.title = "Read aloud";
+      speak.setAttribute("aria-label", "Read this answer aloud");
+      speak.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8v4h3l4 3.5v-11l-4 3.5z"/><path d="M13.5 7.5a3.5 3.5 0 0 1 0 5M15.5 5.5a6.5 6.5 0 0 1 0 9"/></svg>';
+      speak.addEventListener("click", () => {
+        const playing = speak.classList.contains("playing");
+        panel.querySelectorAll(".ask-speak.playing").forEach(button => button.classList.remove("playing"));
+        if (playing) { chrome.runtime.sendMessage({ type: "STOP_BACKGROUND_TTS" }).catch(() => {}); return; }
+        speak.classList.add("playing");
+        chrome.runtime.sendMessage({ type: "NIV_SPEAK_ANSWER", text }).catch(() => speak.classList.remove("playing"));
+      });
+      bubble.append(speak);
+    }
     askLog.append(bubble);
     askLog.scrollTop = askLog.scrollHeight;
     return bubble;
   }
 
-  function documentContext() {
-    const selected = String(window.getSelection?.() || "").trim();
-    if (selected.length > 20) return `(The reader selected this part)\n${selected}`;
-    return document.getElementById("niv-pdf-document")?.innerText || "";
+  // What Ask sends: the whole document when it fits, otherwise the part the
+  // reader is on first, then what came before (nearest first), then what
+  // comes after, plus the opening. A selection comes first but is not alone.
+  const CONTEXT_BUDGET = 22000;
+  function readingBlocks(root) {
+    let elements = [...root.querySelectorAll(".pdf-page")];
+    if (elements.length < 3) {
+      const fine = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, pre, blockquote, tr, figcaption, .cue")];
+      if (fine.length > elements.length) elements = fine.filter(el => !fine.some(other => other !== el && other.contains(el)));
+    }
+    if (!elements.length) elements = [root];
+    return elements.map(el => ({ el, text: el.innerText.replace(/\n{3,}/g, "\n\n").trim() })).filter(block => block.text);
+  }
+  function focusIndex(blocks, selection) {
+    const anchor = selection?.rangeCount ? selection.getRangeAt(0).startContainer : null;
+    if (anchor) {
+      const hit = blocks.findIndex(block => block.el.contains(anchor));
+      if (hit >= 0) return hit;
+    }
+    const middle = innerHeight / 2;
+    let best = 0, bestDistance = Infinity;
+    blocks.forEach((block, index) => {
+      const rect = block.el.getBoundingClientRect();
+      const distance = rect.top <= middle && rect.bottom >= middle ? 0 : Math.min(Math.abs(rect.top - middle), Math.abs(rect.bottom - middle));
+      if (distance < bestDistance) { best = index; bestDistance = distance; }
+    });
+    return best;
+  }
+  function documentContext(budget = CONTEXT_BUDGET) {
+    const root = document.getElementById("niv-pdf-document");
+    if (!root) return "";
+    const selection = window.getSelection?.();
+    const selected = String(selection || "").trim();
+    const blocks = readingBlocks(root);
+    let left = budget;
+    const parts = [];
+    if (selected.length > 20) {
+      const piece = selected.slice(0, 6000);
+      parts.push(`[Selected by the reader]\n${piece}\n[End of selection]`);
+      left -= piece.length;
+    }
+    const total = blocks.reduce((sum, block) => sum + block.text.length + 2, 0);
+    if (total <= left) {
+      const center = focusIndex(blocks, selection);
+      parts.push(blocks.map((block, index) => (index === center ? "[The reader is here]\n" : "") + block.text).join("\n\n"));
+      return parts.join("\n\n");
+    }
+    // Too long: pick blocks by priority, then print them in document order.
+    const center = focusIndex(blocks, selection);
+    const order = [center];
+    for (let step = 1; order.length < blocks.length; step++) {
+      // Earlier text weighs a bit more: two steps back for every step ahead.
+      for (const index of [center - 2 * step + 1, center - 2 * step, center + step]) {
+        if (index >= 0 && index < blocks.length && !order.includes(index)) order.push(index);
+      }
+      if (step > blocks.length * 2) break;
+    }
+    const chosen = new Set();
+    const opening = Math.min(1500, Math.floor(left * 0.08));
+    left -= opening;
+    for (const index of order) {
+      const size = blocks[index].text.length + 2;
+      if (size > left) { if (chosen.size) break; else continue; }
+      chosen.add(index);
+      left -= size;
+    }
+    const out = [];
+    if (!chosen.has(0)) out.push(`[Start of the document]\n${blocks[0].text.slice(0, opening)}`);
+    let previous = chosen.has(0) ? -1 : 0;
+    for (const index of [...chosen].sort((a, b) => a - b)) {
+      if (index > previous + 1) out.push("[… part of the document left out …]");
+      out.push((index === center ? "[The reader is here]\n" : "") + blocks[index].text);
+      previous = index;
+    }
+    if (previous < blocks.length - 1) out.push("[… the document continues …]");
+    parts.push(out.join("\n\n"));
+    return parts.join("\n\n");
   }
 
   askForm.addEventListener("submit", async event => {
@@ -199,6 +305,67 @@
     event.stopPropagation();
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); askForm.requestSubmit(); }
   });
+
+  chrome.runtime.onMessage?.addListener(message => {
+    if (message?.type === "NIV_ANSWER_DONE") panel.querySelectorAll(".ask-speak.playing").forEach(button => button.classList.remove("playing"));
+  });
+  // The question box grows with its text, up to six lines.
+  const growAsk = () => { askInput.style.height = "auto"; askInput.style.height = `${Math.min(askInput.scrollHeight, 150)}px`; };
+  askInput.addEventListener("input", growAsk);
+
+  // ---- Voice typing (Chrome's free speech recognition) for notes and Ask ----
+  const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  const LANG_KEY = "nivDictationLang";
+  const langButton = panel.querySelector(".mic-lang");
+  let dictationLang = /^he/i.test(navigator.language) ? "he-IL" : "en-US";
+  const showLang = () => { langButton.textContent = dictationLang === "he-IL" ? "עב" : "EN"; };
+  chrome.storage.local.get(LANG_KEY).then(value => { if (value[LANG_KEY]) dictationLang = value[LANG_KEY]; showLang(); }).catch(showLang);
+  langButton.addEventListener("click", () => {
+    dictationLang = dictationLang === "he-IL" ? "en-US" : "he-IL";
+    showLang();
+    chrome.storage.local.set({ [LANG_KEY]: dictationLang });
+  });
+  let listening = null;
+  function stopDictation() { listening?.recognition.stop(); }
+  function startDictation(button, field) {
+    if (listening) { const same = listening.button === button; stopDictation(); if (same) return; }
+    const recognition = new Recognition();
+    recognition.lang = dictationLang;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    const start = field.selectionStart ?? field.value.length;
+    const before = field.value.slice(0, start), after = field.value.slice(field.selectionEnd ?? start);
+    const lead = before && !/\s$/.test(before) ? " " : "";
+    let spoken = "";
+    recognition.onresult = event => {
+      let finalText = "", interim = "";
+      for (const result of event.results) (result.isFinal ? (finalText += result[0].transcript) : (interim += result[0].transcript));
+      spoken = (finalText + interim).trim();
+      field.value = before + (spoken ? lead + spoken : "") + after;
+      field.dispatchEvent(new Event("input"));
+    };
+    recognition.onerror = event => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") state.textContent = "Microphone blocked";
+    };
+    recognition.onend = () => {
+      button.setAttribute("aria-pressed", "false");
+      button.classList.remove("listening");
+      if (listening?.recognition === recognition) listening = null;
+      const caret = (before + (spoken ? lead + spoken : "")).length;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(caret, caret);
+    };
+    listening = { recognition, button };
+    button.setAttribute("aria-pressed", "true");
+    button.classList.add("listening");
+    recognition.start();
+  }
+  for (const button of panel.querySelectorAll(".mic")) {
+    if (!Recognition) { button.hidden = true; langButton.hidden = true; continue; }
+    const field = button.dataset.for === "ask" ? askInput : area;
+    button.addEventListener("click", () => startDictation(button, field));
+  }
+  askForm.addEventListener("submit", stopDictation, true);
 
   load().catch(() => {});
   chrome.storage.local.get(OPEN_KEY).then(value => { if (value[OPEN_KEY]) show(true, false); }).catch(() => {});

@@ -567,7 +567,10 @@ function handleLocalFileNavigation(tabId, changeInfo) {
   openFileReader(tabId, url, kind);
 }
 
-chrome.tabs.onUpdated?.addListener(handleLocalFileNavigation);
+chrome.tabs.onUpdated?.addListener((tabId, change, tab) => {
+  handleLocalFileNavigation(tabId, change, tab);
+  if (change.status === "complete" || change.url) syncReadableBadge(tabId, tab?.url || change.url).catch(() => {});
+});
 
 // Toolbar click on a raw file page (including JSON and code, which do not open
 // automatically) opens it in the file viewer.
@@ -590,6 +593,18 @@ async function readableFileKindForTab(url) {
   } catch (error) {
     return "";
   }
+}
+
+// "READ" on the Niv icon while the tab shows a PDF or a file Niv can open in
+// its reader, so it is clear there is something to click (David, 2026-12-04).
+async function syncReadableBadge(tabId, url) {
+  if (!chrome.action?.setBadgeText || !Number.isInteger(tabId)) return;
+  let readable = false;
+  if (url && !url.startsWith(chrome.runtime.getURL(""))) {
+    readable = isPdfUrl(url) || !!(await readableFileKindForTab(url));
+  }
+  await chrome.action.setBadgeText({ tabId, text: readable ? "READ" : "" }).catch(() => {});
+  if (readable) await chrome.action.setBadgeBackgroundColor?.({ tabId, color: "#1d1d1f" })?.catch?.(() => {});
 }
 
 chrome.runtime.onInstalled.addListener(installContextMenus);
@@ -711,7 +726,8 @@ async function askAboutDocument({ question, context, title, history, web }) {
   const system = [
     "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
     "Use the document first. If it does not hold the answer, say so" + (sources.length ? ", then use the web results and cite them as [1], [2]." : "."),
-    `Document "${String(title || "").slice(0, 200)}":\n${String(context || "").slice(0, 12000)}`,
+    "Marks in the document: [Selected by the reader] is what they highlighted; when the question says \"this\" or \"here\", it means the selection, or else the text after [The reader is here]. Use the rest of the document for background. [… left out …] marks parts not included.",
+    `Document "${String(title || "").slice(0, 200)}":\n${String(context || "").slice(0, 24000)}`,
     sources.length ? "Web results:\n" + sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join("\n") : ""
   ].filter(Boolean).join("\n\n");
   const messages = [{ role: "system", content: system },
@@ -794,6 +810,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     getVoiceOptions(message.text, message.language || null, true).then(options => {
       chrome.tts.stop();
       chrome.tts.speak(message.text.slice(0, 200), options);
+    }).catch(() => {});
+    return false;
+  }
+  // Reader sidebar: read an Ask answer aloud with Niv's voice choice.
+  if (message?.type === "NIV_SPEAK_ANSWER" && typeof message.text === "string" &&
+      String(sender.url || "").startsWith(chrome.runtime.getURL(""))) {
+    const tabId = sender.tab?.id;
+    getVoiceOptions(message.text, null, true).then(options => {
+      chrome.tts.stop();
+      chrome.tts.speak(message.text.slice(0, 6000), { ...options, onEvent: event => {
+        if (/^(end|interrupted|cancelled|error)$/.test(event.type) && Number.isInteger(tabId)) {
+          chrome.tabs.sendMessage(tabId, { type: "NIV_ANSWER_DONE" }).catch(() => {});
+        }
+      } });
     }).catch(() => {});
     return false;
   }

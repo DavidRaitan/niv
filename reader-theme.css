@@ -95,6 +95,12 @@ button:focus-visible { outline: 2px solid var(--reader-accent) !important; outli
 
 /* The page: one comfortable reading column. */
 .pdf-document {
+  /* Full width; the 760px pages center inside it. Opening the sidebar adds
+     right padding, so the page slides left and keeps its width while there
+     is room, and only narrows on small windows. */
+  width: auto !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
   padding: 32px 16px 96px !important;
   background: transparent !important;
 }
@@ -227,7 +233,7 @@ body.file-drop-active .pdf-document {
   color: var(--reader-accent); font: 500 13px var(--reader-ui);
 }
 .pdf-document { transition: padding-right 260ms cubic-bezier(.32,.72,0,1); }
-@media (min-width: 900px) { body.notes-open .pdf-document { padding-right: 376px !important; } }
+@media (min-width: 900px) { body.notes-open .pdf-document { padding-right: 392px !important; } }
 @media (max-width: 899px) { #niv-notes { box-shadow: var(--reader-shadow); } }
 @media (prefers-reduced-motion: reduce) {
   #niv-notes, #niv-notes.open, .pdf-document { transition: opacity 150ms ease, visibility 0s; transform: none; }
@@ -266,3 +272,81 @@ body.file-drop-active .pdf-document {
 }
 .ask-send:active, .ask-settings:active { transform: scale(.97); }
 .ask-setup { margin: auto 0; text-align: center; color: var(--reader-muted); font: 14px/1.5 var(--reader-ui); }
+
+/* Audiobook tab */
+.book { display: flex; flex-direction: column; gap: 12px; font: 14px/1.45 var(--reader-ui); color: var(--reader-ink); overflow-y: auto; }
+.book-lead { margin: 2px 0 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.book-group { border: 1px solid var(--reader-line); border-radius: 12px; overflow: hidden; background: var(--reader-bg); }
+.book-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 12px; }
+.book-row + .book-row { border-top: 1px solid var(--reader-line); }
+.book-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--reader-line); }
+.book-seg button { border: 0; padding: 4px 12px; border-radius: 7px; background: none; color: var(--reader-muted); font: 500 13px var(--reader-ui); cursor: pointer; }
+.book-seg button[aria-checked="true"] { background: var(--reader-paper); color: var(--reader-ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.book-speed { border: 0; border-radius: 8px; padding: 4px 8px; background: var(--reader-line); color: var(--reader-ink); font: 500 13px var(--reader-ui); }
+.book-length { margin: 0; color: var(--reader-muted); font-size: 13px; }
+.book-make, .book-again {
+  height: 40px; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--reader-ink); color: var(--reader-paper); font: 600 14px var(--reader-ui);
+  transition: transform 100ms ease-out;
+}
+.book-again { height: 34px; background: var(--reader-line); color: var(--reader-ink); }
+.book-make:active, .book-again:active { transform: scale(.97); }
+.book-make:disabled { opacity: .4; cursor: default; }
+.book-make[hidden], .book-again[hidden], .book-progress[hidden], .book-done[hidden] { display: none; }
+.book-progress, .book-done { display: grid; gap: 8px; }
+.book-bar { height: 6px; border-radius: 999px; background: var(--reader-line); overflow: hidden; }
+.book-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--reader-accent); transition: width 300ms ease; }
+.book-progress-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--reader-muted); font-variant-numeric: tabular-nums; }
+.book-cancel { border: 0; background: none; padding: 2px; color: var(--reader-accent); font: 500 13px var(--reader-ui); cursor: pointer; }
+.book-saved { margin: 0; font-size: 13px; }
+.book-note { margin: 4px 0 0; color: var(--reader-muted); font-size: 12px; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .book-bar span, .book-make, .book-again { transition: none; } }
+
+/* Notes and Ask, polished (2026-12-04): a calm writing sheet, iMessage-like chat. */
+#niv-notes .notes-text {
+  padding: 18px 18px 24px; border: 0; border-radius: 14px;
+  background: var(--reader-paper); box-shadow: inset 0 0 0 1px var(--reader-line);
+  font: 16px/1.7 var(--reader-text); letter-spacing: .003em; color: var(--reader-ink);
+  transition: box-shadow 150ms ease;
+}
+#niv-notes .notes-text:focus { box-shadow: inset 0 0 0 1.5px var(--reader-accent); }
+#niv-notes .notes-text::placeholder, .ask-input::placeholder { color: var(--reader-muted); opacity: .8; }
+.notes-foot { align-items: center; gap: 6px; }
+.notes-count { flex: 1; color: var(--reader-muted); font: 12px var(--reader-ui); font-variant-numeric: tabular-nums; }
+.mic, .mic-lang {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--reader-line); color: var(--reader-ink); cursor: pointer;
+  font: 600 11px var(--reader-ui); transition: transform 100ms ease-out, background-color 150ms ease;
+}
+.mic-lang { width: auto; min-width: 32px; padding: 0 8px; border-radius: 999px; color: var(--reader-muted); }
+.mic:active, .mic-lang:active { transform: scale(.94); }
+.mic[hidden], .mic-lang[hidden] { display: none; }
+.mic.listening { background: #ff3b30; color: #fff; animation: niv-listen 1.4s ease-in-out infinite; }
+@keyframes niv-listen { 50% { box-shadow: 0 0 0 6px rgb(255 59 48 / .18); } }
+
+.ask-log { gap: 10px; padding: 4px 2px; }
+.ask-msg { position: relative; max-width: 88%; padding: 9px 13px; border-radius: 18px; font: 14.5px/1.5 var(--reader-ui); letter-spacing: -.005em; unicode-bidi: plaintext; }
+.ask-msg.user { border-bottom-right-radius: 6px; }
+.ask-msg.assistant { border: 0; background: var(--reader-line); border-bottom-left-radius: 6px; padding-right: 36px; }
+.ask-msg.pending { padding-right: 13px; animation: niv-think 1.2s ease-in-out infinite; }
+@keyframes niv-think { 50% { opacity: .55; } }
+.ask-speak {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--reader-muted); cursor: pointer;
+}
+.ask-speak:hover { background: var(--reader-paper); color: var(--reader-ink); }
+.ask-speak.playing { color: var(--reader-accent); }
+.ask-box {
+  display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 14px; border-radius: 22px;
+  background: var(--reader-paper); box-shadow: inset 0 0 0 1px var(--reader-line); transition: box-shadow 150ms ease;
+}
+.ask-box:focus-within { box-shadow: inset 0 0 0 1.5px var(--reader-accent); }
+#niv-notes .ask-input {
+  flex: 1; min-height: 32px; max-height: 150px; padding: 6px 0; border: 0; border-radius: 0; background: none;
+  font: 14.5px/1.45 var(--reader-ui); resize: none;
+}
+.ask-box .mic { background: none; color: var(--reader-muted); }
+.ask-box .mic.listening { background: #ff3b30; color: #fff; }
+.ask-send { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--reader-accent); color: #fff; }
+.ask-hint { color: var(--reader-muted); font: 12px var(--reader-ui); }
+@media (prefers-reduced-motion: reduce) { .mic.listening, .ask-msg.pending { animation: none; } }

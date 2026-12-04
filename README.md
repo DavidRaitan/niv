@@ -19,7 +19,10 @@ A Chrome extension that reads text aloud with smooth, sentence-by-sentence playb
 - Settings: right-click the Niv icon → **Voice and speed settings…** to pick the voice for each language (with a ▶ to hear it) and the speed.
 - Optional keys for **Play or pause**, **Previous sentence** and **Next sentence**: set them in `chrome://extensions/shortcuts` (none are set by default).
 - Long PDFs and files opened in Niv's reader continue where you stopped when you press Play again.
-- **Notes** in Niv’s reader: the sidebar icon at the right of the toolbar opens a notes sidebar (the same icon closes it). Notes save as you type and stay with that file.
+- **Notes** in Niv’s reader: the sidebar icon at the right of the toolbar opens a notes sidebar (the same icon closes it). Notes save as you type and stay with that file; the mic button lets you dictate (Hebrew or English).
+- **Ask** (optional, free Cloudflare key): questions about the whole document, focused on where you are or on your selection. Answers can be read aloud.
+- **Audiobook**: save the document as one MP3 (Hebrew, English, Spanish). Uses Microsoft’s online voices (unofficial, the text goes to Microsoft), so it sounds different from live reading.
+- A **READ** label on the Niv icon means the tab holds a PDF or file Niv can read.
 - Files on your computer (`file://`): in `chrome://extensions`, open Niv's **Details** and turn on **Allow access to file URLs**, otherwise Chrome won't let Niv open them (you can still right-click the Niv icon and choose **Open a file to read aloud…**).
 
 ## Gemini side panel
