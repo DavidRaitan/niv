@@ -21,16 +21,27 @@
             <button type="button" role="radio" data-kind="male" aria-checked="false">Male</button>
           </div>
         </div>
-        <label class="book-row">
+        <div class="book-row">
           <span>Speed</span>
-          <select class="book-speed">
-            <option value="0.85">0.85×</option>
-            <option value="1" selected>1×</option>
-            <option value="1.15">1.15×</option>
-            <option value="1.3">1.3×</option>
-            <option value="1.5">1.5×</option>
-          </select>
-        </label>
+          <div class="book-seg book-speeds" role="radiogroup" aria-label="Speed">
+            <button type="button" role="radio" data-speed="0.85" aria-checked="false">0.85</button>
+            <button type="button" role="radio" data-speed="1" aria-checked="true">1×</button>
+            <button type="button" role="radio" data-speed="1.25" aria-checked="false">1.25</button>
+            <button type="button" role="radio" data-speed="1.5" aria-checked="false">1.5</button>
+            <button type="button" role="radio" data-speed="2" aria-checked="false">2×</button>
+          </div>
+        </div>
+      </div>
+      <div class="book-sample">
+        <button type="button" class="book-play" aria-label="Hear a sample">
+          <svg class="icon-play" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" fill="currentColor"/></svg>
+          <svg class="icon-pause" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 4.5h3v11H6zM11 4.5h3v11h-3z" fill="currentColor"/></svg>
+        </button>
+        <div class="book-sample-text">
+          <span class="book-sample-title">Hear a sample</span>
+          <div class="book-scrub"><span></span></div>
+        </div>
+        <span class="book-sample-time"></span>
       </div>
       <p class="book-length"></p>
       <button type="button" class="book-make">Make audiobook</button>
@@ -49,7 +60,9 @@
     </div>`;
 
   const $ = selector => pane.querySelector(selector);
-  const make = $(".book-make"), speedSelect = $(".book-speed"), length = $(".book-length");
+  const make = $(".book-make"), length = $(".book-length");
+  // Speed: chips; the value also drives the sample's playbackRate live.
+  const speedSelect = { value: "1" };
   const progress = $(".book-progress"), bar = $(".book-bar span"), status = $(".book-status");
   const done = $(".book-done"), saved = $(".book-saved");
   let kind = "female", running = null, lastFile = null;
@@ -75,16 +88,77 @@
   }
   pane.querySelectorAll(".book-seg button").forEach(button => button.addEventListener("click", () => {
     setKind(button.dataset.kind);
+    if (!audio.paused) { audio.pause(); play.click(); }
     chrome.storage.local.set({ [SETTINGS]: { kind, speed: Number(speedSelect.value) } });
   }));
-  speedSelect.addEventListener("change", () => {
+  function setSpeed(value) {
+    speedSelect.value = String(Number(value) || 1);
+    for (const button of pane.querySelectorAll(".book-speeds button")) {
+      button.setAttribute("aria-checked", String(Number(button.dataset.speed) === Number(speedSelect.value)));
+    }
+    audio.playbackRate = Number(speedSelect.value);
+  }
+  pane.querySelectorAll(".book-speeds button").forEach(button => button.addEventListener("click", () => {
+    setSpeed(button.dataset.speed);
     showLength();
     chrome.storage.local.set({ [SETTINGS]: { kind, speed: Number(speedSelect.value) } });
+  }));
+
+  // ---- Sample: a few sentences from where the reader is, same voice. Speed
+  // changes apply mid-play (playbackRate keeps the pitch). ----
+  const audio = new Audio();
+  audio.preservesPitch = true;
+  const play = $(".book-play"), scrub = $(".book-scrub span"), sampleTime = $(".book-sample-time"), sampleTitle = $(".book-sample-title");
+  let sample = { key: "", url: "" };
+  function sampleText() {
+    const root = document.getElementById("niv-pdf-document");
+    const blocks = root ? [...root.querySelectorAll("p, li, .pdf-page, pre")] : [];
+    const middle = innerHeight / 2;
+    const near = blocks.find(el => { const r = el.getBoundingClientRect(); return r.bottom > middle * 0.5 && el.innerText.trim().length > 60; });
+    const text = (near?.innerText || documentText()).replace(/\s+/g, " ").trim();
+    const cut = text.slice(0, 320);
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+    return (end > 80 ? cut.slice(0, end + 1) : cut).trim();
+  }
+  const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  audio.addEventListener("timeupdate", () => {
+    if (audio.duration) scrub.style.width = `${(audio.currentTime / audio.duration) * 100}%`;
+    sampleTime.textContent = audio.duration ? clock((audio.duration - audio.currentTime) / audio.playbackRate) : "";
+  });
+  const showPlaying = on => pane.querySelector(".book-sample").classList.toggle("playing", on);
+  audio.addEventListener("play", () => showPlaying(true));
+  audio.addEventListener("pause", () => showPlaying(false));
+  audio.addEventListener("ended", () => { showPlaying(false); scrub.style.width = "0%"; });
+  play.addEventListener("click", async () => {
+    if (!audio.paused) { audio.pause(); return; }
+    const text = sampleText();
+    if (!text) return;
+    const key = `${kind}|${text}`;
+    if (sample.key !== key) {
+      sampleTitle.textContent = "Getting the voice…";
+      play.disabled = true;
+      try {
+        const chunk = Voice.planChunks(text)[0];
+        const parts = await Voice.synthesize(chunk.text, { voice: Voice.voiceFor(chunk.language, kind), language: chunk.language })
+          .catch(() => Voice.synthesize(chunk.text, { voice: Voice.voiceFor(chunk.language, kind), language: chunk.language }));
+        if (sample.url) URL.revokeObjectURL(sample.url);
+        sample = { key, url: URL.createObjectURL(new Blob(parts, { type: "audio/mpeg" })) };
+        audio.src = sample.url;
+      } catch (error) {
+        sampleTitle.textContent = "Could not get a sample. Try again.";
+        play.disabled = false;
+        return;
+      }
+      play.disabled = false;
+    }
+    sampleTitle.textContent = `“${text.slice(0, 60)}${text.length > 60 ? "…" : ""}”`;
+    audio.playbackRate = Number(speedSelect.value);
+    audio.play().catch(() => {});
   });
   chrome.storage.local.get(SETTINGS).then(value => {
     const saved = value[SETTINGS] || {};
     setKind(saved.kind);
-    if (saved.speed) speedSelect.value = String(saved.speed);
+    if (saved.speed) setSpeed(saved.speed);
     showLength();
   }).catch(() => {});
 

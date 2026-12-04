@@ -350,3 +350,75 @@ body.file-drop-active .pdf-document {
 .ask-send { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--reader-accent); color: #fff; }
 .ask-hint { color: var(--reader-muted); font: 12px var(--reader-ui); }
 @media (prefers-reduced-motion: reduce) { .mic.listening, .ask-msg.pending { animation: none; } }
+.ask-searched { margin: -2px 0 4px; color: var(--reader-muted); font: 500 11.5px var(--reader-ui); }
+
+/* Audiobook sample player */
+.book-speeds button { padding: 4px 8px; font-variant-numeric: tabular-nums; }
+.book-sample { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--reader-line); }
+.book-play {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0 0 0 2px; border: 0; border-radius: 50%;
+  background: var(--reader-accent); color: #fff; cursor: pointer; transition: transform 100ms ease-out;
+}
+.book-play:active { transform: scale(.93); }
+.book-play:disabled { opacity: .5; }
+.book-play .icon-pause, .book-sample.playing .icon-play { display: none; }
+.book-sample.playing .icon-pause { display: block; }
+.book-sample.playing .book-play { padding-left: 0; }
+.book-sample-text { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.book-sample-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 500; }
+.book-scrub { height: 4px; border-radius: 999px; background: var(--reader-paper); overflow: hidden; }
+.book-scrub span { display: block; width: 0; height: 100%; background: var(--reader-accent); transition: width 250ms linear; }
+.book-sample-time { color: var(--reader-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Notes editor (2026-12-04): a roomy writing page in New York, the macOS serif. */
+#niv-notes .notes-text {
+  flex: 1; min-height: 0; overflow-y: auto; outline: none; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 22px 22px 40vh; cursor: text;
+  font: 17px/1.75 ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif; letter-spacing: .002em;
+  font-feature-settings: "kern", "liga", "onum";
+}
+#niv-notes .notes-text:empty::before { content: attr(data-placeholder); color: var(--reader-muted); opacity: .75; pointer-events: none; }
+.notes-text p { margin: 0 0 .85em; }
+.notes-text h1 { margin: .2em 0 .5em; font: 700 26px/1.2 ui-serif, "New York", Georgia, serif; letter-spacing: -.015em; }
+.notes-text h2 { margin: 1em 0 .4em; font: 650 20px/1.3 ui-serif, "New York", Georgia, serif; letter-spacing: -.01em; }
+.notes-text blockquote { margin: 0 0 .85em; padding-left: 14px; border-left: 3px solid var(--reader-accent); color: var(--reader-muted); font-style: italic; }
+.notes-text ul, .notes-text ol { margin: 0 0 .85em; padding-left: 1.4em; }
+.notes-text li { margin: .2em 0; }
+
+.fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fmt-toggle, .notes-wide {
+  flex: none; display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 8px; border: 0; border-radius: 9px;
+  background: none; color: var(--reader-muted); cursor: pointer; font: 600 13px var(--reader-ui);
+}
+.fmt-toggle:hover, .notes-wide:hover { background: var(--reader-line); color: var(--reader-ink); }
+.fmt-toggle svg { transition: transform 220ms cubic-bezier(.32,.72,0,1); }
+.fmt-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fmt-aa { font-family: ui-serif, "New York", Georgia, serif; font-size: 15px; }
+.notes-wide { margin-left: auto; padding: 0 7px; }
+.notes-wide[aria-pressed="true"] { color: var(--reader-accent); }
+.fmt-bar { order: 3; flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1px; padding: 3px; border-radius: 11px; background: var(--reader-line); animation: niv-fmt-in 220ms cubic-bezier(.32,.72,0,1); }
+.fmt-bar[hidden] { display: none; }
+@keyframes niv-fmt-in { from { opacity: 0; transform: translateY(-4px); } }
+.fmt-bar button { min-width: 26px; height: 28px; padding: 0 5px; border: 0; border-radius: 8px; background: none; color: var(--reader-ink); cursor: pointer; font: 14px var(--reader-ui); display: inline-grid; place-items: center; }
+.fmt-bar button:hover { background: var(--reader-paper); }
+.fmt-bar button.on { background: var(--reader-paper); color: var(--reader-accent); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
+.fmt-seg { display: inline-flex; gap: 2px; }
+.fmt-seg button { font-size: 12.5px; font-weight: 500; }
+.fmt-sep { width: 1px; height: 18px; margin: 0 2px; background: var(--reader-muted); opacity: .3; }
+
+.notes-export-wrap { position: relative; }
+.notes-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); display: grid; min-width: 150px; padding: 5px; border-radius: 12px;
+  background: var(--reader-paper); box-shadow: 0 0 0 1px var(--reader-line), 0 10px 30px rgb(0 0 0 / .18); z-index: 5;
+  transform-origin: bottom right; animation: niv-menu-in 180ms cubic-bezier(.32,.72,0,1);
+}
+.notes-menu[hidden] { display: none; }
+@keyframes niv-menu-in { from { opacity: 0; transform: scale(.94); } }
+.notes-menu button { padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--reader-ink); text-align: left; font: 14px var(--reader-ui); cursor: pointer; }
+.notes-menu button:hover { background: var(--reader-accent); color: #fff; }
+
+/* Wide page for long writing */
+#niv-notes.wide { width: min(680px, calc(100vw - 120px)); }
+@media (min-width: 900px) { body.notes-open.notes-wide-open .pdf-document { padding-right: calc(min(680px, 100vw - 120px) + 32px) !important; } }
+#niv-notes.wide .notes-text { padding: 36px 48px 40vh; font-size: 18px; }
+@media (prefers-reduced-motion: reduce) { .fmt-bar, .notes-menu { animation: none; } .fmt-toggle svg { transition: none; } }

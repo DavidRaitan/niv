@@ -5,6 +5,7 @@ updated: 2026-12-04
 ---
 
 ## Must know
+- Ask web search (David, 2026-12-04): no checkbox; Niv decides when to search, the user should not have to.
 - 2026-12-04 (David): Settings open as a normal tab (`options_ui.open_in_tab: true`), styled like the toolbar panel (grouped Apple-style cards). He disliked the small box inside chrome://extensions.
 - Toolbar icon (David, 2026-12-04): LEFT-click opens Niv's panel (popup.html: on/off switch, "Read this PDF/file in Niv" when relevant, Open a file, auto-read switch, settings). This replaced the one-click on/off toggle; he chose it knowing on/off is now two clicks. Chrome's right-click menu is native and cannot be styled.
 - Icon badge (David, 2026-12-04): no "ON" badge (built, then removed at his request). The only badge is "READ", shown on a tab that holds a PDF or a file Niv can open in its reader, so he knows to click. No other badges.

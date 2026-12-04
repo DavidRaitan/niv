@@ -719,20 +719,10 @@ async function searchWeb(query) {
   return parseSearchResults(await response.text());
 }
 
-async function askAboutDocument({ question, context, title, history, web }) {
-  const { nivCloudflare = {} } = await chrome.storage.local.get("nivCloudflare");
-  if (!nivCloudflare.accountId || !nivCloudflare.token) return { needsSetup: true };
-  const sources = web ? await searchWeb(question).catch(() => []) : [];
-  const system = [
-    "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
-    "Use the document first. If it does not hold the answer, say so" + (sources.length ? ", then use the web results and cite them as [1], [2]." : "."),
-    "Marks in the document: [Selected by the reader] is what they highlighted; when the question says \"this\" or \"here\", it means the selection, or else the text after [The reader is here]. Use the rest of the document for background. [… left out …] marks parts not included.",
-    `Document "${String(title || "").slice(0, 200)}":\n${String(context || "").slice(0, 24000)}`,
-    sources.length ? "Web results:\n" + sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join("\n") : ""
-  ].filter(Boolean).join("\n\n");
-  const messages = [{ role: "system", content: system },
-    ...(Array.isArray(history) ? history.slice(-6) : []).filter(m => m && /^(user|assistant)$/.test(m.role)).map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) })),
-    { role: "user", content: String(question).slice(0, 2000) }];
+// Ask: the model answers from the document, and decides by itself when a web
+// search would help (it replies "SEARCH: <query>"; Niv searches and asks again).
+// David, 2026-12-04: no "Search the web" checkbox; that is Niv's call.
+async function runAskModel(nivCloudflare, messages) {
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(nivCloudflare.accountId)}/ai/run/${ASK_MODEL}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${nivCloudflare.token}`, "Content-Type": "application/json" },
@@ -745,7 +735,38 @@ async function askAboutDocument({ question, context, title, history, web }) {
       ? "Cloudflare refused the key. Check the Account ID and token in Niv's settings."
       : `Cloudflare could not answer (${reason}).`);
   }
-  return { answer: String(data.result?.response || "").trim(), sources };
+  return String(data.result?.response || "").trim();
+}
+
+async function askAboutDocument({ question, context, title, history }) {
+  const { nivCloudflare = {} } = await chrome.storage.local.get("nivCloudflare");
+  if (!nivCloudflare.accountId || !nivCloudflare.token) return { needsSetup: true };
+  const base = [
+    "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
+    "Marks in the document: [Selected by the reader] is what they highlighted; when the question says \"this\", \"here\" or \"it\", it means the selection, or else the text after [The reader is here]. Use the rest of the document for background. [… left out …] marks parts not included.",
+    `Document "${String(title || "").slice(0, 200)}":\n${String(context || "").slice(0, 24000)}`
+  ];
+  const turns = (Array.isArray(history) ? history.slice(-6) : [])
+    .filter(m => m && /^(user|assistant)$/.test(m.role))
+    .map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) }));
+  const ask = { role: "user", content: String(question).slice(0, 2000) };
+  const decide = [
+    ...base,
+    "Answer from the document when it holds the answer. If answering well needs outside knowledge the document lacks (a technical term or concept to explain, facts, people, events, or anything recent), reply with exactly one line: SEARCH: <a short web search query> and nothing else. Do not search when the document is enough."
+  ].join("\n\n");
+  const first = await runAskModel(nivCloudflare, [{ role: "system", content: decide }, ...turns, ask]);
+  const wanted = first.match(/^\s*SEARCH:\s*(.+)$/im);
+  if (!wanted) return { answer: first, sources: [] };
+  const query = wanted[1].trim().slice(0, 200);
+  const sources = await searchWeb(query).catch(() => []);
+  const withWeb = [
+    ...base,
+    sources.length
+      ? "Use the document first, then these web results; cite them as [1], [2].\nWeb results:\n" + sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join("\n")
+      : "The web search found nothing; answer from the document and say what is missing."
+  ].join("\n\n");
+  const answer = await runAskModel(nivCloudflare, [{ role: "system", content: withWeb }, ...turns, ask]);
+  return { answer: answer.replace(/^\s*SEARCH:.*$/gim, "").trim(), sources, searched: query };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

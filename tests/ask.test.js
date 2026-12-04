@@ -70,3 +70,32 @@ test("the toolbar icon opens Niv's panel, and only the panel may drive its messa
   const outsider = context.chrome.runtime.onMessage.listener({ type: "NIV_POPUP_OPEN_FILE" }, { url: "https://evil.example/" }, () => {});
   assert.notEqual(outsider, true);
 });
+
+test("Ask decides by itself to search the web, then answers with sources", async () => {
+  const calls = [];
+  const { ask } = load({ nivCloudflare: { accountId: "acc", token: "tok" } }, async (url, init) => {
+    calls.push(url);
+    if (url.startsWith("https://html.duckduckgo.com/")) {
+      return { ok: true, status: 200, text: async () => '<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fqos">QoS explained</a><a class="result__snippet">Quality of service is…</a>' };
+    }
+    const first = calls.filter(u => u.includes("/ai/run/")).length === 1;
+    return { ok: true, status: 200, json: async () => ({ success: true, result: { response: first ? "SEARCH: quality of service networking" : "It means priority handling [1]." } }) };
+  });
+  const reply = await ask({ question: "What does QoS mean here?", context: "Pigeons have QoS.", title: "rfc" }, { url: "chrome-extension://niv/pdf-viewer.html" });
+  assert.equal(reply.answer, "It means priority handling [1].");
+  assert.equal(reply.searched, "quality of service networking");
+  assert.equal(reply.sources[0].url, "https://example.com/qos");
+  assert.equal(calls.filter(u => u.includes("/ai/run/")).length, 2);
+});
+
+test("Ask answers in one call when the document is enough", async () => {
+  let calls = 0;
+  const { ask } = load({ nivCloudflare: { accountId: "acc", token: "tok" } }, async () => {
+    calls++;
+    return { ok: true, status: 200, json: async () => ({ success: true, result: { response: "From the page." } }) };
+  });
+  const reply = await ask({ question: "Summarise", context: "Text", title: "t" }, { url: "chrome-extension://niv/pdf-viewer.html" });
+  assert.equal(reply.answer, "From the page.");
+  assert.equal(reply.searched, undefined);
+  assert.equal(calls, 1);
+});

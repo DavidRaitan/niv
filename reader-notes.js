@@ -34,12 +34,41 @@
       <span class="notes-state" role="status"></span>
     </div>
     <section class="side-pane" data-pane="notes">
-      <textarea class="notes-text" dir="auto" spellcheck="true" placeholder="Write or speak your thoughts on this document. Notes save as you type and stay with this file."></textarea>
+      <div class="fmt">
+        <button type="button" class="fmt-toggle" aria-expanded="false" aria-controls="niv-fmt-bar" title="Formatting">
+          <span class="fmt-aa">Aa</span><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l4 4 4-4"/></svg>
+        </button>
+        <div class="fmt-bar" id="niv-fmt-bar" role="toolbar" aria-label="Formatting" hidden>
+          <div class="fmt-seg">
+            <button type="button" data-block="H1" title="Title">Title</button>
+            <button type="button" data-block="H2" title="Heading">Heading</button>
+            <button type="button" data-block="P" title="Body">Body</button>
+          </div>
+          <span class="fmt-sep"></span>
+          <button type="button" data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
+          <button type="button" data-cmd="italic" title="Italic (⌘I)"><i>I</i></button>
+          <button type="button" data-cmd="underline" title="Underline (⌘U)"><u>U</u></button>
+          <span class="fmt-sep"></span>
+          <button type="button" data-cmd="insertUnorderedList" title="Bulleted list"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5h8M8 10h8M8 14.5h8"/><circle cx="4.5" cy="5.5" r=".9" fill="currentColor"/><circle cx="4.5" cy="10" r=".9" fill="currentColor"/><circle cx="4.5" cy="14.5" r=".9" fill="currentColor"/></svg></button>
+          <button type="button" data-cmd="insertOrderedList" title="Numbered list"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 5.5h8M8.5 10h8M8.5 14.5h8M3.5 4.5l1-.5v3"/></svg></button>
+          <button type="button" data-block="BLOCKQUOTE" title="Quote"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6v8M9 7h7M9 10h7M9 13h5"/></svg></button>
+        </div>
+        <button type="button" class="notes-wide" aria-pressed="false" title="Wider page for long writing"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10h13M6.5 7l-3 3 3 3M13.5 7l3 3-3 3"/></svg></button>
+      </div>
+      <div class="notes-text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Notes" dir="auto" spellcheck="true"
+        data-placeholder="Start writing… there is room for a whole essay. Notes save as you type and stay with this file."></div>
       <div class="notes-foot">
         <button type="button" class="mic" data-for="notes" aria-pressed="false" aria-label="Dictate a note" title="Dictate"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
         <button type="button" class="mic-lang" title="Dictation language">EN</button>
         <span class="notes-count"></span>
-        <button type="button" class="notes-download">Download</button>
+        <div class="notes-export-wrap">
+          <button type="button" class="notes-download" aria-haspopup="menu" aria-expanded="false">Export</button>
+          <div class="notes-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-export="pdf">PDF</button>
+            <button type="button" role="menuitem" data-export="doc">Word</button>
+            <button type="button" role="menuitem" data-export="txt">Plain text</button>
+          </div>
+        </div>
       </div>
     </section>
     <section class="side-pane" data-pane="ask" hidden>
@@ -55,14 +84,15 @@
           <button type="submit" class="ask-send" aria-label="Ask" title="Ask"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
         </div>
         <div class="ask-row">
-          <label class="ask-web-label"><input type="checkbox" class="ask-web"> Search the web</label>
-          <span class="ask-hint">Select text to focus on it</span>
+          <span class="ask-hint">Knows where you are reading. Select text to focus on it. Searches the web when it helps.</span>
         </div>
       </form>
     </section>
     <section class="side-pane" data-pane="audio" hidden></section>`;
   document.body.append(panel);
   const area = panel.querySelector(".notes-text");
+  const noteText = () => area.innerText.replace(/\n{3,}/g, "\n\n");
+  const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const state = panel.querySelector(".notes-state");
 
   const documentKey = () => `${location.pathname}${location.search}|${document.title}`;
@@ -73,21 +103,24 @@
     const key = documentKey();
     const notes = (await chrome.storage.local.get(STORE))[STORE] || {};
     loadedKey = key;
-    area.value = notes[key]?.text || "";
+    const saved = notes[key];
+    area.innerHTML = saved?.html || (saved?.text ? saved.text.split(/\n/).map(line => `<p>${escapeHtml(line) || "<br>"}</p>`).join("") : "");
     state.textContent = "";
-    toggle.classList.toggle("has-notes", !!area.value.trim());
+    toggle.classList.toggle("has-notes", !!noteText().trim());
     countWords();
   }
   function countWords() {
-    const words = area.value.trim() ? area.value.trim().split(/\s+/).length : 0;
-    panel.querySelector(".notes-count").textContent = words ? `${words} word${words === 1 ? "" : "s"}` : "";
+    const text = noteText().trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    panel.querySelector(".notes-count").textContent = words
+      ? `${words.toLocaleString()} word${words === 1 ? "" : "s"}${words >= 200 ? ` · ${Math.round(words / 230)} min read` : ""}` : "";
   }
 
   async function save() {
     const key = loadedKey || documentKey();
     const notes = { ...((await chrome.storage.local.get(STORE))[STORE] || {}) };
-    const text = area.value;
-    if (text.trim()) notes[key] = { text, savedAt: Date.now() };
+    const text = noteText();
+    if (text.trim()) notes[key] = { text, html: area.innerHTML, savedAt: Date.now() };
     else delete notes[key];
     const kept = Object.entries(notes).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 100);
     await chrome.storage.local.set({ [STORE]: Object.fromEntries(kept) });
@@ -121,13 +154,90 @@
   const fitUnderToolbar = () => document.documentElement.style.setProperty("--niv-toolbar-h", `${bar?.offsetHeight || 56}px`);
   fitUnderToolbar();
   if (bar && globalThis.ResizeObserver) new ResizeObserver(fitUnderToolbar).observe(bar);
-  panel.querySelector(".notes-download").addEventListener("click", () => {
-    const name = (document.title || "notes").replace(/\s+—\s+Niv.*$/, "").replace(/[\\/:*?"<>|]+/g, "-");
+  // ---- Notes editor: formatting bar (collapsible), wide mode, export ----
+  document.execCommand("defaultParagraphSeparator", false, "p");
+  const fmtToggle = panel.querySelector(".fmt-toggle"), fmtBar = panel.querySelector(".fmt-bar");
+  function showFormatBar(open, remember = true) {
+    fmtBar.hidden = !open;
+    fmtToggle.setAttribute("aria-expanded", String(open));
+    if (remember) chrome.storage.local.set({ nivNotesBar: open });
+  }
+  fmtToggle.addEventListener("click", () => showFormatBar(fmtBar.hidden));
+  chrome.storage.local.get("nivNotesBar").then(value => showFormatBar(!!value.nivNotesBar, false)).catch(() => {});
+  // Keep the text selection when a format button is pressed.
+  fmtBar.addEventListener("mousedown", event => event.preventDefault());
+  fmtBar.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    area.focus({ preventScroll: true });
+    if (button.dataset.cmd) document.execCommand(button.dataset.cmd);
+    if (button.dataset.block) {
+      const current = String(document.queryCommandValue("formatBlock") || "").toUpperCase();
+      document.execCommand("formatBlock", false, current === button.dataset.block && button.dataset.block !== "P" ? "P" : button.dataset.block);
+    }
+    area.dispatchEvent(new Event("input"));
+    syncFormatState();
+  });
+  function syncFormatState() {
+    if (fmtBar.hidden) return;
+    for (const button of fmtBar.querySelectorAll("[data-cmd]")) {
+      let on = false;
+      try { on = document.queryCommandState(button.dataset.cmd); } catch {}
+      button.classList.toggle("on", on);
+    }
+    const block = String(document.queryCommandValue("formatBlock") || "p").toUpperCase();
+    for (const button of fmtBar.querySelectorAll("[data-block]")) button.classList.toggle("on", button.dataset.block === block);
+  }
+  document.addEventListener("selectionchange", () => { if (panel.contains(document.activeElement)) syncFormatState(); });
+  // Paste as plain text so notes stay clean.
+  area.addEventListener("paste", event => {
+    event.preventDefault();
+    document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+  });
+  const wide = panel.querySelector(".notes-wide");
+  function setWide(on, remember = true) {
+    panel.classList.toggle("wide", on);
+    document.body.classList.toggle("notes-wide-open", on);
+    wide.setAttribute("aria-pressed", String(on));
+    if (remember) chrome.storage.local.set({ nivNotesWide: on });
+  }
+  wide.addEventListener("click", () => setWide(!panel.classList.contains("wide")));
+  chrome.storage.local.get("nivNotesWide").then(value => setWide(!!value.nivNotesWide, false)).catch(() => {});
+
+  const exportButton = panel.querySelector(".notes-download"), exportMenu = panel.querySelector(".notes-menu");
+  const showMenu = open => { exportMenu.hidden = !open; exportButton.setAttribute("aria-expanded", String(open)); };
+  exportButton.addEventListener("click", () => showMenu(exportMenu.hidden));
+  document.addEventListener("click", event => { if (!event.target.closest(".notes-export-wrap")) showMenu(false); });
+  const notesName = () => `${(document.title || "Notes").replace(/\s+—\s+Niv.*$/, "").replace(/[\\/:*?"<>|]+/g, "-")} notes`;
+  function exportHtml() {
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(notesName())}</title><style>
+      body { font: 12pt/1.6 "New York", "Iowan Old Style", Georgia, serif; color: #1d1d1f; max-width: 40em; margin: 2.5em auto; padding: 0 1em; }
+      h1 { font-size: 22pt; line-height: 1.2; } h2 { font-size: 16pt; } blockquote { margin-left: 0; padding-left: 1em; border-left: 3px solid #ccc; color: #555; }
+    </style></head><body dir="auto">${area.innerHTML}</body></html>`;
+  }
+  function saveFile(blob, filename) {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([area.value], { type: "text/plain" }));
-    link.download = `${name} notes.txt`;
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  exportMenu.addEventListener("click", event => {
+    const kind = event.target.closest("[data-export]")?.dataset.export;
+    if (!kind) return;
+    showMenu(false);
+    if (kind === "txt") saveFile(new Blob([noteText()], { type: "text/plain" }), `${notesName()}.txt`);
+    if (kind === "doc") saveFile(new Blob(["\ufeff", exportHtml()], { type: "application/msword" }), `${notesName()}.doc`);
+    if (kind === "pdf") {
+      // Print a clean copy; Chrome's print dialog has "Save as PDF".
+      const frame = document.createElement("iframe");
+      frame.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0";
+      document.body.append(frame);
+      frame.contentDocument.open();
+      frame.contentDocument.write(exportHtml());
+      frame.contentDocument.close();
+      setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 1000); }, 100);
+    }
   });
 
   // A file opened from the picker changes the title: switch to its notes.
@@ -154,7 +264,6 @@
   const askLog = panel.querySelector(".ask-log");
   const askForm = panel.querySelector(".ask-form");
   const askInput = panel.querySelector(".ask-input");
-  const askWeb = panel.querySelector(".ask-web");
   const askSetup = panel.querySelector(".ask-setup");
   const history = [];
 
@@ -290,16 +399,22 @@
     if (!question) return;
     askInput.value = "";
     addBubble("user", question);
-    const pending = addBubble("assistant pending", askWeb.checked ? "Searching and thinking…" : "Thinking…");
+    const pending = addBubble("assistant pending", "Thinking…");
     const reply = await chrome.runtime.sendMessage({
       type: "NIV_ASK", question, context: documentContext(), title: document.title,
-      history: history.slice(-6), web: askWeb.checked
+      history: history.slice(-6)
     }).catch(error => ({ error: String(error.message || error) }));
     pending.remove();
     if (reply?.needsSetup) { refreshAskSetup(); return; }
     if (reply?.error || !reply?.answer) { addBubble("assistant error", reply?.error || "No answer came back. Try again."); return; }
     history.push({ role: "user", content: question }, { role: "assistant", content: reply.answer });
-    addBubble("assistant", reply.answer, reply.sources || []);
+    const answer = addBubble("assistant", reply.answer, reply.sources || []);
+    if (reply.searched) {
+      const note = document.createElement("div");
+      note.className = "ask-searched";
+      note.textContent = `Searched the web for “${reply.searched}”`;
+      answer.prepend(note);
+    }
   });
   askInput.addEventListener("keydown", event => {
     event.stopPropagation();
@@ -333,6 +448,7 @@
     recognition.lang = dictationLang;
     recognition.continuous = true;
     recognition.interimResults = true;
+    if (field.isContentEditable) return dictateIntoEditor(button, field, recognition);
     const start = field.selectionStart ?? field.value.length;
     const before = field.value.slice(0, start), after = field.value.slice(field.selectionEnd ?? start);
     const lead = before && !/\s$/.test(before) ? " " : "";
@@ -354,6 +470,43 @@
       const caret = (before + (spoken ? lead + spoken : "")).length;
       field.focus({ preventScroll: true });
       field.setSelectionRange(caret, caret);
+    };
+    listening = { recognition, button };
+    button.setAttribute("aria-pressed", "true");
+    button.classList.add("listening");
+    recognition.start();
+  }
+  // Notes editor: finished phrases are typed in at the caret; the phrase still
+  // being heard shows in the status line.
+  function dictateIntoEditor(button, field, recognition) {
+    field.focus({ preventScroll: true });
+    const selection = getSelection();
+    let range = selection.rangeCount && field.contains(selection.anchorNode) ? selection.getRangeAt(0) : null;
+    if (!range) { range = document.createRange(); range.selectNodeContents(field); range.collapse(false); }
+    let used = 0;
+    recognition.onresult = event => {
+      let interim = "";
+      for (let index = used; index < event.results.length; index++) {
+        const result = event.results[index];
+        if (!result.isFinal) { interim += result[0].transcript; continue; }
+        field.focus({ preventScroll: true });
+        selection.removeAllRanges();
+        selection.addRange(range);
+        const before = range.startContainer.textContent?.slice(0, range.startOffset) || "";
+        document.execCommand("insertText", false, (before && !/\s$/.test(before) ? " " : "") + result[0].transcript.trim());
+        range = selection.getRangeAt(0).cloneRange();
+        used = index + 1;
+      }
+      state.textContent = interim ? `“${interim.trim()}”` : "";
+    };
+    recognition.onerror = event => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") state.textContent = "Microphone blocked";
+    };
+    recognition.onend = () => {
+      button.setAttribute("aria-pressed", "false");
+      button.classList.remove("listening");
+      if (listening?.recognition === recognition) listening = null;
+      if (state.textContent.startsWith("“")) state.textContent = "";
     };
     listening = { recognition, button };
     button.setAttribute("aria-pressed", "true");
