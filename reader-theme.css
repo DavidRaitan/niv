@@ -594,12 +594,12 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
 }
 .ask-clear:hover { text-decoration: underline; }
 .ask-clear[hidden] { display: none; }
-/* Footnote numbers in Ask answers link to their web source. */
-.ask-msg sup { line-height: 0; margin-inline-start: 1px; }
+/* Footnote numbers in Ask answers link to their web source. Inline (not a
+   box) so a number never wraps away from its word or spreads the lines. */
+.ask-msg sup { font-size: inherit; line-height: 0; vertical-align: .4em; margin-inline-start: 2px; }
 .ask-cite {
-  display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 3px;
-  border-radius: 8px; background: color-mix(in srgb, var(--reader-accent) 16%, transparent);
+  display: inline; padding: 1px 4px; border-radius: 6px;
+  background: color-mix(in srgb, var(--reader-accent) 16%, transparent);
   color: var(--reader-accent) !important; font: 600 10px/1 var(--reader-ui); text-decoration: none;
-  vertical-align: super;
 }
 .ask-cite:hover { background: var(--reader-accent); color: #fff !important; }
