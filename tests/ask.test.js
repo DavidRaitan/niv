@@ -115,7 +115,7 @@ test("Ask falls back to the small model with a shorter document when the main on
 });
 
 test("with an access code and no key, Ask goes through Niv's shared Worker", async () => {
-  script = source.replace('const ASK_SHARED_URL = "";', 'const ASK_SHARED_URL = "https://niv-ask.example.workers.dev/";');
+  script = source.replace(/const ASK_SHARED_URL = "[^"]*";/, 'const ASK_SHARED_URL = "https://niv-ask.example.workers.dev/";');
   try {
     let request;
     const { ask } = load({ nivAskCode: "1234" }, async (url, init) => {
