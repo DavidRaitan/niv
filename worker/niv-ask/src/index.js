@@ -2,6 +2,9 @@
 // Only Niv (a Chrome extension) may call it, and only with a valid access code.
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const FALLBACK = "@cf/zai-org/glm-4.7-flash";
+// Every AI call on the account goes through this AI Gateway, which has a $20/day
+// spend limit (set in the Cloudflare dashboard). Past it, calls get a 429.
+const GATEWAY = { gateway: { id: "ai-budget" } };
 
 const reply = (body, status = 200, origin = "*") => new Response(JSON.stringify(body), {
   status,
@@ -32,13 +35,13 @@ export default {
     const max_tokens = Math.min(Number(body.max_tokens) || 700, 800);
 
     try {
-      const result = await env.AI.run(MODEL, { messages, max_tokens });
+      const result = await env.AI.run(MODEL, { messages, max_tokens }, GATEWAY);
       return reply({ response: result.response ?? result.choices?.[0]?.message?.content }, 200, allowed);
     } catch (error) {
       if (/neuron|limit|quota|429/i.test(String(error))) return reply({ error: "daily limit" }, 429, allowed);
       try {
         const shorter = messages.map(m => (m.role === "system" ? { ...m, content: m.content.slice(0, 14000) } : m));
-        const result = await env.AI.run(FALLBACK, { messages: shorter, max_tokens });
+        const result = await env.AI.run(FALLBACK, { messages: shorter, max_tokens }, GATEWAY);
         return reply({ response: result.response ?? result.choices?.[0]?.message?.content }, 200, allowed);
       } catch (second) {
         return reply({ error: String(second.message || second).slice(0, 200) }, 502, allowed);
