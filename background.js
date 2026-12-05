@@ -1,4 +1,4 @@
-importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "update-check.js");
+importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "update-check.js", "ask-passages.js");
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
@@ -692,10 +692,11 @@ chrome.commands.onCommand.addListener(async command => {
 // "Ask" in Niv's reader sidebar: Cloudflare Workers AI, either with the user's
 // own key (nivCloudflare in storage) or with an access code through Niv's shared
 // Worker (worker/niv-ask; ASK_SHARED_URL is set once David deploys it).
-// Llama 4 Scout reads up to 131k tokens, so a long document and the question
-// always fit (the 8B model's window is much smaller). The 8B model is the fallback.
-const ASK_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
-const ASK_FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+// Gemma 4 (open model, 256k-token window) costs about a third of the Neurons
+// Llama 4 Scout did, so the free daily allowance answers ~3x more questions
+// (David, 2026-12-05). GLM-4.7-Flash (open, 131k) is the fallback.
+const ASK_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const ASK_FALLBACK_MODEL = "@cf/zai-org/glm-4.7-flash";
 const ASK_SHARED_URL = "";
 
 function decodeHtml(text) {
@@ -742,7 +743,7 @@ async function runCloudflare(nivCloudflare, model, messages) {
     error.refused = response.status === 401 || response.status === 403;
     throw error;
   }
-  return answerText(data.result?.response);
+  return answerText(data.result?.response ?? data.result?.choices?.[0]?.message?.content);
 }
 
 async function runShared(code, messages) {
@@ -784,7 +785,8 @@ async function askAboutDocument({ question, context, title, history }) {
   const base = [
     "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
     "Marks in the document: [Selected by the reader] is what they highlighted; when the question says \"this\", \"here\" or \"it\", it means the selection, or else the text after [The reader is here]. Use the rest of the document for background. [… left out …] marks parts not included.",
-    `Document "${String(title || "").slice(0, 200)}":\n${String(context || "").slice(0, 24000)}`
+    // Only the passages that matter for this question (ask-passages.js): fewer tokens, more free answers.
+    `Document "${String(title || "").slice(0, 200)}":\n${NivAskPassages.pick(String(context || "").slice(0, 60000), [question, ...(Array.isArray(history) ? history.slice(-4).filter(m => m?.role === "user").map(m => m.content) : [])].join(" "))}`
   ];
   const turns = (Array.isArray(history) ? history.slice(-6) : [])
     .filter(m => m && /^(user|assistant)$/.test(m.role))

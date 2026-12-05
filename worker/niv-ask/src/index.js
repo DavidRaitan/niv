@@ -1,7 +1,7 @@
 // POST { code, messages, max_tokens } -> { response }
 // Only Niv (a Chrome extension) may call it, and only with a valid access code.
-const MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
-const FALLBACK = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const FALLBACK = "@cf/zai-org/glm-4.7-flash";
 
 const reply = (body, status = 200, origin = "*") => new Response(JSON.stringify(body), {
   status,
@@ -33,13 +33,13 @@ export default {
 
     try {
       const result = await env.AI.run(MODEL, { messages, max_tokens });
-      return reply({ response: result.response }, 200, allowed);
+      return reply({ response: result.response ?? result.choices?.[0]?.message?.content }, 200, allowed);
     } catch (error) {
       if (/neuron|limit|quota|429/i.test(String(error))) return reply({ error: "daily limit" }, 429, allowed);
       try {
         const shorter = messages.map(m => (m.role === "system" ? { ...m, content: m.content.slice(0, 14000) } : m));
         const result = await env.AI.run(FALLBACK, { messages: shorter, max_tokens });
-        return reply({ response: result.response }, 200, allowed);
+        return reply({ response: result.response ?? result.choices?.[0]?.message?.content }, 200, allowed);
       } catch (second) {
         return reply({ error: String(second.message || second).slice(0, 200) }, 502, allowed);
       }

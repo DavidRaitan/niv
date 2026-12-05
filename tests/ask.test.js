@@ -16,7 +16,7 @@ function load(stored, fetchImpl) {
     contextMenus: { removeAll(cb) { cb(); }, create() {}, update() {}, onClicked: slot() },
     commands: { onCommand: slot() }, action: { onClicked: slot() }
   };
-  const context = vm.createContext({ chrome, URL, URLSearchParams, AbortSignal, TextDecoder, console, importScripts() {}, fetch: fetchImpl });
+  const context = vm.createContext({ chrome, URL, URLSearchParams, AbortSignal, TextDecoder, console, importScripts() {}, NivAskPassages: require("../ask-passages.js"), fetch: fetchImpl });
   context.globalThis = context;
   vm.runInContext(script, context);
   const ask = (message, sender) => new Promise(resolve => {
@@ -53,7 +53,7 @@ test("Ask sends the document and question to Workers AI and returns the answer",
   const reply = await ask({ question: "Who carries packets?", context: "Avian carriers carry IP.", title: "rfc1149" },
     { url: "chrome-extension://niv/pdf-viewer.html" });
   assert.equal(reply.answer, "Pigeons.");
-  assert.match(request.url, /accounts\/acc\/ai\/run\/@cf\/meta\/llama-4-scout-17b-16e-instruct$/);
+  assert.match(request.url, /accounts\/acc\/ai\/run\/@cf\/google\/gemma-4-26b-a4b-it$/);
   assert.equal(request.init.headers.Authorization, "Bearer tok");
   assert.match(JSON.parse(request.init.body).messages[0].content, /Avian carriers carry IP/);
 });
@@ -111,7 +111,7 @@ test("Ask falls back to the small model with a shorter document when the main on
   });
   const reply = await ask({ question: "q", context: "x".repeat(30000), title: "t" }, { url: "chrome-extension://niv/pdf-viewer.html" });
   assert.equal(reply.answer, "Small answer");
-  assert.match(urls[1], /llama-3\.1-8b-instruct$/);
+  assert.match(urls[1], /glm-4\.7-flash$/);
 });
 
 test("with an access code and no key, Ask goes through Niv's shared Worker", async () => {
