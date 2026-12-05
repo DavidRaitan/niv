@@ -28,6 +28,21 @@
       .finally(() => window.close());
   });
 
+  // What's new: after an update, one short note for the new version (whats-new.json),
+  // shown until dismissed. A fresh install shows nothing.
+  (async () => {
+    const version = chrome.runtime.getManifest().version;
+    const { nivSeenVersion } = await chrome.storage.local.get("nivSeenVersion");
+    if (nivSeenVersion === version) return;
+    if (!nivSeenVersion) return chrome.storage.local.set({ nivSeenVersion: version });
+    const notes = await fetch(chrome.runtime.getURL("whats-new.json")).then(response => response.json()).catch(() => ({}));
+    if (!notes[version]) return chrome.storage.local.set({ nivSeenVersion: version });
+    $("news-title").textContent = `New in Niv ${version}`;
+    $("news-body").textContent = notes[version];
+    $("news").hidden = false;
+    $("news-close").onclick = () => { $("news").hidden = true; chrome.storage.local.set({ nivSeenVersion: version }); };
+  })();
+
   // A newer Niv on GitHub (found by update-check.js once a day).
   chrome.storage.local.get(NivUpdate.STORE_KEY).then(values => {
     const version = values[NivUpdate.STORE_KEY]?.version;
