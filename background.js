@@ -697,7 +697,7 @@ chrome.commands.onCommand.addListener(async command => {
 // (David, 2026-12-05). GLM-4.7-Flash (open, 131k) is the fallback.
 const ASK_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const ASK_FALLBACK_MODEL = "@cf/zai-org/glm-4.7-flash";
-const ASK_SHARED_URL = "";
+const ASK_SHARED_URL = "https://niv-ask.workpages.workers.dev";
 
 function decodeHtml(text) {
   return String(text || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
