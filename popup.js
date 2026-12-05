@@ -43,9 +43,19 @@
     $("news-close").onclick = () => { $("news").hidden = true; chrome.storage.local.set({ nivSeenVersion: version }); };
   })();
 
-  // A newer Niv on GitHub (found by update-check.js once a day).
-  chrome.storage.local.get(NivUpdate.STORE_KEY).then(values => {
-    const version = values[NivUpdate.STORE_KEY]?.version;
+  // A newer Niv on GitHub (found by update-check.js once a day). Opening the
+  // panel also checks when the last check is over an hour old, so a new
+  // version shows the first time the user opens Niv instead of up to a day later.
+  (async () => {
+    let stored = (await chrome.storage.local.get(NivUpdate.STORE_KEY))[NivUpdate.STORE_KEY];
+    const self = await chrome.management?.getSelf?.().catch(() => null);
+    if (self?.installType === "development" && Date.now() - (stored?.checkedAt || 0) > 60 * 60 * 1000) {
+      await NivUpdate.check().catch(() => {});
+      stored = (await chrome.storage.local.get(NivUpdate.STORE_KEY))[NivUpdate.STORE_KEY];
+    }
+    return stored;
+  })().then(stored => {
+    const version = stored?.version;
     if (!NivUpdate.isNewer(version, chrome.runtime.getManifest().version)) return;
     $("update-title").textContent = `Niv ${version} is ready`;
     $("update").hidden = false;
