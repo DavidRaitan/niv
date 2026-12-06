@@ -51,3 +51,18 @@ test("an engine that never replies times out instead of freezing the player", as
   await assert.rejects(vm.runInContext('sendPlayerMessage({ type: "CLAIM_PAGE_TTS" }, 5)', context),
     /did not respond/);
 });
+
+test("speed reads without trailing zeros (1×, 1.25×, 1.7×)", () => {
+  const context = vm.createContext({});
+  vm.runInContext(declaration("formatSpeed"), context);
+  assert.deepEqual(["1", "1.25", "1.7", "0.25", "5"],
+    [1, 1.25, 1.7, 0.25, 5].map(value => vm.runInContext(`formatSpeed(${value})`, context)));
+  assert.equal(vm.runInContext("formatSpeed(1.7000000001)", context), "1.7");
+});
+
+test("player speed and voice are real buttons with spoken names and a focus ring", () => {
+  assert.match(source, /const speedLabel = document\.createElement\("button"\)/);
+  assert.match(source, /const voiceLabel = document\.createElement\("button"\)/);
+  assert.match(source, /playBtn\.setAttribute\("aria-label", "Play"\)/);
+  assert.match(source, /#niv-tts-speed-label:focus-visible/);
+});

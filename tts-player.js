@@ -353,6 +353,17 @@
   playBtn.id = "niv-tts-play-button";
   playBtn.type = "button";
   playBtn.textContent = "▶";
+  playBtn.setAttribute("aria-label", "Play");
+  playBtn.title = "Play";
+  // The button shows ▶ / ⏸ / … in many places; keep its spoken name in step.
+  const PLAY_NAMES = { "▶": "Play", "⏸": "Pause", "…": "Starting" };
+  new MutationObserver(() => {
+    const name = PLAY_NAMES[playBtn.textContent] || "Play";
+    if (playBtn.getAttribute("aria-label") !== name) {
+      playBtn.setAttribute("aria-label", name);
+      playBtn.title = name;
+    }
+  }).observe(playBtn, { childList: true, characterData: true, subtree: true });
   Object.assign(playBtn.style, {
     width: "34px",
     height: "34px",
@@ -371,7 +382,9 @@
   returnBtn.setAttribute("aria-label", "Back to currently reading text");
   setDisplay(returnBtn, "none");
 
-  const speedLabel = document.createElement("div");
+  const speedLabel = document.createElement("button");
+  speedLabel.type = "button";
+  speedLabel.title = "Change speed";
   speedLabel.id = "niv-tts-speed-label";
   speedLabel.style.fontSize = "12px";
   speedLabel.style.cursor = "pointer";
@@ -382,13 +395,15 @@
   speedSlider.min = 0.25;
   speedSlider.max = 5;
   speedSlider.step = 0.05;
+  speedSlider.setAttribute("aria-label", "Speed");
   speedSlider.style.display = "none";
   speedSlider.style.transform = "rotate(-90deg)";
   speedSlider.style.height = "120px";
   speedSlider.style.margin = "8px 0";
   setDisplay(speedSlider, "none");
 
-  const voiceLabel = document.createElement("div");
+  const voiceLabel = document.createElement("button");
+  voiceLabel.type = "button";
   voiceLabel.id = "niv-tts-voice-label";
   voiceLabel.style.fontSize = "12px";
   voiceLabel.style.cursor = "pointer";
@@ -418,8 +433,10 @@
   player.append(playBtn, returnBtn, speedLabel, speedSlider, voiceLabel, grip);
   // Keep focus in Google Docs when Play is clicked. Moving focus to the
   // extension button can make Docs discard its editor selection before we
-  // request its copy payload.
-  playBtn.addEventListener("mousedown", event => event.preventDefault());
+  // request its copy payload. Speed and voice are buttons too now.
+  for (const control of [playBtn, speedLabel, voiceLabel]) {
+    control.addEventListener("mousedown", event => event.preventDefault());
+  }
   const host = document.body || document.documentElement;
 
   const uiStyle = document.createElement("style");
@@ -441,7 +458,7 @@
       color: #fff !important;
       border: 0 !important;
       border-radius: 27px !important;
-      font: normal 12px/1.2 Arial, sans-serif !important;
+      font: 500 12px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
       text-align: center !important;
       text-transform: none !important;
       letter-spacing: normal !important;
@@ -511,16 +528,35 @@
     }
     #niv-tts-speed-label,
     #niv-tts-voice-label {
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      display: block !important;
       box-sizing: border-box !important;
+      width: 42px !important;
+      min-height: 24px !important;
       margin: 0 !important;
-      padding: 0 !important;
+      padding: 3px 0 !important;
       background: transparent !important;
       color: #fff !important;
       border: 0 !important;
-      font: normal 12px/1.2 Arial, sans-serif !important;
+      border-radius: 12px !important;
+      font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
       text-align: center !important;
       text-transform: none !important;
       letter-spacing: normal !important;
+      cursor: pointer !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    #niv-tts-speed-label:hover,
+    #niv-tts-voice-label:hover { background: rgba(255,255,255,.12) !important; }
+    #niv-tts-play-button:focus-visible,
+    #niv-tts-return-button:focus-visible,
+    #niv-tts-speed-label:focus-visible,
+    #niv-tts-voice-label:focus-visible,
+    #niv-tts-speed-slider:focus-visible {
+      outline: 2px solid rgba(255,255,255,.9) !important;
+      outline-offset: 2px !important;
     }
     #niv-tts-speed-slider {
       box-sizing: border-box !important;
@@ -806,13 +842,19 @@
     updateVoiceLabel();
   })().catch(reportPlaybackFailure);
 
+  // 1×, 1.25×, 1.7×: no trailing zeros.
+  function formatSpeed(value) {
+    return String(Number(Number(value).toFixed(2)));
+  }
+
   function setSpeed(nextSpeed) {
     const parsed = Number(nextSpeed);
     if (!Number.isFinite(parsed)) return false;
     const clamped = Math.min(5, Math.max(0.25, parsed));
     const changed = speed !== clamped;
     speed = clamped;
-    speedLabel.textContent = speed.toFixed(2) + "x";
+    speedLabel.textContent = formatSpeed(speed) + "×";
+    speedLabel.setAttribute("aria-label", `Speed ${formatSpeed(speed)} times, change speed`);
     speedSlider.value = String(speed);
     return changed;
   }
@@ -957,6 +999,7 @@
     voiceLabel.title = voiceMode === "auto"
       ? "Auto: Hebrew, Spanish, or English male"
       : "Voice: " + voicesConfig[voiceIndex].label;
+    voiceLabel.setAttribute("aria-label", "Voice: " + voiceLabel.textContent + ", change voice");
   }
 
   /* ================= TEXT SPLITTING ================= */
