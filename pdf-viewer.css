@@ -172,3 +172,354 @@ body {
     color: #202124;
   }
 }
+
+/* ---------- Book reading (pdf-viewer.js, pdf-book.js) ----------
+   One continuous page of paper. Running headers are gone, the printed page
+   number sits quietly in the margin, notes open in a popover. System fonts
+   only: Iowan Old Style / Charter / New York for Latin text, Times New Roman
+   or New Peninim for Hebrew. */
+.pdf-document.pdf-book {
+  --book-text: "Iowan Old Style", "Charter", "New York", "Palatino", Georgia, "Times New Roman", serif;
+  --book-hebrew: "Times New Roman", "New Peninim MT", "SF Hebrew", "Arial Hebrew", serif;
+  --book-soft: color-mix(in srgb, var(--reader-accent) 14%, transparent);
+}
+.pdf-document.pdf-book > .pdf-page {
+  max-width: 760px !important;
+  min-height: 0;
+  margin: 0 auto !important;
+  padding: 6px clamp(28px, 8vw, 92px) !important;
+  border: 0 !important;
+  border-inline: 1px solid var(--reader-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font: 1.1875rem/1.7 var(--book-text);
+  font-feature-settings: "kern", "liga", "onum";
+  hyphens: auto;
+  text-wrap: pretty;
+  /* A long book is laid out only near where the reader is. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1100px;
+}
+.pdf-document.pdf-book > .pdf-page:first-of-type {
+  padding-top: 56px !important;
+  border-top: 1px solid var(--reader-line) !important;
+  border-radius: 14px 14px 0 0 !important;
+}
+.pdf-document.pdf-book > .pdf-page:last-of-type {
+  padding-bottom: 72px !important;
+  border-bottom: 1px solid var(--reader-line) !important;
+  border-radius: 0 0 14px 14px !important;
+}
+.pdf-book .pdf-page p {
+  margin: 0 0 .8em;
+  font-family: var(--book-text);
+  line-height: 1.7;
+  white-space: normal;
+}
+.pdf-book [dir="rtl"],
+.pdf-book .pdf-page p[dir="rtl"] {
+  font-family: var(--book-hebrew);
+  font-size: 1.06em;
+  line-height: 1.75;
+}
+
+/* The printed page number, in the margin where the page begins. */
+.pdf-book .pdf-page-number,
+.pdf-book .pdf-page-break {
+  position: absolute;
+  inset-inline-start: 14px;
+  width: clamp(20px, calc(8vw - 22px), 64px);
+  margin-top: .35em;
+  color: var(--reader-muted) !important;
+  font: 500 11px/1.4 var(--reader-ui) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  text-transform: none;
+  text-indent: 0;
+  opacity: .6;
+  user-select: none;
+  pointer-events: none;
+}
+.pdf-book .pdf-page-number { top: 6px; margin-top: .5em; }
+.pdf-book .pdf-page-break { display: inline-block; }
+@media (max-width: 680px) {
+  .pdf-book .pdf-page-number, .pdf-book .pdf-page-break { inset-inline-start: 4px; font-size: 9px !important; }
+}
+
+/* Headings */
+.pdf-book .pdf-chapter {
+  margin: 1.6em 0 .9em;
+  font: 600 2rem/1.18 var(--book-text);
+  letter-spacing: -.015em;
+  color: var(--reader-ink);
+  text-wrap: balance;
+}
+.pdf-book .pdf-page .pdf-heading {
+  margin: 1.4em 0 .5em;
+  font: 650 1.12rem/1.3 var(--reader-ui);
+  letter-spacing: -.01em;
+  color: var(--reader-ink);
+  text-wrap: balance;
+}
+
+/* Blank pages: a short rule, no message. */
+.pdf-document.pdf-book > .pdf-page.pdf-blank { padding-block: 18px !important; }
+.pdf-book .pdf-blank::after {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 1px;
+  margin: 0 auto;
+  background: var(--reader-line);
+}
+.pdf-book .pdf-blank .pdf-page-number { display: none; }
+.pdf-document.pdf-book > .pdf-page.pdf-pending { min-height: 30vh; }
+
+/* Title pages: centred and given room. */
+.pdf-document.pdf-book > .pdf-page.pdf-title-page {
+  padding-block: 9vh !important;
+  text-align: center;
+}
+.pdf-book .pdf-title-page + .pdf-page:not(.pdf-blank, .pdf-title-page)::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 1px;
+  margin: 0 auto 2.4em;
+  background: var(--reader-line);
+}
+.pdf-book .pdf-page p.pdf-title-line {
+  margin: 0 0 .55em;
+  line-height: 1.25;
+  color: var(--reader-muted);
+  text-wrap: balance;
+}
+.pdf-book .pdf-page p.pdf-title-main {
+  margin-bottom: .45em;
+  font-weight: 600;
+  letter-spacing: -.015em;
+  color: var(--reader-ink);
+}
+
+/* Note markers and notes */
+.pdf-book .pdf-note-ref {
+  margin-inline: .08em;
+  padding: 0 .22em;
+  border-radius: 4px;
+  color: var(--reader-accent);
+  font: 650 .62em/0 var(--reader-ui);
+  vertical-align: super;
+  cursor: pointer;
+}
+.pdf-book .pdf-note-ref:hover,
+.pdf-book .pdf-note-ref:focus-visible { background: var(--book-soft); outline: none; }
+.pdf-book .pdf-notes {
+  margin: 1.4em 0 1.2em;
+  padding-top: .8em;
+  border-top: 1px solid var(--reader-line);
+  color: var(--reader-muted);
+  font: .84rem/1.55 var(--book-text);
+}
+.pdf-book .pdf-notes ol { margin: 0; padding: 0; list-style: none; }
+.pdf-book .pdf-notes li { margin: 0 0 .35em; }
+.pdf-note-label {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-inline-end: .4em;
+  color: var(--reader-accent);
+  font: 650 .78em/1 var(--reader-ui);
+}
+.pdf-note-popover {
+  position: fixed;
+  z-index: 40;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--reader-line);
+  border-radius: 12px;
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+  box-shadow: var(--reader-shadow);
+  font: .95rem/1.55 "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+}
+.pdf-note-popover[hidden] { display: none; }
+.pdf-note-popover button {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--reader-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-ink);
+  font: 500 12px/1.2 var(--reader-ui);
+  cursor: pointer;
+}
+
+/* Contents */
+.pdf-book .pdf-toc { margin: 0 0 1.2em; padding: 0; list-style: none; }
+.pdf-book .pdf-toc a {
+  display: flex;
+  align-items: baseline;
+  gap: .5em;
+  padding: .32em 0;
+  color: var(--reader-ink);
+  text-decoration: none;
+}
+.pdf-book .pdf-toc-title { flex: 0 1 auto; }
+.pdf-book .pdf-toc-leader {
+  flex: 1 1 24px;
+  min-width: 24px;
+  border-bottom: 1.5px dotted var(--reader-muted);
+  opacity: .35;
+  transform: translateY(-.3em);
+}
+.pdf-book .pdf-toc-page {
+  flex: none;
+  color: var(--reader-muted);
+  font: 500 .82em/1 var(--reader-ui);
+  font-variant-numeric: tabular-nums;
+}
+.pdf-book .pdf-toc-sub { padding-inline-start: 1.4em; font-size: .94em; }
+.pdf-book .pdf-toc a:hover .pdf-toc-title,
+.pdf-book .pdf-toc a:focus-visible .pdf-toc-title { color: var(--reader-accent); }
+
+/* Figures */
+.pdf-book .pdf-figure { margin: 1.2em auto 1.4em; text-align: center; }
+.pdf-book .pdf-figure img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--reader-line);
+}
+.pdf-book .pdf-figure-page img { width: min(100%, 520px) !important; }
+
+/* Section rail: one short line per section on the left edge. */
+.pdf-rail {
+  position: fixed;
+  z-index: 15;
+  top: 50%;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  max-height: 72vh;
+  transform: translateY(-50%);
+}
+.pdf-rail[hidden] { display: none; }
+.pdf-rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 11px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  flex: 1 1 11px;
+  min-height: 5px;
+}
+.pdf-rail-line {
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--reader-muted);
+  opacity: .32;
+  transition: width 180ms cubic-bezier(.32,.72,0,1), opacity 180ms;
+}
+.pdf-rail-sub .pdf-rail-line { width: 7px; }
+.pdf-rail:hover .pdf-rail-line { opacity: .5; }
+.pdf-rail-item:hover .pdf-rail-line,
+.pdf-rail-item:focus-visible .pdf-rail-line { width: 22px; opacity: .95; }
+.pdf-rail-item.is-current .pdf-rail-line { width: 18px; background: var(--reader-accent); opacity: 1; }
+.pdf-rail-label {
+  position: absolute;
+  top: 50%;
+  left: 34px;
+  max-width: 300px;
+  padding: 5px 10px;
+  overflow: hidden;
+  border: 1px solid var(--reader-line);
+  border-radius: 9px;
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+  box-shadow: var(--reader-shadow);
+  font: 500 12.5px/1.3 var(--reader-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition: opacity 150ms, transform 150ms cubic-bezier(.32,.72,0,1);
+}
+.pdf-rail-item:hover .pdf-rail-label,
+.pdf-rail-item:focus-visible .pdf-rail-label { opacity: 1; transform: translate(0, -50%); }
+.pdf-rail-item:focus-visible { outline: none; }
+@media (max-width: 899px) { .pdf-rail { display: none; } }
+
+/* Page pill and "Go to" menu */
+.pdf-actions .pdf-page-pill { font-variant-numeric: tabular-nums; }
+.pdf-goto {
+  position: fixed;
+  z-index: 40;
+  width: min(320px, calc(100vw - 16px));
+  padding: 12px;
+  border: 1px solid var(--reader-line);
+  border-radius: 14px;
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+  box-shadow: var(--reader-shadow);
+  font: 13px/1.4 var(--reader-ui);
+}
+.pdf-goto[hidden] { display: none; }
+.pdf-goto-form { display: flex; gap: 6px; }
+.pdf-goto input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--reader-line);
+  border-radius: 8px;
+  background: var(--reader-bg);
+  color: var(--reader-ink);
+  font: 13px var(--reader-ui);
+}
+.pdf-goto input:focus { outline: 2px solid var(--reader-accent); outline-offset: -1px; }
+.pdf-goto button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--reader-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--reader-ink);
+  font: 500 13px var(--reader-ui);
+  cursor: pointer;
+}
+.pdf-goto button:hover { border-color: var(--reader-accent); }
+.pdf-goto-form button { background: var(--reader-accent); border-color: transparent; color: var(--reader-on-accent); }
+.pdf-goto-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.pdf-goto-quick button[hidden] { display: none; }
+.pdf-goto-sections {
+  max-height: min(48vh, 420px);
+  margin: 4px -6px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.pdf-goto-sections button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 400;
+  text-align: start;
+}
+.pdf-goto-sections button:hover { background: var(--book-soft, var(--reader-line)); }
+.pdf-goto-sub button { padding-inline-start: 22px; color: var(--reader-muted); }
+.pdf-goto-page { color: var(--reader-muted); font-variant-numeric: tabular-nums; flex: none; }
+html:has(.pdf-book) { scroll-padding-top: 76px; }
+
+.pdf-page-pill[hidden] { display: none; }

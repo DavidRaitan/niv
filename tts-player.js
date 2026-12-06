@@ -1537,6 +1537,19 @@
   // Build a fresh map of the page's text on each call (the DOM changes as we
   // wrap/unwrap <mark>s). Returns a per-character list of {node, offset}, a
   // whitespace-normalized string, and a map from normalized index -> char index.
+  // The PDF reader marks each text change with data-niv-text-version, so a
+  // book's map is built once instead of on every sentence.
+  let cachedTextMap = null;
+  function playbackTextMap(root = playbackRoot) {
+    const version = root?.dataset?.nivTextVersion;
+    if (version !== undefined && cachedTextMap?.root === root && cachedTextMap.version === version) {
+      return cachedTextMap.map;
+    }
+    const map = buildTextMap(root);
+    cachedTextMap = version !== undefined ? { root, version, map } : null;
+    return map;
+  }
+
   function buildTextMap(root = playbackRoot, includePositions = true) {
     const flatMap = [];   // one entry per raw character: { node, offset }
     let normText = "";
@@ -1641,6 +1654,7 @@
       mark.style.borderRadius = kind === "word" ? "3px" : "2px";
       if (kind === "word") mark.style.boxShadow = "0 0 0 1px rgba(17, 24, 39, 0.25)";
       range.surroundContents(mark);
+      cachedTextMap = null;
       if (kind === "word") highlightedWordMarks.push(mark);
       else highlightedMarks.push(mark);
       return mark;
@@ -1654,7 +1668,7 @@
     else clearHighlight();
     const textMap = supportsCssHighlights() && activeHighlightMap
       ? activeHighlightMap
-      : buildTextMap();
+      : playbackTextMap();
     const { flatMap, normMap } = textMap;
     if (!normMap.length || nStart < 0 || nStart >= normMap.length || length <= 0) return null;
 
@@ -1695,7 +1709,7 @@
   function findChunkMatch(rawChunk) {
     const needle = rawChunk.replace(/\s+/g, " ").trim();
     if (!needle) return null;
-    activeHighlightMap = buildTextMap();
+    activeHighlightMap = playbackTextMap();
     return findMatch(activeHighlightMap.normText, needle);
   }
 
@@ -1743,7 +1757,7 @@
     const needle = rawChunk.replace(/\s+/g, " ").trim();
     if (!needle) return;
 
-    activeHighlightMap = buildTextMap();
+    activeHighlightMap = playbackTextMap();
     const match = findMatch(activeHighlightMap.normText, needle);
     activeChunkMatch = match;
     if (!match) {
@@ -2001,6 +2015,7 @@
       const queue = buildPlaybackQueue(plan.text);
       if (queue.length) {
         playbackSourceText = plan.sourceText;
+        queuedEnd = playbackSourceText.length;
         textQueue = queue;
         currentChunk = 0;
         streamWaitStarted = 0;
@@ -2017,10 +2032,59 @@
     return true;
   }
 
+  // A whole book is one long text. Chunking it at once blocked the page for
+  // seconds, so the queue holds one window of sentences at a time.
+  const QUEUE_WINDOW = 6000;
+  let queuedEnd = 0;
+  let followDocumentGrowth = false;
+  let growthWaitStarted = 0;
+
+  function queueWindow(from) {
+    const text = playbackSourceText;
+    while (from < text.length && /\s/.test(text[from])) from++;
+    let end = text.length;
+    if (text.length - from > QUEUE_WINDOW * 1.5) {
+      const found = NivLanguage.findSentenceEnd?.(text.slice(0, from + QUEUE_WINDOW * 2), from + QUEUE_WINDOW) ?? -1;
+      const space = text.indexOf(" ", from + QUEUE_WINDOW);
+      end = found > 0 ? found : (space > 0 ? space : text.length);
+    }
+    queuedEnd = end;
+    return from < end ? buildPlaybackQueue(text.slice(from, end)) : [];
+  }
+
+  // Next window of the same text, or, in the PDF reader, text that was
+  // extracted after Play was pressed.
+  function continueQueueWindow() {
+    if (!playbackSourceText) return false;
+    if (queuedEnd < playbackSourceText.length) {
+      const queue = queueWindow(queuedEnd);
+      if (queue.length) {
+        textQueue = queue;
+        currentChunk = 0;
+        speakCurrentChunk();
+        return true;
+      }
+    }
+    if (!followDocumentGrowth || !playbackRoot?.isConnected) return false;
+    const grown = readRootText(playbackRoot).slice(playbackSourceStart).trim();
+    if (grown.length > playbackSourceText.length && grown.startsWith(playbackSourceText.slice(0, 200))) {
+      playbackSourceText = grown;
+      growthWaitStarted = 0;
+      return continueQueueWindow();
+    }
+    if (document.documentElement.dataset.nivDocumentState !== "partial") return false;
+    growthWaitStarted ||= Date.now();
+    if (Date.now() - growthWaitStarted > 60000) return false;
+    const token = speakToken;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => { if (token === speakToken && isPlaying) speakCurrentChunk(); }, 400);
+    return true;
+  }
+
   function speakCurrentChunk() {
     if (!isPlaying) return;
     if (currentChunk >= textQueue.length) {
-      if (!continueStreamingAnswer()) {
+      if (!continueQueueWindow() && !continueStreamingAnswer()) {
         writeResumeSpot(resumeDocKey, null);
         resumeDocKey = "";
         stopPlayback();
@@ -2087,9 +2151,12 @@
   function restartFromPlaybackOffset(sourceOffset) {
     const whitespace = playbackSourceText.slice(sourceOffset).match(/^\s*/u)?.[0].length || 0;
     const adjustedOffset = sourceOffset + whitespace;
-    const remainingText = playbackSourceText.slice(adjustedOffset);
-    const nextQueue = buildPlaybackQueue(remainingText);
-    if (!nextQueue.length) return;
+    const previousEnd = queuedEnd;
+    const nextQueue = queueWindow(adjustedOffset);
+    if (!nextQueue.length) {
+      queuedEnd = previousEnd;
+      return;
+    }
 
     startToken++;
     speakToken++;
@@ -2200,7 +2267,9 @@
     // headings, list items and table cells are spoken as separate sentences.
     playbackSourceText = isGoogleDocs ? NivGeometry.normalizeLines(text) : normalizeWhitespace(text);
     playbackSourceStart = startFromNorm;
-    textQueue = buildPlaybackQueue(playbackSourceText);
+    followDocumentGrowth = !!followStream && root?.id === "niv-pdf-document";
+    growthWaitStarted = 0;
+    textQueue = queueWindow(0);
     if (!textQueue.length) {
       isStarting = false;
       isPlaying = false;
@@ -2381,6 +2450,9 @@
 
   function readerDocumentKey(root) {
     if (root?.id !== "niv-pdf-document") return "";
+    // Text arrives page by page, so its length is no key; the PDF reader
+    // gives the file's own fingerprint instead.
+    if (root.dataset.nivDocumentKey) return `${location.href}|${root.dataset.nivDocumentKey}`;
     return `${location.href}|${document.title}|${(root.textContent || "").length}`;
   }
 
@@ -2406,9 +2478,21 @@
     const key = readerDocumentKey(page?.root);
     if (!key) return null;
     const spot = (await storage.get(RESUME_STORE, {}))?.[key];
-    const text = normalizeWhitespace(page.text);
-    if (!Number.isInteger(spot?.offset) || spot.offset < RESUME_MARGIN || spot.offset > text.length - RESUME_MARGIN) return null;
-    const start = getSentenceRange(text, spot.offset)?.start ?? spot.offset;
+    let text = normalizeWhitespace(page.text);
+    if (!Number.isInteger(spot?.offset) || spot.offset < RESUME_MARGIN) return null;
+    if (spot.offset > text.length - RESUME_MARGIN && globalThis.document?.documentElement.dataset.nivDocumentState === "partial") {
+      // The spot is in pages not extracted yet.
+      await Promise.race([
+        new Promise(resolve => document.addEventListener("niv:document-ready", resolve, { once: true })),
+        new Promise(resolve => setTimeout(resolve, 30000))
+      ]);
+      text = normalizeWhitespace(readRootText(page.root));
+    }
+    if (spot.offset > text.length - RESUME_MARGIN) return null;
+    // Look for the sentence start near the spot, not across the whole book.
+    const from = Math.max(0, spot.offset - 4000);
+    const near = getSentenceRange(text.slice(from, spot.offset + 4000), spot.offset - from);
+    const start = near ? from + near.start : spot.offset;
     showReaderStatus("Continuing where you left off");
     return { text: text.slice(start), start };
   }

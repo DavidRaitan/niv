@@ -535,7 +535,17 @@
       if (fine.length > elements.length) elements = fine.filter(el => !fine.some(other => other !== el && other.contains(el)));
     }
     if (!elements.length) elements = [root];
-    return elements.map(el => ({ el, text: el.innerText.replace(/\n{3,}/g, "\n\n").trim() })).filter(block => block.text);
+    return elements.map(el => ({ el, text: blockText(el).replace(/\n{3,}/g, "\n\n").trim() })).filter(block => block.text);
+  }
+  // Book pages off screen are not laid out (content-visibility: auto), so
+  // innerText is empty there: read a copy's text, one block per paragraph.
+  function blockText(el) {
+    const shown = el.innerText;
+    if (shown.trim() || !el.textContent.trim()) return shown;
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll(".pdf-page-number, .pdf-page-break").forEach(node => node.remove());
+    copy.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, figcaption, aside").forEach(node => node.append("\n\n"));
+    return copy.textContent;
   }
   function focusIndex(blocks, selection) {
     const anchor = selection?.rangeCount ? selection.getRangeAt(0).startContainer : null;

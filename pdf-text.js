@@ -48,19 +48,38 @@
     }).filter(Boolean).join(" ");
   }
 
+  // A note marker is kept inside the line text between these two characters
+  // (private use, never in real text): "word\uE0005\uE001 more".
+  const MARK_OPEN = "\uE000", MARK_CLOSE = "\uE001";
+  const MARKER_TEXT = /^(?:\d{1,3}|[*†‡§¶]{1,3}|[a-z])$/u;
+
   function finishLine(lines, currentLine) {
     const text = normalizeFragment(currentLine.parts.join(""));
-    if (text) lines.push({ text, x: currentLine.x, y: currentLine.y, height: currentLine.height });
+    if (text) {
+      const line = { text, x: currentLine.x, y: currentLine.y, height: currentLine.height };
+      if (currentLine.xEnd != null) line.xEnd = currentLine.xEnd;
+      lines.push(line);
+    }
     currentLine.parts = [];
     currentLine.x = 0;
     currentLine.y = 0;
     currentLine.height = 0;
     currentLine.lastXEnd = null;
+    currentLine.xEnd = null;
+    currentLine.markerOnly = false;
   }
 
-  function textItemsToLines(items) {
+  // A small raised number or symbol: a note marker, not a line of its own.
+  function isRaisedMarker(text, height, y, lineHeight, lineY) {
+    if (!MARKER_TEXT.test(text) || !lineHeight || height > lineHeight * 0.85) return false;
+    const rise = y - lineY;
+    return rise > lineHeight * 0.12 && rise < lineHeight * 0.95;
+  }
+
+  // options.markers: keep raised note markers inline (see MARK_OPEN).
+  function textItemsToLines(items, options = {}) {
     const lines = [];
-    const currentLine = { parts: [], x: 0, y: 0, height: 0, lastXEnd: null };
+    const currentLine = { parts: [], x: 0, y: 0, height: 0, lastXEnd: null, xEnd: null, markerOnly: false };
 
     for (const item of items || []) {
       if (typeof item?.str !== "string") continue;
@@ -71,6 +90,44 @@
       const height = Math.max(1, Math.abs(Number(item.transform?.[3])) || Number(item.height) || 1);
       const hasCurrentLine = currentLine.parts.length > 0;
       const yTolerance = Math.max(2, Math.min(currentLine.height || height, height) * 0.55);
+
+      if (options.markers) {
+        // Spaces carry no position worth breaking a line for.
+        if (!text) {
+          if (item.hasEOL && !currentLine.markerOnly) finishLine(lines, currentLine);
+          continue;
+        }
+        // A marker that pdf.js lists after its line was already closed.
+        const last = lines[lines.length - 1];
+        if (!hasCurrentLine && last && isRaisedMarker(text, height, y, last.height, last.y)) {
+          last.text += MARK_OPEN + text + MARK_CLOSE;
+          continue;
+        }
+        if (hasCurrentLine && !currentLine.markerOnly && isRaisedMarker(text, height, y, currentLine.height, currentLine.y)) {
+          currentLine.parts.push(MARK_OPEN + text + MARK_CLOSE);
+          currentLine.lastXEnd = x + Math.max(0, Number(item.width) || 0);
+          currentLine.xEnd = Math.max(currentLine.xEnd ?? 0, currentLine.lastXEnd);
+          if (item.hasEOL) finishLine(lines, currentLine);
+          continue;
+        }
+        // A note at the foot of the page starts with its raised number.
+        if (currentLine.markerOnly && height > currentLine.height * 1.15 &&
+            currentLine.y - y >= 0 && currentLine.y - y < height * 0.95) {
+          currentLine.y = y;
+          currentLine.height = height;
+          currentLine.markerOnly = false;
+          currentLine.parts.push(" ");
+        } else if (!hasCurrentLine && MARKER_TEXT.test(text) && options.bodySize && height < options.bodySize * 0.8) {
+          currentLine.parts.push(MARK_OPEN + text + MARK_CLOSE);
+          currentLine.x = x;
+          currentLine.y = y;
+          currentLine.height = height;
+          currentLine.markerOnly = true;
+          currentLine.lastXEnd = x + Math.max(0, Number(item.width) || 0);
+          currentLine.xEnd = currentLine.lastXEnd;
+          continue;
+        }
+      }
 
       if (hasCurrentLine && Math.abs(y - currentLine.y) > yTolerance) finishLine(lines, currentLine);
 
@@ -89,6 +146,7 @@
         }
         currentLine.parts.push(text);
         currentLine.lastXEnd = x + Math.max(0, Number(item.width) || 0);
+        if (options.markers) currentLine.xEnd = Math.max(currentLine.xEnd ?? 0, currentLine.lastXEnd);
       }
 
       if (item.hasEOL) finishLine(lines, currentLine);
@@ -124,16 +182,44 @@
     let size = 0;
     let previousLine = null;
 
+    let first = null, left = Infinity, right = -Infinity;
     const flush = () => {
       const text = repairWords(normalizeFragment(paragraph));
-      if (text) paragraphs.push({ text, size });
+      if (text) {
+        // Where it sat on the page (PDF units, y grows upward).
+        paragraphs.push({ text, size, top: first.y + first.height, bottom: previousLine.y, x: left, xEnd: right });
+      }
       paragraph = "";
+      left = Infinity;
+      right = -Infinity;
+    };
+    const extend = line => {
+      left = Math.min(left, line.x);
+      right = Math.max(right, line.xEnd ?? line.x);
+    };
+
+    // Book layout: a first-line indent or a short last line ends a paragraph.
+    // Only lines that know where they end (xEnd) take part.
+    const measured = lines.filter(line => line.xEnd != null && line.text.length > 30);
+    const marginLeft = measured.length ? Math.min(...measured.map(line => line.x)) : null;
+    const marginRight = measured.length ? Math.max(...measured.map(line => line.xEnd)) : null;
+    const endsSentence = text => /[.!?:…]["'”’»)\]]*$/u.test(text.replace(/\uE000[^\uE001]*\uE001/g, ""));
+    const bookBreak = (previous, line, height) => {
+      if (marginLeft == null || previous.xEnd == null || line.xEnd == null || !endsSentence(previous.text)) return false;
+      const rtl = /[\u0590-\u08FF]/.test(line.text) && !/[A-Za-z]{3}/.test(line.text);
+      const startGap = value => rtl ? marginRight - value.xEnd : value.x - marginLeft;
+      const endGap = value => rtl ? value.x - marginLeft : marginRight - value.xEnd;
+      const indented = startGap(line) > height * 0.7 && startGap(line) < height * 4 && startGap(previous) < height * 0.4;
+      const shortLast = endGap(previous) > height * 2.5 && startGap(line) < height * 4;
+      return indented || shortLast;
     };
 
     for (const line of lines) {
       if (!previousLine) {
         paragraph = line.text;
         size = line.height;
+        first = line;
+        extend(line);
         previousLine = line;
         continue;
       }
@@ -145,6 +231,7 @@
         verticalGap > lineHeight * 1.85 ||
         sizeChange > 0.2 ||
         (indentChange > lineHeight * 1.8 && /[.!?:]$/.test(previousLine.text)) ||
+        bookBreak(previousLine, line, lineHeight) ||
         // A new list item ("2.", "b)", "•") after a finished sentence.
         (/[.!?:;]$/.test(previousLine.text) && /^(?:\d{1,2}[.)]|[a-z][.)]|[•·▪◦‣●■–-])\s/u.test(line.text));
 
@@ -152,11 +239,13 @@
         flush();
         paragraph = line.text;
         size = line.height;
+        first = line;
       } else if (/-$/.test(paragraph) && /^[\p{Ll}]/u.test(line.text)) {
         paragraph = paragraph.slice(0, -1) + line.text;
       } else {
         paragraph += " " + line.text;
       }
+      extend(line);
       previousLine = line;
     }
 
@@ -227,6 +316,24 @@
     });
   }
 
+  // The last paragraph of a page and the first of the next, when the sentence
+  // runs on across the page break: { text, hyphen } joined, or null.
+  // Markers (MARK_OPEN…MARK_CLOSE) are left out of the decision.
+  function joinAcrossPages(previous, next, language = globalThis.NivLanguage) {
+    const plain = value => String(value || "").replace(/\uE000[^\uE001]*\uE001/g, "").trim();
+    const before = plain(previous), after = plain(next);
+    if (!before || !after || !language?.continuesSentence?.(before, after)) return null;
+    const text = language.joinWrappedLines ? language.joinWrappedLines(`${before}\n${after}`) : `${before} ${after}`;
+    return { text, hyphen: text === before.slice(0, -1) + after };
+  }
+
+  // Word exports can leave a bookmark echo such as "11F" right before note
+  // marker 12. Drop it so it is neither shown nor read.
+  function dropMarkerEchoes(text) {
+    return String(text).replace(/\s?(\d{1,3})F(?=\s*\uE000(\d{1,3})\uE001)/g,
+      (match, number, next) => Number(number) + 1 === Number(next) ? "" : match);
+  }
+
   // A real sentence, not a label, code or heading: used to pick samples.
   function looksLikeProse(text) {
     const clean = normalizeFragment(text);
@@ -236,5 +343,5 @@
       (/\p{Ll}/u.test(clean) || /[֐-׿]/u.test(clean));
   }
 
-  return { normalizeFragment, collapseLetterSpacing, textItemsToLines, linesToBlocks, linesToParagraphs, headingIndexes, repairWords, findRunningParagraphs, looksLikeProse };
+  return { MARK_OPEN, MARK_CLOSE, dropMarkerEchoes, joinAcrossPages, normalizeFragment, collapseLetterSpacing, textItemsToLines, linesToBlocks, linesToParagraphs, headingIndexes, repairWords, findRunningParagraphs, looksLikeProse };
 });
