@@ -12,5 +12,6 @@
   "1.11": "Books read better: contents always found and clickable, chapters open on a new page, a chapter progress line, quiet copyright pages, an optional two-page view, and selected text can go straight into your notes.",
   "1.12": "Word, EPUB, Markdown and text files now open like books, with contents, chapters, notes and a progress line, and PDF pictures keep their captions.",
   "1.12.1": "PDF notes open the right note (notes that can't be found are no longer links), report contents link to the right page, and pictures fill the page width, sharp.",
-  "1.12.2": "Books read better: right-to-left text and notes, page numbers, contents groups and the two-page view keep your place."
+  "1.12.2": "Books read better: right-to-left text and notes, page numbers, contents groups and the two-page view keep your place.",
+  "1.12.3": "The player and Niv's panel now have a proper dark look when your Mac is in dark mode."
 }

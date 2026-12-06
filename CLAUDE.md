@@ -3,7 +3,7 @@
 Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sentence by sentence and highlights each one as it goes, on web pages, AI chat answers (Gemini, Claude, Google AI Mode, ChatGPT), Google Docs and PDFs, in Hebrew and English. It is loaded unpacked from this folder in the Chrome profiles **Main** (Profile 1) and **Work** (Profile 4). It is public on GitHub at https://github.com/DavidRaitan/niv (published 2026-12-03) and is not in the Chrome Web Store.
 
 ## Run / test
-- Tests: `node --test tests/*.test.js` (360 passed on main on 2026-12-06, v1.12.2). Use the glob: `node --test tests/` fails.
+- Tests: `node --test tests/*.test.js` (363 passed on main on 2026-12-06, v1.12.3). Use the glob: `node --test tests/` fails.
 - Real-Chrome check of the readers: `node tests/chrome/open.mjs <file> [--shot name.png] [--eval "js"] [--dark]` opens any PDF/DOCX/EPUB/MD/TXT in headless Google Chrome with Niv loaded, prints ready time and longest task, saves shots to tests/chrome/out/ (gitignored). Keep test tools in the repo, never in temp folders (the scratchpad copy was wiped on 2026-12-06).
 - Try a change in real Chrome: open `chrome://extensions` in the Main profile, click reload on the Niv card, then reload the page.
 - Real-Chrome checks use claude-in-chrome on the Main profile (deviceId 867349e7-…), which has Niv installed.
