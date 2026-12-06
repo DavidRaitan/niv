@@ -50,19 +50,10 @@ const book = {
   done: false
 };
 
-const create = (tag, className = "", text = "") => {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-};
-const ignored = element => { element.dataset.nivIgnore = ""; return element; };
-
-function isMostlyRtl(text) {
-  const letters = text.match(/\p{L}/gu) || [];
-  const rtlLetters = text.match(/[֐-ࣿ]/g) || [];
-  return rtlLetters.length / Math.max(letters.length, 1) >= 0.3;
-}
+// The rail, pill, menu, progress line, note popover and contents lists are
+// shared with the file reader (reader-book.js).
+const UI = globalThis.NivReaderBook;
+const { create, ignored, isMostlyRtl, flash } = UI;
 
 function textChanged() {
   documentRoot.dataset.nivTextVersion = String(++book.textVersion);
@@ -80,13 +71,7 @@ function appendText(element, text, pageIndex) {
   let last = 0;
   for (const match of text.matchAll(MARKERS)) {
     if (match.index > last) element.append(text.slice(last, match.index));
-    const marker = ignored(create("sup", "pdf-note-ref", match[1]));
-    marker.tabIndex = 0;
-    marker.setAttribute("role", "button");
-    marker.setAttribute("aria-label", `Note ${match[1]}`);
-    marker.dataset.note = match[1];
-    marker.dataset.page = String(pageIndex);
-    element.append(marker);
+    element.append(UI.noteMarker(match[1], { page: String(pageIndex) }));
     last = match.index + match[0].length;
   }
   if (last < text.length) element.append(text.slice(last));
@@ -273,34 +258,27 @@ function renderContents(section, lines, index) {
     section.append(heading);
   }
   const entries = Book.parseContents(lines);
-  const list = ignored(create("ol", "pdf-toc"));
-  for (const entry of entries) {
-    book.contents.push(entry);
-    const item = create("li", entry.level ? "pdf-toc-sub" : entry.part ? "pdf-toc-part" : "");
-    const link = create("a");
-    link.href = "#";
-    const pageText = create("span", "pdf-toc-page", entry.page || "");
-    link.append(create("span", "pdf-toc-title", entry.title), create("span", "pdf-toc-leader"), pageText);
-    if (!entry.page) {
-      link.classList.add("pdf-toc-unnumbered");
-      link.nivFill = () => {
-        const index = indexForTitle(entry.title);
-        if (index >= 0) pageText.textContent = labelFor(index) || String(index + 1);
-        return index >= 0;
-      };
-      unnumberedLinks.push(link);
-    }
-    link.addEventListener("click", event => {
-      event.preventDefault();
+  book.contents.push(...entries);
+  const list = UI.tocList(entries, {
+    pageOf: entry => entry.page || "",
+    pick: entry => {
       let index = entry.page ? Book.findBookPage(entry.page, book.labels) : indexForTitle(entry.title);
       // A folded-away page: show the one it repeats.
       while (index > 0 && book.sections[index]?.classList.contains("pdf-repeat")) index--;
       if (index >= 0) goToTitle(entry.title, index);
-    });
-    if (isMostlyRtl(entry.title)) item.dir = "rtl";
-    item.append(link);
-    list.append(item);
-  }
+    }
+  });
+  list.querySelectorAll("a").forEach((link, position) => {
+    const entry = entries[position];
+    if (entry.page) return;
+    link.classList.add("pdf-toc-unnumbered");
+    link.nivFill = () => {
+      const index = indexForTitle(entry.title);
+      if (index >= 0) link.nivPage.textContent = labelFor(index) || String(index + 1);
+      return index >= 0;
+    };
+    unnumberedLinks.push(link);
+  });
   section.append(list);
   book.lastParagraph = null;
   updateSections();
@@ -337,18 +315,10 @@ function addOutlineContents() {
   if (!before) return;
   const section = ignored(create("section", "pdf-page pdf-contents-page pdf-generated-contents"));
   section.append(create("h2", "pdf-chapter", "Contents"));
-  const list = create("ol", "pdf-toc");
-  for (const entry of entries) {
-    const item = create("li", entry.level ? "pdf-toc-sub" : "");
-    const link = create("a");
-    link.href = "#";
-    link.append(create("span", "pdf-toc-title", entry.title), create("span", "pdf-toc-leader"),
-      create("span", "pdf-toc-page", labelFor(entry.index) || String(entry.index + 1)));
-    link.addEventListener("click", event => { event.preventDefault(); goToTitle(entry.title, entry.index); });
-    if (isMostlyRtl(entry.title)) item.dir = "rtl";
-    item.append(link);
-    list.append(item);
-  }
+  const list = UI.tocList(entries, {
+    pageOf: entry => labelFor(entry.index) || String(entry.index + 1),
+    pick: entry => goToTitle(entry.title, entry.index)
+  });
   section.append(list);
   documentRoot.insertBefore(section, before);
   generatedContents = section;
@@ -595,74 +565,15 @@ function markChapterStarts() {
   trackPosition();
 }
 
-const rail = ignored(create("nav", "pdf-rail"));
-rail.setAttribute("aria-label", "Sections");
-document.body.append(rail);
-let railEntries = [];
-
 // Chapters, and once the whole book is in, the headings inside each
 // chapter as sub-lines (shown for the chapter being read).
-const MAX_SUBS = 14;
-function railItems() {
-  // Sub-lines stay folded except under the chapter being read, so only a
-  // very long list of chapters needs thinning.
-  let entries = sectionEntries();
-  const chapterCount = entries.filter(entry => !entry.level).length;
-  if (chapterCount > 60) {
-    entries = entries.filter(entry => !entry.level);
-    entries = entries.filter((_, index) => index % Math.ceil(entries.length / 60) === 0);
-  }
-  const items = [];
-  let parent = null;
-  entries.forEach(entry => {
-    // A sub-entry with no chapter above it stands as a chapter.
-    const level = entry.level && parent ? entry.level : 0;
-    if (!level) parent = entry;
-    items.push({ ...entry, level, parent: level ? parent : null });
-  });
-  if (!book.done || items.some(item => item.level)) return items;
-  const out = [];
-  items.forEach((item, position) => {
-    out.push(item);
-    const end = items[position + 1]?.index ?? Infinity;
-    const seen = new Set([item.title.toLowerCase()]);
-    let count = 0;
-    for (const heading of book.headings) {
-      if (heading.index < item.index || heading.index >= end) continue;
-      const key = heading.title.toLowerCase();
-      if (count >= MAX_SUBS || heading.title.length > 90 || heading.title.length < 2 || seen.has(key)) continue;
-      seen.add(key);
-      count++;
-      out.push({ title: heading.title, index: heading.index, element: heading.element, level: 1, heading: true, parent: item });
-    }
-  });
-  return out;
-}
+const rail = UI.createRail({
+  onPick: entry => entry.element ? goToElement(entry.element, entry.index) : goToTitle(entry.title, entry.index)
+});
 
 function renderRail() {
-  const entries = railItems();
-  const signature = entries.map(entry => `${entry.index}:${entry.title}`).join("|");
-  if (rail.dataset.signature === signature) return;
-  rail.dataset.signature = signature;
-  railEntries = entries;
-  let parentPosition = -1;
-  rail.replaceChildren(...entries.map((entry, position) => {
-    if (!entry.level) parentPosition = position;
-    const button = create("button", entry.level ? "pdf-rail-item pdf-rail-sub" : "pdf-rail-item");
-    button.type = "button";
-    button.dataset.position = String(position);
-    if (entry.level) button.dataset.parent = String(parentPosition);
-    const label = entry.parent ? `${entry.parent.title} → ${entry.title}` : entry.title;
-    // Keep the section name readable: shorten the chapter part, not the end.
-    const parentTitle = entry.parent?.title || "";
-    const shown = entry.parent && parentTitle.length > 32 ? `${parentTitle.slice(0, 30).trimEnd()}… → ${entry.title}` : label;
-    button.append(create("span", "pdf-rail-line"), create("span", "pdf-rail-label", shown));
-    button.setAttribute("aria-label", label);
-    button.addEventListener("click", () => entry.element ? goToElement(entry.element, entry.index) : goToTitle(entry.title, entry.index));
-    return button;
-  }));
-  rail.hidden = entries.filter(entry => !entry.level).length < 2;
-  renderMenuSections();
+  if (!rail.render(UI.railItems(sectionEntries(), book.headings, { done: book.done }))) return;
+  goto.renderSections(rail.entries);
   trackPosition();
 }
 
@@ -684,19 +595,10 @@ function goToPage(index) {
   goToElement(target, index);
 }
 
-// Pages off screen are laid out only when reached, so the first scroll can
-// land a little off: measure again once and correct.
+// Pages off screen are laid out only when reached: the shared scroll
+// measures again once and corrects.
 function goToElement(element, index = -1, offset = 0) {
-  if (!element?.isConnected) { if (index >= 0) goToPage(index); return; }
-  const place = () => {
-    const top = element.getBoundingClientRect().top + window.scrollY - toolbarHeight() - 16 - window.innerHeight * offset;
-    window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
-  };
-  place();
-  requestAnimationFrame(() => {
-    const top = element.getBoundingClientRect().top - toolbarHeight() - 16 - window.innerHeight * offset;
-    if (Math.abs(top) > 4) place();
-  });
+  if (!UI.scrollToElement(element, offset) && index >= 0) goToPage(index);
 }
 
 // A contents or outline entry names a page, but the chapter's title can sit
@@ -753,32 +655,17 @@ function contentsIndex() {
 
 /* ---------- Toolbar: page pill and menu ---------- */
 
-const actions = document.querySelector(".pdf-actions");
-const pill = create("button", "pdf-page-pill");
-pill.type = "button";
-pill.id = "pdf-page-pill";
-pill.setAttribute("aria-haspopup", "dialog");
-pill.setAttribute("aria-expanded", "false");
-pill.title = "Go to a page or section";
-const pillPage = create("span", "pdf-pill-page", "Pages");
-const pillLeft = create("span", "pdf-pill-left");
-pill.append(pillPage, pillLeft);
-actions?.prepend(pill);
-// Where you are in the chapter: a slim line under the toolbar, and the
-// pages left beside the page number.
-const progress = ignored(create("div", "pdf-progress"));
-progress.setAttribute("aria-hidden", "true");
-progress.hidden = true;
-progress.append(create("span"));
-(document.querySelector(".pdf-toolbar") || document.body).append(progress);
-let progressKey = "";
+// The pill says the page and how many are left in the chapter; a slim line
+// under the toolbar fills as the chapter goes.
+const toolbarPill = UI.createPill("Pages");
+const pill = toolbarPill.pill;
 function showProgress(current, line) {
   let at = -1;
   for (let i = 0; i < chapterList.length && chapterList[i].index <= current; i++) at = i;
   const chapter = chapterList[at];
   const total = book.pdf?.numPages || book.rendered;
   if (!chapter || (!chapterList[at + 1] && !book.done)) {
-    if (progressKey) { progressKey = ""; pillLeft.textContent = ""; progress.hidden = true; pill.title = "Go to a page or section"; }
+    toolbarPill.setProgress({ fraction: null });
     return;
   }
   const end = chapterList[at + 1]?.index ?? total;
@@ -789,91 +676,35 @@ function showProgress(current, line) {
   const fraction = Math.min(1, (current - chapter.index + within) / span);
   const left = Math.max(0, end - current - 1);
   const percent = Math.round(fraction * 100);
-  const key = `${chapter.index}:${left}:${percent}`;
-  if (key === progressKey) return;
-  progressKey = key;
-  progress.hidden = false;
-  progress.firstChild.style.transform = `scaleX(${fraction.toFixed(3)})`;
-  pillLeft.textContent = left ? ` · ${left} left` : " · last page";
-  pill.title = `${chapter.title} · ${percent}% · ${left ? `${left} page${left === 1 ? "" : "s"} left in this chapter` : "last page of this chapter"}`;
+  toolbarPill.setProgress({
+    fraction: Math.round(fraction * 100) / 100,
+    left: left ? ` · ${left} left` : " · last page",
+    title: `${chapter.title} · ${percent}% · ${left ? `${left} page${left === 1 ? "" : "s"} left in this chapter` : "last page of this chapter"}`
+  });
 }
 
-const menu = ignored(create("div", "pdf-goto"));
-menu.hidden = true;
-menu.setAttribute("role", "dialog");
-menu.setAttribute("aria-label", "Go to");
-const gotoForm = create("form", "pdf-goto-form");
-const gotoInput = create("input");
-gotoInput.type = "text";
-gotoInput.placeholder = "Page (e.g. 12 or xiv)";
-gotoInput.setAttribute("aria-label", "Book page");
-gotoInput.autocomplete = "off";
-const gotoButton = create("button", "", "Go");
-gotoButton.type = "submit";
-gotoForm.append(gotoInput, gotoButton);
-const quick = create("div", "pdf-goto-quick");
-const beginningButton = create("button", "", "Beginning of the book");
-beginningButton.type = "button";
-const contentsButton = create("button", "", "Contents");
-contentsButton.type = "button";
-quick.append(beginningButton, contentsButton);
-const menuSections = create("ol", "pdf-goto-sections");
-menu.append(gotoForm, quick, menuSections);
-document.body.append(menu);
-
-function setMenu(open) {
-  menu.hidden = !open;
-  pill.setAttribute("aria-expanded", String(open));
-  if (open) {
-    const rect = pill.getBoundingClientRect();
-    menu.style.top = `${Math.round(rect.bottom + 8)}px`;
-    menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`;
-    contentsButton.hidden = contentsIndex() < 0 && !generatedContents;
-    gotoInput.value = "";
-    gotoInput.focus();
-  }
-}
-
-pill.addEventListener("click", event => {
-  event.stopPropagation();
-  setMenu(menu.hidden);
+const goto = UI.createGoto({
+  pill,
+  form: {
+    placeholder: "Page (e.g. 12 or xiv)",
+    label: "Book page",
+    invalid: "No such page in this book",
+    submit: value => goToBookPage(value) >= 0
+  },
+  quick: [
+    { label: "Beginning of the book", run: () => goToPage(beginningIndex()) },
+    {
+      label: "Contents",
+      visible: () => contentsIndex() >= 0 || !!generatedContents,
+      run: () => {
+        if (contentsIndex() < 0 && generatedContents) goToElement(generatedContents);
+        else goToPage(contentsIndex());
+      }
+    }
+  ],
+  pick: entry => goToTitle(entry.title, entry.index),
+  pageOf: entry => labelFor(entry.index) || String(entry.index + 1)
 });
-document.addEventListener("click", event => {
-  if (!menu.hidden && !menu.contains(event.target) && event.target !== pill) setMenu(false);
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !menu.hidden) { setMenu(false); pill.focus(); }
-});
-gotoForm.addEventListener("submit", event => {
-  event.preventDefault();
-  const index = goToBookPage(gotoInput.value);
-  if (index < 0) {
-    gotoInput.setCustomValidity("No such page in this book");
-    gotoInput.reportValidity();
-    setTimeout(() => gotoInput.setCustomValidity(""), 1500);
-    return;
-  }
-  setMenu(false);
-});
-beginningButton.addEventListener("click", () => { setMenu(false); goToPage(beginningIndex()); });
-contentsButton.addEventListener("click", () => {
-  setMenu(false);
-  if (contentsIndex() < 0 && generatedContents) goToElement(generatedContents);
-  else goToPage(contentsIndex());
-});
-
-function renderMenuSections() {
-  menuSections.replaceChildren(...railEntries.filter(entry => !entry.heading).map(entry => {
-    const item = create("li", entry.level ? "pdf-goto-sub" : "");
-    const button = create("button");
-    button.type = "button";
-    button.append(create("span", "", entry.title), create("span", "pdf-goto-page", labelFor(entry.index) || String(entry.index + 1)));
-    if (isMostlyRtl(entry.title)) button.dir = "rtl";
-    button.addEventListener("click", () => { setMenu(false); goToTitle(entry.title, entry.index); });
-    item.append(button);
-    return item;
-  }));
-}
 
 /* ---------- Where the reader is ---------- */
 
@@ -895,10 +726,10 @@ function trackPosition() {
     }
     if (!book.rendered) return;
     const label = labelFor(current);
-    pillPage.textContent = label ? `p. ${label}` : `Page ${current + 1}`;
+    toolbarPill.setPage(label ? `p. ${label}` : `Page ${current + 1}`);
     showProgress(current, line);
     let active = -1, chapter = -1;
-    railEntries.forEach((entry, position) => {
+    rail.entries.forEach((entry, position) => {
       if (entry.index > current) {
         const start = book.titleStarts.get(entry.index);
         if (!start?.isConnected || start.getBoundingClientRect().top > line) return;
@@ -908,23 +739,13 @@ function trackPosition() {
       active = position;
       if (!entry.level) chapter = position;
     });
-    for (const button of rail.children) {
-      const position = Number(button.dataset.position);
-      button.classList.toggle("is-current", position === active);
-      if (button.dataset.parent) button.classList.toggle("is-open", Number(button.dataset.parent) === chapter);
-    }
+    rail.setActive(active, chapter);
   });
 }
 window.addEventListener("scroll", trackPosition, { passive: true });
 window.addEventListener("resize", trackPosition, { passive: true });
 
 /* ---------- Note popover ---------- */
-
-const popover = ignored(create("div", "pdf-note-popover"));
-popover.hidden = true;
-popover.setAttribute("role", "dialog");
-document.body.append(popover);
-let popoverMarker = null;
 
 function findNote(pageIndex, label) {
   for (const index of [pageIndex, pageIndex + 1, pageIndex - 1]) {
@@ -997,135 +818,21 @@ if ("requestIdleCallback" in window) {
   });
 }
 
-const backButton = ignored(create("button", "pdf-note-back", "↩ Back to the text"));
-backButton.type = "button";
-backButton.hidden = true;
-document.body.append(backButton);
-let backTo = null;
-backButton.addEventListener("click", () => {
-  backButton.hidden = true;
-  if (backTo?.isConnected) {
-    goToElement(backTo, Number(backTo.dataset.page), 0.4);
-    flash(backTo);
-  }
-  backTo = null;
-});
-
-function flash(element) {
-  element.classList.remove("pdf-flash");
-  void element.offsetWidth;
-  element.classList.add("pdf-flash");
-  setTimeout(() => element.classList.remove("pdf-flash"), 1800);
-}
-
-function showNote(marker, pinned = false) {
-  const label = marker.dataset.note;
-  popoverMarker = marker;
-  if (pinned) popover.dataset.pinned = ""; else delete popover.dataset.pinned;
-  const local = findNote(Number(marker.dataset.page), label);
-  const end = local ? null : findEndnote(marker);
-  const text = local?.text || end?.note.text || "";
-  popover.replaceChildren(create("span", "pdf-note-label", label));
-  if (text) {
-    popover.append(create("span", "", text));
-    if (isMostlyRtl(text)) popover.dir = "rtl"; else popover.removeAttribute("dir");
-    if (end) {
-      const row = create("div", "pdf-note-actions");
-      if (end.group.heading) row.append(create("span", "pdf-note-source", `Notes · ${end.group.heading}`));
-      if (end.element) {
-        const go = create("button", "", "Go to note");
-        go.type = "button";
-        go.addEventListener("click", () => {
-          hideNote();
-          backTo = marker;
-          backButton.hidden = false;
-          goToElement(end.element, -1, 0.3);
-          flash(end.element);
-        });
-        row.append(go);
-      }
-      popover.append(row);
-    }
-  } else {
-    popover.removeAttribute("dir");
-    popover.append(create("span", "", "This note is in the notes section of the book."));
+// The popover itself is shared (reader-book.js); this finds the note text:
+// on the page (or the next/previous), else in the book's Notes section.
+UI.createNotes({
+  root: documentRoot,
+  resolve(marker) {
+    const label = marker.dataset.note;
+    const local = findNote(Number(marker.dataset.page), label);
+    if (local) return { label, text: local.text };
+    const end = findEndnote(marker);
+    if (end) return { label, text: end.note.text, source: end.group.heading ? `Notes · ${end.group.heading}` : "", element: end.element };
     const notes = chapterEntries().find(entry => NOTES_TITLE.test(entry.title));
-    if (notes) {
-      const go = create("button", "", "Go to Notes");
-      go.type = "button";
-      go.addEventListener("click", () => {
-        hideNote();
-        backTo = marker;
-        backButton.hidden = false;
-        goToPage(notes.index);
-      });
-      popover.append(go);
-    }
-  }
-  popover.hidden = false;
-  const rect = marker.getBoundingClientRect();
-  const width = Math.min(400, window.innerWidth - 24);
-  popover.style.width = `${width}px`;
-  popover.style.left = `${Math.round(Math.min(Math.max(12, rect.left - width / 2), window.innerWidth - width - 12))}px`;
-  const below = rect.bottom + 8;
-  popover.style.top = `${Math.round(below + popover.offsetHeight > window.innerHeight ? Math.max(12, rect.top - popover.offsetHeight - 8) : below)}px`;
-}
-
-function hideNote() {
-  popover.hidden = true;
-  delete popover.dataset.pinned;
-  popoverMarker = null;
-}
-
-// Hover: a short wait before showing; it stays while the pointer is on the
-// marker or the note.
-let hoverTimer = 0, hideTimer = 0;
-function scheduleHide() {
-  clearTimeout(hideTimer);
-  if ("pinned" in popover.dataset) return;
-  hideTimer = setTimeout(hideNote, 300);
-}
-documentRoot.addEventListener("pointerover", event => {
-  const marker = event.target.closest?.(".pdf-note-ref");
-  if (!marker || event.pointerType === "touch") return;
-  clearTimeout(hideTimer);
-  clearTimeout(hoverTimer);
-  if (popoverMarker === marker && !popover.hidden) return;
-  hoverTimer = setTimeout(() => showNote(marker), 200);
+    return { label, fallback: notes ? { label: "Go to Notes", run: () => goToPage(notes.index) } : null };
+  },
+  goTo: element => goToElement(element, -1, 0.3)
 });
-documentRoot.addEventListener("pointerout", event => {
-  const marker = event.target.closest?.(".pdf-note-ref");
-  if (!marker || marker.contains(event.relatedTarget)) return;
-  clearTimeout(hoverTimer);
-  if (!popover.contains(event.relatedTarget)) scheduleHide();
-});
-popover.addEventListener("pointerenter", () => clearTimeout(hideTimer));
-popover.addEventListener("pointerleave", scheduleHide);
-documentRoot.addEventListener("focusin", event => {
-  const marker = event.target.closest?.(".pdf-note-ref");
-  if (marker) { clearTimeout(hideTimer); showNote(marker); }
-});
-documentRoot.addEventListener("focusout", event => {
-  if (event.target.closest?.(".pdf-note-ref") && !popover.contains(event.relatedTarget)) scheduleHide();
-});
-
-documentRoot.addEventListener("click", event => {
-  const marker = event.target.closest?.(".pdf-note-ref");
-  if (!marker) return;
-  event.preventDefault();
-  clearTimeout(hoverTimer);
-  clearTimeout(hideTimer);
-  showNote(marker, true);
-});
-documentRoot.addEventListener("keydown", event => {
-  const marker = event.target.closest?.(".pdf-note-ref");
-  if (marker && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); showNote(marker, true); }
-});
-document.addEventListener("click", event => {
-  if (!popover.hidden && !popover.contains(event.target) && !event.target.closest?.(".pdf-note-ref")) hideNote();
-});
-document.addEventListener("keydown", event => { if (event.key === "Escape") hideNote(); });
-window.addEventListener("scroll", () => { if (!popover.hidden) hideNote(); }, { passive: true });
 
 /* ---------- Loading ---------- */
 

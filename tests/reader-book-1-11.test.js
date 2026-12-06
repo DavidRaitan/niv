@@ -61,7 +61,8 @@ test("a half-title repeated by the title page is detected", () => {
 });
 
 test("the viewer wires every 1.11 piece", () => {
-  const js = read("pdf-viewer.js");
+  // The shared reader UI (rail, pill, progress line, popover) lives in reader-book.js.
+  const js = read("pdf-viewer.js") + read("reader-book.js");
   for (const piece of ["function renderFinePrint", "Book.isFinePrint", "Book.repeatsTitle", "function mostlyPaper",
     "function indexForTitle", "function addOutlineContents", "function markChapterStarts", "function showProgress",
     "pdf-chapter-start", "pdf-progress"]) assert.ok(js.includes(piece), piece);
