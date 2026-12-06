@@ -288,8 +288,22 @@
   // ---------- Markdown ----------
 
   function sameMarks(a, b) {
-    return !!a.strong === !!b.strong && !!a.em === !!b.em && !!a.code === !!b.code &&
-      !!a.del === !!b.del && (a.href || "") === (b.href || "");
+    return !a.note && !b.note && !!a.strong === !!b.strong && !!a.em === !!b.em && !!a.code === !!b.code &&
+      !!a.del === !!b.del && (a.href || "") === (b.href || "") && (a.jump || "") === (b.jump || "");
+  }
+
+  function safeDecode(value) {
+    try {
+      return decodeURIComponent(value);
+    } catch (error) {
+      return value;
+    }
+  }
+
+  // GitHub-style heading anchor: "## Hello, World" -> "#hello-world".
+  function headingSlug(text) {
+    return "#" + String(text || "").trim().toLowerCase()
+      .replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
   }
 
   const INLINE = {
@@ -303,7 +317,8 @@
     html: /<\/?[A-Za-z][\w-]*(?:\s[^<>]*)?\/?>/y,
     strong: /(\*\*|__)(?=\S)([\s\S]*?\S)\1/y,
     del: /~~(?=\S)([\s\S]*?\S)~~/y,
-    em: /(\*|_)(?=[^\s*_])([\s\S]*?[^\s\\])\1(?!\1)/y
+    em: /(\*|_)(?=[^\s*_])([\s\S]*?[^\s\\])\1(?!\1)/y,
+    footnote: /\[\^([^\]\s]+)\]/y
   };
 
   function execAt(pattern, source, index) {
@@ -311,7 +326,8 @@
     return pattern.exec(source);
   }
 
-  function parseInline(text, references = {}) {
+  // notes (Markdown footnotes): { defs: {label: text}, order: Map(label -> number) }.
+  function parseInline(text, references = {}, notes = null) {
     const segments = [];
     const push = (value, marks) => {
       if (!value) return;
@@ -337,9 +353,16 @@
           push(match[2].replace(/^ (.*) $/s, "$1"), Object.assign({}, marks, { code: true }));
         } else if (char === "!" && (match = execAt(INLINE.image, source, index))) {
           // Images (often badges) are not read.
+        } else if (char === "[" && notes && (match = execAt(INLINE.footnote, source, index)) &&
+          Object.prototype.hasOwnProperty.call(notes.defs, match[1].toLowerCase())) {
+          flush();
+          const key = match[1].toLowerCase();
+          if (!notes.order.has(key)) notes.order.set(key, notes.order.size + 1);
+          segments.push({ text: "", note: `md:${key}`, label: String(notes.order.get(key)) });
         } else if (char === "[" && (match = execAt(INLINE.link, source, index))) {
           flush();
-          walk(match[1], Object.assign({}, marks, { href: match[2] }));
+          const target = match[2].startsWith("#") ? { jump: "#" + safeDecode(match[2].slice(1)).toLowerCase() } : { href: match[2] };
+          walk(match[1], Object.assign({}, marks, target));
         } else if (char === "[" && (match = execAt(INLINE.refLink, source, index)) &&
           references[(match[2] || match[1]).trim().toLowerCase()]) {
           flush();
@@ -395,8 +418,18 @@
   const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 
   function parseMarkdown(source) {
+    return parseMarkdownBook(source).blocks;
+  }
+
+  const FOOTNOTE_DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)$/;
+
+  // Markdown as a book: blocks plus footnotes. "[^label]" marks become note
+  // segments numbered by first use; "[^label]: text" definitions (with
+  // indented continuation lines) become the notes.
+  function parseMarkdownBook(source) {
     const lines = normalizeNewlines(source).split("\n");
     const references = {};
+    const defs = {};
     const kept = [];
     let start = 0;
     if (/^---\s*$/.test(lines[0] || "")) {
@@ -410,17 +443,37 @@
       if (fence && (!inFence || fence[1][0] === inFence[0] && fence[1].length >= inFence.length)) {
         inFence = inFence ? "" : fence[1];
       }
+      const footnote = !inFence && line.match(FOOTNOTE_DEFINITION);
+      if (footnote) {
+        const text = [footnote[2]];
+        while (index + 1 < lines.length) {
+          const next = lines[index + 1];
+          if (/^(\s{2,}|\t)\S/.test(next)) text.push(next.trim());
+          else if (!next.trim() && /^(\s{2,}|\t)\S/.test(lines[index + 2] || "") && !FOOTNOTE_DEFINITION.test(lines[index + 2])) text.push("");
+          else break;
+          index++;
+        }
+        defs[footnote[1].toLowerCase()] = { label: footnote[1], text: text.join("\n").trim() };
+        continue;
+      }
       const definition = !inFence && line.match(/^ {0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+.*)?$/);
       if (definition) references[definition[1].trim().toLowerCase()] = definition[2];
       else kept.push(line);
     }
-    return parseMarkdownLines(kept, references);
+    const notesContext = Object.keys(defs).length ? { defs, order: new Map() } : null;
+    const blocks = parseMarkdownLines(kept, references, notesContext, /\]\(#/.test(source));
+    const notes = {};
+    for (const [key, number] of notesContext?.order || []) {
+      const text = defs[key].text.split(/\n\s*\n/).map(part => inlineText(parseInline(part.replace(/\n/g, " "), references)).trim()).filter(Boolean).join(" ¶ ");
+      notes[`md:${key}`] = { label: String(number), text };
+    }
+    return { blocks, notes };
   }
 
-  function parseMarkdownLines(lines, references) {
+  function parseMarkdownLines(lines, references, notes = null, anchors = false) {
     const blocks = [];
     let paragraph = [];
-    const inline = text => parseInline(text, references);
+    const inline = text => parseInline(text, references, notes);
     const flushParagraph = () => {
       if (!paragraph.length) return;
       const text = paragraph.map((line, index) => {
@@ -464,7 +517,11 @@
         flushParagraph();
         const text = (match[2] || "").replace(/[ \t]+#+$/, "").replace(/^#+$/, "");
         const segments = inline(text);
-        if (inlineText(segments).trim()) blocks.push({ type: "heading", level: match[1].length, inline: segments });
+        if (inlineText(segments).trim()) {
+          const heading = { type: "heading", level: match[1].length, inline: segments };
+          if (anchors) heading.ids = [headingSlug(inlineText(segments))];
+          blocks.push(heading);
+        }
         index++;
         continue;
       }
@@ -501,7 +558,7 @@
           quoted.push(lines[index].replace(/^ {0,3}> ?/, ""));
           index++;
         }
-        const inner = parseMarkdownLines(quoted, references);
+        const inner = parseMarkdownLines(quoted, references, notes);
         if (inner.length) blocks.push({ type: "quote", blocks: inner });
         continue;
       }
@@ -583,8 +640,10 @@
       else if (block.type === "list-item" || block.type === "quote-text") parts.push(block.text);
       else if (block.type === "quote") parts.push(blocksToText(block.blocks));
       else if (block.type === "table") {
-        parts.push(delimitedRowText(block.header.map(cell => inlineText(cell))));
-        block.rows.forEach(row => parts.push(delimitedRowText(row.map(cell => inlineText(cell)))));
+        // Markdown cells are inline segments; .docx cells are plain strings.
+        const cellText = cell => Array.isArray(cell) ? inlineText(cell) : String(cell ?? "");
+        if (block.header?.length) parts.push(delimitedRowText(block.header.map(cellText)));
+        block.rows.forEach(row => parts.push(delimitedRowText(row.map(cellText))));
       } else if (block.type === "lines") parts.push(block.lines.join("\n"));
     }
     return parts.map(part => String(part).trim()).filter(Boolean).join("\n");
@@ -856,19 +915,198 @@
 
   const TAG_OR_TEXT = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][^>]*>|<(\/?)([A-Za-z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g;
 
-  // Word document.xml -> blocks, by scanning tags (no DOM needed).
-  function docxXmlToBlocks(xml) {
+  // ---------- Word (.docx) ----------
+
+  // styles.xml: styleId -> { name, basedOn, outline }. Word stores the real
+  // style name ("heading 1") even when the id is localized ("1", "Kop1").
+  function docxStyles(xml) {
+    const styles = {};
+    for (const match of String(xml || "").matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
+      const id = xmlAttribute(match[1], "w:styleId");
+      if (!id) continue;
+      const outline = xmlAttribute(match[2].match(/<w:outlineLvl\b[^>]*>/)?.[0], "w:val");
+      styles[id] = {
+        name: xmlAttribute(match[2].match(/<w:name\b[^>]*>/)?.[0], "w:val").toLowerCase(),
+        basedOn: xmlAttribute(match[2].match(/<w:basedOn\b[^>]*>/)?.[0], "w:val"),
+        outline: outline === "" ? null : Number(outline)
+      };
+    }
+    return styles;
+  }
+
+  // What a paragraph style means for reading: a heading level, the title,
+  // a contents line, the contents heading or a list.
+  function docxStyleRole(styles, id) {
+    let current = id;
+    for (let depth = 0; current && depth < 8; depth++) {
+      const style = styles[current];
+      const name = style?.name || String(current).toLowerCase();
+      let match;
+      if ((match = name.match(/^(?:heading|כותרת)\s*(\d)$/))) return { heading: Math.min(6, Number(match[1]) || 1) };
+      if (name === "title") return { title: true };
+      if (name === "subtitle") return { subtitle: true };
+      if (name === "toc heading") return { tocHeading: true };
+      if ((match = name.match(/^toc\s*(\d)$/))) return { toc: Number(match[1]) || 1 };
+      if (/^list/.test(name)) return { list: true };
+      if (style?.outline !== null && style?.outline !== undefined && style.outline < 9) return { heading: Math.min(6, style.outline + 1) };
+      current = style?.basedOn;
+    }
+    return {};
+  }
+
+  // relationships: rId -> target (for external hyperlinks).
+  function docxRelations(xml) {
+    const relations = {};
+    for (const tag of String(xml || "").match(/<Relationship\b[^>]*>/g) || []) {
+      relations[xmlAttribute(tag, "Id")] = xmlAttribute(tag, "Target");
+    }
+    return relations;
+  }
+
+  // Inline segments of one paragraph -> { text, inline? }. Only links and
+  // note markers need inline segments; plain paragraphs keep just text.
+  function segmentsToBlock(segments, { keepTabs = false } = {}) {
+    const cleaned = [];
+    for (const segment of segments) {
+      if (segment.note) {
+        cleaned.push(segment);
+        continue;
+      }
+      const text = keepTabs ? segment.text : segment.text.replace(/[ \t\f\v ]+/g, " ");
+      const last = cleaned[cleaned.length - 1];
+      if (last && !last.note && sameMarks(last, segment)) last.text += text;
+      else cleaned.push(Object.assign({}, segment, { text }));
+    }
+    while (cleaned.length && !cleaned[0].note && !cleaned[0].text.trim()) cleaned.shift();
+    while (cleaned.length && !cleaned[cleaned.length - 1].note && !cleaned[cleaned.length - 1].text.trim()) cleaned.pop();
+    if (cleaned.length && !cleaned[0].note) cleaned[0].text = cleaned[0].text.replace(/^\s+/, "");
+    const lastSegment = cleaned[cleaned.length - 1];
+    if (lastSegment && !lastSegment.note) lastSegment.text = lastSegment.text.replace(/\s+$/, "");
+    const text = keepTabs ? cleaned.map(segment => segment.text).join("") : collapseSpaces(cleaned.map(segment => segment.text).join(""));
+    const plain = cleaned.every(segment => !segment.note && !segment.href && !segment.jump);
+    return plain ? { text } : { text, inline: cleaned.filter(segment => segment.note || segment.text) };
+  }
+
+  const ROMAN = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+  function romanNumeral(value) {
+    let rest = value;
+    let out = "";
+    for (const [amount, letters] of ROMAN) while (rest >= amount) { out += letters; rest -= amount; }
+    return out;
+  }
+
+  // Word XML (document, footnotes or endnotes) -> blocks, by scanning tags
+  // (no DOM needed). context: { styles, relations, notes, noteText, counters }.
+  function docxXmlToBlocks(xml, context = {}) {
+    const styles = context.styles || {};
+    const relations = context.relations || {};
     const blocks = [];
     const stack = [];
+    const tables = [];
+    const links = [];
+    const fields = [];
+    let pendingIds = [];
     let inText = false;
+    let inInstruction = false;
     let fallbackDepth = 0;
+    const output = block => {
+      const table = tables[tables.length - 1];
+      if (table?.cell) table.cell.push(block);
+      else blocks.push(block);
+    };
+    const currentLink = () => {
+      const field = [...fields].reverse().find(item => item.link && item.phase === "result");
+      return links[links.length - 1] || field?.link || null;
+    };
+    const addText = (paragraph, value) => {
+      const link = currentLink();
+      const segment = link ? Object.assign({ text: value }, link) : { text: value };
+      const last = paragraph.segments[paragraph.segments.length - 1];
+      if (last && !last.note && sameMarks(last, segment)) last.text += value;
+      else paragraph.segments.push(segment);
+    };
+    const addNote = (paragraph, kind, id) => {
+      if (!context.noteText) return;
+      const key = `${kind}${id}`;
+      const text = context.noteText[key];
+      if (text === undefined) return;
+      const notes = context.notes;
+      if (!notes[key]) {
+        const counters = context.counters;
+        counters[kind] = (counters[kind] || 0) + 1;
+        notes[key] = { label: kind === "en" ? romanNumeral(counters[kind]) : String(counters[kind]), text };
+      }
+      paragraph.segments.push({ text: "", note: key, label: notes[key].label });
+    };
+    const finishParagraph = paragraph => {
+      const role = docxStyleRole(styles, paragraph.style);
+      const ids = paragraph.ids.length ? paragraph.ids : [];
+      if (role.toc) {
+        const { text } = segmentsToBlock(paragraph.segments, { keepTabs: true });
+        const parts = text.split("\t");
+        if (parts.length > 1 && /^\s*([\divxlcdm]+|\p{N}+)\s*$/iu.test(parts[parts.length - 1])) parts.pop();
+        const title = collapseSpaces(parts.join(" "));
+        if (!title) return;
+        const target = paragraph.segments.find(segment => segment.jump)?.jump || paragraph.pageRef || "";
+        output({ type: "toc-line", level: role.toc - 1, title, target });
+        return;
+      }
+      const block = segmentsToBlock(paragraph.segments);
+      if (!block.text && !block.inline) {
+        pendingIds.push(...ids);
+        return;
+      }
+      const outline = paragraph.outline !== null && paragraph.outline < 9 ? paragraph.outline + 1 : 0;
+      let result;
+      if (role.heading || outline) result = Object.assign({ type: "heading", level: role.heading || Math.min(6, outline) }, block);
+      else if (role.title) result = Object.assign({ type: "heading", level: 1 }, block);
+      else if (role.tocHeading) result = Object.assign({ type: "paragraph", role: "contents-title" }, block);
+      else if (paragraph.list || role.list) result = Object.assign({ type: "list-item" }, block);
+      else result = Object.assign({ type: "paragraph" }, block);
+      if (result.type === "paragraph" && paragraph.chars) {
+        const size = Number(Object.entries(paragraph.sizes).sort((a, b) => b[1] - a[1])[0][0]);
+        result.look = { bold: paragraph.boldChars >= paragraph.chars * 0.9, size, chars: paragraph.chars };
+      }
+      if (paragraph.bidi) result.dir = "rtl";
+      const allIds = pendingIds.concat(ids);
+      pendingIds = [];
+      if (allIds.length) result.ids = allIds;
+      output(result);
+    };
+    const finishTable = table => {
+      const columns = Math.max(0, ...table.rows.map(row => row.cells.length));
+      const target = tables[tables.length - 1];
+      const emit = block => (target?.cell ? target.cell.push(block) : blocks.push(block));
+      const flat = table.rows.flatMap(row => row.cells.flat());
+      if (columns < 2 || target) {
+        flat.forEach(emit);
+        return;
+      }
+      const cellText = cell => cell.map(block => block.text || block.title || "").filter(Boolean).join("\n");
+      const rows = table.rows.map(row => row.cells.map(cellText));
+      if (!rows.some(row => row.some(Boolean))) return;
+      const headerRows = table.rows[0]?.header ? 1 : 0;
+      emit({ type: "table", header: headerRows ? rows[0] : [], rows: rows.slice(headerRows) });
+    };
+
     TAG_OR_TEXT.lastIndex = 0;
     let match;
     while ((match = TAG_OR_TEXT.exec(String(xml || "")))) {
       const [, , closing, name, attrs, selfClosing, text] = match;
       const current = stack[stack.length - 1];
       if (text !== undefined) {
-        if (inText && current && !fallbackDepth) current.text += decodeEntities(text);
+        if (fallbackDepth || !current) continue;
+        if (inText) {
+          const value = decodeEntities(text);
+          addText(current, value);
+          // How the text looks, for files that format headings by hand.
+          const count = value.replace(/\s+/g, "").length;
+          current.chars += count;
+          if (current.run?.bold) current.boldChars += count;
+          const size = current.run?.size || 0;
+          current.sizes[size] = (current.sizes[size] || 0) + count;
+        }
+        else if (inInstruction && fields.length) fields[fields.length - 1].instruction += decodeEntities(text);
         continue;
       }
       if (!name) continue;
@@ -880,34 +1118,118 @@
       if (fallbackDepth) continue;
       if (name === "w:p") {
         if (selfClosing) continue;
-        if (!closing) {
-          stack.push({ text: "", style: "", bidi: false, list: false });
-        } else {
-          const paragraph = stack.pop();
-          const value = collapseSpaces(paragraph?.text || "");
-          if (!value) continue;
-          const heading = paragraph.style.match(/^(?:heading|כותרת)\s*(\d)$/i);
-          const block = heading
-            ? { type: "heading", level: Math.min(6, Number(heading[1]) || 1), text: value }
-            : /^title$/i.test(paragraph.style) ? { type: "heading", level: 1, text: value }
-            : /^subtitle$/i.test(paragraph.style) ? { type: "heading", level: 2, text: value }
-            : paragraph.list || /^list/i.test(paragraph.style) ? { type: "list-item", text: value }
-            : { type: "paragraph", text: value };
-          if (paragraph.bidi) block.dir = "rtl";
-          blocks.push(block);
+        if (!closing) stack.push({ segments: [], style: "", bidi: false, list: false, outline: null, ids: [], pageRef: "", run: null, chars: 0, boldChars: 0, sizes: {} });
+        else if (stack.length) finishParagraph(stack.pop());
+        continue;
+      }
+      if (name === "w:tbl") {
+        if (selfClosing) continue;
+        if (!closing) tables.push({ rows: [], row: null, cell: null });
+        else if (tables.length) finishTable(tables.pop());
+        continue;
+      }
+      if (name === "w:tr" && tables.length && !selfClosing) {
+        const table = tables[tables.length - 1];
+        if (!closing) table.row = { cells: [], header: false };
+        else if (table.row) {
+          table.rows.push(table.row);
+          table.row = null;
         }
+        continue;
+      }
+      if (name === "w:tblHeader" && tables.length && tables[tables.length - 1].row && !closing) {
+        tables[tables.length - 1].row.header = !/^(0|false|off)$/i.test(xmlAttribute(attrs, "w:val"));
+        continue;
+      }
+      if (name === "w:tc" && tables.length && !selfClosing) {
+        const table = tables[tables.length - 1];
+        if (!closing) table.cell = [];
+        else if (table.cell) {
+          (table.row || (table.row = { cells: [], header: false })).cells.push(table.cell);
+          table.cell = null;
+        }
+        continue;
+      }
+      if (name === "w:hyperlink") {
+        if (selfClosing) continue;
+        if (closing) {
+          links.pop();
+          continue;
+        }
+        const anchor = xmlAttribute(attrs, "w:anchor");
+        const target = relations[xmlAttribute(attrs, "r:id")];
+        links.push(anchor ? { jump: `#${anchor}` } : target && /^(https?:|mailto:)/i.test(target) ? { href: target } : null);
+        continue;
+      }
+      if (name === "w:bookmarkStart" && !closing) {
+        const bookmark = xmlAttribute(attrs, "w:name");
+        if (bookmark && bookmark !== "_GoBack") (current ? current.ids : pendingIds).push(`#${bookmark}`);
+        continue;
+      }
+      if (name === "w:fldChar" && !closing) {
+        const type = xmlAttribute(attrs, "w:fldCharType");
+        if (type === "begin") fields.push({ instruction: "", phase: "instruction", link: null });
+        else if (type === "separate" && fields.length) {
+          const field = fields[fields.length - 1];
+          field.phase = "result";
+          const hyperlink = field.instruction.match(/HYPERLINK\s+(\\l\s+)?"([^"]+)"/);
+          if (hyperlink) field.link = hyperlink[1] ? { jump: `#${hyperlink[2]}` } : /^(https?:|mailto:)/i.test(hyperlink[2]) ? { href: hyperlink[2] } : null;
+          const pageRef = field.instruction.match(/PAGEREF\s+(\S+)/);
+          if (pageRef && current && !current.pageRef) current.pageRef = `#${pageRef[1]}`;
+        } else if (type === "end") fields.pop();
+        continue;
+      }
+      if (name === "w:instrText") {
+        inInstruction = !closing && !selfClosing;
         continue;
       }
       if (!current) continue;
       if (name === "w:t") inText = !closing && !selfClosing;
+      else if (name === "w:r") current.run = closing || selfClosing ? null : { bold: false, size: 0 };
       else if (closing) continue;
+      else if ((name === "w:b" || name === "w:bCs") && current.run) current.run.bold = current.run.bold || !/^(0|false|off)$/i.test(xmlAttribute(attrs, "w:val"));
+      else if ((name === "w:sz" || name === "w:szCs") && current.run) current.run.size = Math.max(current.run.size, Number(xmlAttribute(attrs, "w:val")) || 0);
       else if (name === "w:pStyle") current.style = xmlAttribute(attrs, "w:val");
+      else if (name === "w:outlineLvl") current.outline = Number(xmlAttribute(attrs, "w:val"));
       else if (name === "w:bidi") current.bidi = !/^(0|false|off)$/i.test(xmlAttribute(attrs, "w:val"));
       else if (name === "w:numPr") current.list = true;
-      else if (name === "w:tab" || name === "w:br" || name === "w:cr") current.text += " ";
-      else if (name === "w:noBreakHyphen") current.text += "-";
+      else if (name === "w:tab") addText(current, "\t");
+      else if (name === "w:br" || name === "w:cr") addText(current, " ");
+      else if (name === "w:noBreakHyphen") addText(current, "-");
+      else if (name === "w:footnoteReference") addNote(current, "fn", xmlAttribute(attrs, "w:id"));
+      else if (name === "w:endnoteReference") addNote(current, "en", xmlAttribute(attrs, "w:id"));
     }
-    return blocks;
+    return groupTocLines(blocks);
+  }
+
+  // Consecutive contents lines become one contents block.
+  function groupTocLines(blocks) {
+    const out = [];
+    for (const block of blocks) {
+      if (block.type !== "toc-line") {
+        out.push(block);
+        continue;
+      }
+      const last = out[out.length - 1];
+      const entry = { title: block.title, level: block.level, target: block.target };
+      if (last?.type === "toc") last.entries.push(entry);
+      else out.push({ type: "toc", entries: [entry] });
+    }
+    return out;
+  }
+
+  // footnotes.xml / endnotes.xml -> { "fn2": "text", ... } (separators skipped).
+  function docxNoteTexts(xml, kind, context) {
+    const texts = {};
+    const tag = kind === "fn" ? "w:footnote" : "w:endnote";
+    const pattern = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}>`, "g");
+    for (const match of String(xml || "").matchAll(pattern)) {
+      if (/separator|continuation/i.test(xmlAttribute(match[1], "w:type"))) continue;
+      const blocks = docxXmlToBlocks(match[2], { styles: context.styles, relations: {} });
+      const text = blocks.map(block => block.text || "").filter(Boolean).join(" ¶ ");
+      if (text) texts[`${kind}${xmlAttribute(match[1], "w:id")}`] = text;
+    }
+    return texts;
   }
 
   const HTML_BLOCK_TAGS = new Set([
@@ -916,32 +1238,82 @@
     "hr", "body", "nav", "figure", "address", "caption"
   ]);
   const HTML_SKIP_TAGS = new Set(["head", "script", "style", "title", "svg", "math", "template", "rt", "rp"]);
+  const HTML_VOID_TAGS = new Set(["br", "img", "hr", "meta", "link", "input", "col", "area", "base", "wbr", "source", "image"]);
+  const NOTE_MARKER = /^[\[(]?\s*(\d{1,4}|[*†‡§¶]{1,3}|[a-z]|[ivxlc]{1,6})\s*[\])]?\.?$/i;
 
-  // XHTML (an EPUB chapter) -> blocks, by scanning tags (no DOM needed).
-  function htmlToBlocks(html) {
+  function splitHref(base, href) {
+    const value = String(href || "").trim();
+    if (!value || /^(javascript|data):/i.test(value)) return null;
+    if (/^(https?:|mailto:)/i.test(value)) return { href: value };
+    if (/^[a-z][\w+.-]*:/i.test(value)) return null;
+    const hash = value.indexOf("#");
+    const file = hash >= 0 ? value.slice(0, hash) : value;
+    const fragment = hash >= 0 ? safeDecode(value.slice(hash + 1)) : "";
+    const path = file ? resolveZipPath(base, file) : base;
+    return { jump: fragment ? `${path}#${fragment}` : path };
+  }
+
+  // XHTML (an EPUB chapter) -> { blocks, ranges }, by scanning tags (no DOM
+  // needed). Links inside the book become jumps ("path#id"); note links
+  // become note markers; ids become anchors on blocks, and ranges gives the
+  // blocks each id covers (for a note's text). Footnotes set inline in an
+  // <aside> are marked note: true.
+  function htmlToBook(html, path = "") {
     const blocks = [];
+    const ranges = {};
     const open = [];
+    const frames = [];
     let skipDepth = 0;
-    let buffer = "";
+    let segments = [];
+    let link = null;
     let kind = "";
+    let pendingIds = [];
+    let noteDepth = 0;
+    const hasText = () => segments.some(segment => segment.note || segment.text.trim()) || !!link?.text.trim();
+    const addText = value => {
+      if (link) {
+        link.text += value;
+        return;
+      }
+      const last = segments[segments.length - 1];
+      if (last && !last.note && !last.href && !last.jump) last.text += value;
+      else segments.push({ text: value });
+    };
+    const flushLink = () => {
+      if (!link || !link.text) return;
+      segments.push(Object.assign({ text: link.text }, link.target));
+      link.text = "";
+    };
     const flush = () => {
+      flushLink();
       const pre = kind === "pre";
-      const value = pre ? buffer.replace(/^\n+|\s+$/g, "") : collapseSpaces(buffer.replace(/\s+/g, " "));
-      buffer = "";
-      if (!value.trim()) return;
-      const heading = kind.match(/^h([1-6])$/);
-      if (heading) blocks.push({ type: "heading", level: Number(heading[1]), text: value });
-      else if (pre) blocks.push({ type: "lines", lines: value.split("\n").map(line => line.trim()).filter(Boolean) });
-      else if (kind === "li") blocks.push({ type: "list-item", text: value });
-      else if (open.includes("blockquote")) blocks.push({ type: "quote-text", text: value });
-      else blocks.push({ type: "paragraph", text: value });
+      const source = segments;
+      segments = [];
+      let block;
+      if (pre) {
+        const value = source.map(segment => segment.text).join("").replace(/^\n+|\s+$/g, "");
+        if (!value.trim()) return;
+        block = { type: "lines", lines: value.split("\n").map(line => line.trim()).filter(Boolean) };
+      } else {
+        const content = segmentsToBlock(source.map(segment => segment.note ? segment : Object.assign({}, segment, { text: segment.text.replace(/\s+/g, " ") })));
+        if (!content.text.trim() && !content.inline) return;
+        const heading = kind.match(/^h([1-6])$/);
+        const type = heading ? "heading" : kind === "li" ? "list-item" : open.includes("blockquote") ? "quote-text" : "paragraph";
+        block = Object.assign(heading ? { type, level: Number(heading[1]) } : { type }, content);
+      }
+      if (pendingIds.length) {
+        block.ids = pendingIds;
+        pendingIds = [];
+      }
+      if (noteDepth) block.note = true;
+      blocks.push(block);
     };
     TAG_OR_TEXT.lastIndex = 0;
     let match;
     while ((match = TAG_OR_TEXT.exec(String(html || "")))) {
-      const [, cdata, closing, rawName, , selfClosing, text] = match;
+      const [, cdata, closing, rawName, attrs, selfClosing, text] = match;
       if (text !== undefined || cdata !== undefined) {
-        if (!skipDepth) buffer += decodeEntities(text ?? cdata);
+        if (!skipDepth) addText(decodeEntities(text ?? cdata));
         continue;
       }
       if (!rawName) continue;
@@ -953,31 +1325,86 @@
       }
       if (skipDepth) continue;
       if (name === "br") {
-        buffer += kind === "pre" ? "\n" : " ";
+        addText(kind === "pre" ? "\n" : " ");
         continue;
       }
-      if (!HTML_BLOCK_TAGS.has(name)) continue;
-      flush();
-      if (selfClosing) continue;
+      const block = HTML_BLOCK_TAGS.has(name);
       if (closing) {
-        const at = open.lastIndexOf(name);
-        if (at >= 0) open.splice(at);
-      } else {
-        open.push(name);
+        const at = frames.map(frame => frame.name).lastIndexOf(name);
+        if (at < 0) continue;
+        if (block) flush();
+        for (const frame of frames.splice(at)) {
+          if (frame.id && ranges[frame.id] && block) ranges[frame.id].end = blocks.length;
+          if (frame.note) noteDepth--;
+          if (frame.link && link === frame.link) {
+            const marker = link.text.trim();
+            const explicit = link.explicit;
+            const looksLikeNote = NOTE_MARKER.test(marker) && !link.startsBlock &&
+              (link.inSup || link.hasSup || /note|fn|ref/i.test(link.hint));
+            if (link.target.jump && (explicit || looksLikeNote) && marker.length <= 8) {
+              segments.push({ text: "", note: link.target.jump, label: marker.replace(/^[\[(]\s*|\s*[\])]?\.?$/g, "") || "*" });
+              link = null;
+            } else {
+              flushLink();
+              link = null;
+            }
+          }
+        }
+        if (block) {
+          const at2 = open.lastIndexOf(name);
+          if (at2 >= 0) open.splice(at2);
+          kind = open[open.length - 1] || "";
+        }
+        continue;
       }
-      kind = open[open.length - 1] || "";
+      if (block) flush();
+      const id = xmlAttribute(attrs, "id") || (name === "a" ? xmlAttribute(attrs, "name") : "");
+      if (id) {
+        pendingIds.push(`${path}#${id}`);
+        ranges[id] = { start: blocks.length };
+      }
+      if (name === "sup" && link) link.hasSup = true;
+      if (selfClosing || HTML_VOID_TAGS.has(name)) continue;
+      const type = `${xmlAttribute(attrs, "epub:type")} ${xmlAttribute(attrs, "role")}`;
+      const frame = { name, id };
+      if (/\bfootnote\b|doc-footnote/i.test(type) && /^(aside|div|section|p|li)$/.test(name)) {
+        frame.note = true;
+        noteDepth++;
+      }
+      if (name === "a" && !link) {
+        const target = splitHref(path, xmlAttribute(attrs, "href"));
+        if (target) {
+          link = {
+            target,
+            text: "",
+            explicit: /noteref/i.test(type),
+            startsBlock: !hasText(),
+            inSup: frames.some(item => item.name === "sup"),
+            hasSup: false,
+            hint: `${xmlAttribute(attrs, "class")} ${id} ${xmlAttribute(attrs, "href")}`
+          };
+          frame.link = link;
+        }
+      }
+      frames.push(frame);
+      if (block) {
+        open.push(name);
+        kind = name;
+      }
     }
     flush();
-    return blocks;
+    for (const range of Object.values(ranges)) if (!(range.end > range.start)) range.end = range.start + 1;
+    return { blocks, ranges };
+  }
+
+  function htmlToBlocks(html) {
+    return htmlToBook(html).blocks;
   }
 
   function resolveZipPath(base, href) {
     const parts = (base ? base.split("/").slice(0, -1) : []);
     let target = href.split("#")[0];
-    try {
-      target = decodeURIComponent(target);
-    } catch (error) {
-    }
+    target = safeDecode(target);
     for (const part of target.split("/")) {
       if (part === "..") parts.pop();
       else if (part && part !== ".") parts.push(part);
@@ -985,12 +1412,149 @@
     return parts.join("/");
   }
 
+  // A run of blocks that are each one link into the book (a contents page)
+  // becomes a contents block, so it is shown as a list and not read aloud.
+  function linksToContents(blocks) {
+    const isLinkLine = block => block.inline && block.inline.length === 1 && block.inline[0].jump && !block.note &&
+      block.text.length <= 160;
+    const linkLines = blocks.filter(isLinkLine).length;
+    if (linkLines < 3 || linkLines / blocks.length < 0.6) return blocks;
+    const out = [];
+    for (const block of blocks) {
+      if (!isLinkLine(block)) {
+        out.push(block);
+        continue;
+      }
+      const entry = { title: block.text, level: 0, target: block.inline[0].jump };
+      const last = out[out.length - 1];
+      if (last?.type === "toc") last.entries.push(entry);
+      else out.push({ type: "toc", entries: [entry] });
+    }
+    return out;
+  }
+
+  // EPUB 3 nav document: the <nav epub:type="toc"> list, nested by <ol>.
+  function navEntries(html, base) {
+    const source = String(html || "");
+    const nav = source.match(/<nav\b[^>]*\btoc\b[^>]*>([\s\S]*?)<\/nav>/i) || source.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/i);
+    const body = nav ? nav[1] : source;
+    const entries = [];
+    let depth = 0;
+    let current = null;
+    TAG_OR_TEXT.lastIndex = 0;
+    let match;
+    while ((match = TAG_OR_TEXT.exec(body))) {
+      const [, , closing, rawName, attrs, selfClosing, text] = match;
+      if (text !== undefined) {
+        if (current) current.title += decodeEntities(text);
+        continue;
+      }
+      const name = String(rawName || "").toLowerCase();
+      if (name === "ol" || name === "ul") depth += closing ? -1 : selfClosing ? 0 : 1;
+      else if (name === "a" && !closing) {
+        const target = splitHref(base, xmlAttribute(attrs, "href"));
+        current = target?.jump ? { title: "", level: Math.max(0, depth - 1), target: target.jump } : null;
+      } else if (name === "a" && closing && current) {
+        current.title = collapseSpaces(current.title.replace(/\s+/g, " "));
+        if (current.title) entries.push(current);
+        current = null;
+      }
+    }
+    return entries;
+  }
+
+  // EPUB 2 NCX: nested navPoints.
+  function ncxEntries(xml, base) {
+    const entries = [];
+    let depth = 0;
+    let title = "";
+    let inText = false;
+    TAG_OR_TEXT.lastIndex = 0;
+    let match;
+    while ((match = TAG_OR_TEXT.exec(String(xml || "")))) {
+      const [, , closing, rawName, attrs, selfClosing, text] = match;
+      if (text !== undefined) {
+        if (inText) title += decodeEntities(text);
+        continue;
+      }
+      const name = String(rawName || "").toLowerCase().replace(/^.*:/, "");
+      if (name === "navpoint" && !selfClosing) {
+        depth += closing ? -1 : 1;
+        if (!closing) title = "";
+      } else if (name === "text") inText = !closing && !selfClosing;
+      else if (name === "content" && !closing) {
+        const target = splitHref(base, xmlAttribute(attrs, "src"));
+        const value = collapseSpaces(title.replace(/\s+/g, " "));
+        if (target?.jump && value) entries.push({ title: value, level: Math.max(0, depth - 1), target: target.jump });
+      }
+    }
+    return entries;
+  }
+
+  // A file with no heading styles often makes its headings by hand: short
+  // lines in bold or in bigger type. Use them only when the file has no
+  // styled headings and they are few (2 or more, under a fifth of the
+  // paragraphs). Bigger type is a higher level.
+  function promoteLookHeadings(blocks) {
+    const paragraphs = blocks.filter(block => block.look);
+    const body = {};
+    for (const block of paragraphs) body[block.look.size] = (body[block.look.size] || 0) + block.look.chars;
+    const bodySize = Number(Object.entries(body).sort((a, b) => b[1] - a[1])[0]?.[0] || 0);
+    const bigger = block => bodySize > 0 && block.look.size >= bodySize * 1.15;
+    const candidates = blocks.some(block => block.type === "heading") ? [] : paragraphs.filter(block => {
+      const text = (block.text || "").trim();
+      return text.length <= 100 && !/[.,;:]["'”’)]?$/.test(text) && (block.look.bold || bigger(block)) &&
+        !(bodySize > 0 && block.look.size > 0 && block.look.size < bodySize);
+    });
+    const use = candidates.length >= 2 && candidates.length <= paragraphs.length * 0.2;
+    const sizes = [...new Set(candidates.map(block => bigger(block) ? block.look.size : 0))].sort((a, b) => b - a);
+    for (const block of blocks) {
+      if (use && candidates.includes(block)) {
+        block.type = "heading";
+        block.level = Math.min(3, sizes.indexOf(bigger(block) ? block.look.size : 0) + 1);
+      }
+      delete block.look;
+    }
+    return blocks;
+  }
+
   async function readDocx(bytes, inflateRaw) {
     const zip = readZip(bytes, inflateRaw);
+    const optional = async name => zip.has(name) ? zip.text(name) : "";
     const xml = await zip.text("word/document.xml");
-    const core = zip.has("docProps/core.xml") ? await zip.text("docProps/core.xml") : "";
+    const core = await optional("docProps/core.xml");
     const title = decodeEntities(core.match(/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/)?.[1] || "").trim();
-    return { title, sections: [{ blocks: docxXmlToBlocks(xml) }] };
+    const styles = docxStyles(await optional("word/styles.xml"));
+    const relations = docxRelations(await optional("word/_rels/document.xml.rels"));
+    const context = { styles, relations };
+    const noteText = Object.assign(
+      docxNoteTexts(await optional("word/footnotes.xml"), "fn", context),
+      docxNoteTexts(await optional("word/endnotes.xml"), "en", context)
+    );
+    const notes = {};
+    const blocks = promoteLookHeadings(docxXmlToBlocks(xml, { styles, relations, noteText, notes, counters: {} }));
+    const book = { title, sections: [{ blocks }] };
+    if (Object.keys(notes).length) book.notes = notes;
+    return book;
+  }
+
+  // The text of a note an EPUB links to: the blocks its id covers, without
+  // the number and back-link at the start.
+  function epubNoteText(sections, key, label) {
+    const hash = key.indexOf("#");
+    if (hash < 0) return null;
+    const section = sections.find(item => item.path === key.slice(0, hash));
+    const range = section?.ranges[key.slice(hash + 1)];
+    if (!range) return null;
+    const parts = [];
+    for (let index = range.start; index < Math.min(range.end, range.start + 4, section.blocks.length); index++) {
+      const block = section.blocks[index];
+      parts.push(block.text || (block.lines || []).join(" ") || "");
+    }
+    let text = parts.filter(Boolean).join(" ¶ ");
+    const escaped = String(label).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`^\\s*[\\[(]?${escaped}[\\])]?[.:]?\\s*`), "").replace(/\s*[↩⏎]︎?\s*$/u, "").trim();
+    return text ? text.slice(0, 1500) : null;
   }
 
   async function readEpub(bytes, inflateRaw) {
@@ -1003,7 +1567,11 @@
     const title = decodeEntities(opf.match(/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i)?.[1] || "").trim();
     const items = new Map();
     for (const tag of opf.match(/<item\b[^>]*>/gi) || []) {
-      items.set(xmlAttribute(tag, "id"), { href: xmlAttribute(tag, "href"), type: xmlAttribute(tag, "media-type") });
+      items.set(xmlAttribute(tag, "id"), {
+        href: xmlAttribute(tag, "href"),
+        type: xmlAttribute(tag, "media-type"),
+        properties: xmlAttribute(tag, "properties")
+      });
     }
     const sections = [];
     for (const tag of opf.match(/<itemref\b[^>]*>/gi) || []) {
@@ -1012,10 +1580,51 @@
       if (!item || !/html|xml/i.test(item.type)) continue;
       const path = resolveZipPath(opfPath, item.href);
       if (!zip.has(path)) continue;
-      const blocks = htmlToBlocks(await zip.text(path));
-      if (blocks.length) sections.push({ blocks });
+      const { blocks, ranges } = htmlToBook(await zip.text(path), path);
+      sections.push({ blocks: linksToContents(blocks), path, ranges });
     }
-    return { title, sections };
+
+    // Contents: the EPUB 3 nav document, else the EPUB 2 NCX.
+    let toc = [];
+    const navItem = [...items.values()].find(item => /\bnav\b/.test(item.properties || ""));
+    if (navItem) {
+      const navPath = resolveZipPath(opfPath, navItem.href);
+      if (zip.has(navPath)) toc = navEntries(await zip.text(navPath), navPath);
+    }
+    if (!toc.length) {
+      const spine = opf.match(/<spine\b[^>]*>/i)?.[0];
+      const ncxItem = items.get(xmlAttribute(spine, "toc")) || [...items.values()].find(item => /ncx/i.test(item.type));
+      if (ncxItem) {
+        const ncxPath = resolveZipPath(opfPath, ncxItem.href);
+        if (zip.has(ncxPath)) toc = ncxEntries(await zip.text(ncxPath), ncxPath);
+      }
+    }
+
+    // Notes: every note marker gets the text its link points to. Notes kept
+    // in files outside the reading order are read from those files and shown
+    // under the text, like .docx footnotes.
+    const markers = sections.flatMap(section => section.blocks.flatMap(block => (block.inline || []).filter(segment => segment.note)));
+    const outside = [];
+    for (const file of new Set(markers.map(segment => segment.note.split("#")[0]))) {
+      if (sections.some(section => section.path === file) || !zip.has(file)) continue;
+      const { blocks, ranges } = htmlToBook(await zip.text(file), file);
+      outside.push({ blocks, path: file, ranges });
+    }
+    const notes = {};
+    for (const segment of markers) {
+      if (notes[segment.note]) continue;
+      const inside = epubNoteText(sections, segment.note, segment.label);
+      if (inside) notes[segment.note] = { label: segment.label, text: inside, anchor: segment.note };
+      else {
+        const text = epubNoteText(outside, segment.note, segment.label);
+        notes[segment.note] = text ? { label: segment.label, text } : { label: segment.label, text: "", anchor: segment.note };
+      }
+    }
+    for (const section of sections) delete section.ranges;
+    const book = { title, sections: sections.filter(section => section.blocks.length) };
+    if (toc.length) book.toc = toc;
+    if (Object.keys(notes).length) book.notes = notes;
+    return book;
   }
 
   return {
@@ -1038,6 +1647,8 @@
     parseInline,
     inlineText,
     parseMarkdown,
+    parseMarkdownBook,
+    headingSlug,
     blocksToText,
     detectDelimiter,
     parseDelimited,
@@ -1050,7 +1661,13 @@
     formatTimestamp,
     readZip,
     docxXmlToBlocks,
+    docxStyles,
+    docxStyleRole,
     htmlToBlocks,
+    htmlToBook,
+    navEntries,
+    ncxEntries,
+    linksToContents,
     readDocx,
     readEpub
   };
