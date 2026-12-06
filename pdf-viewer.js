@@ -826,6 +826,11 @@ function trackPosition() {
       if (top <= line) { current = middle; low = middle + 1; } else high = middle - 1;
     }
     if (!book.rendered) return;
+    // Two pages side by side: the row is read left page first, so name that one.
+    if (current > 0 && document.documentElement.classList.contains("niv-spread")) {
+      const right = sections[current]?.getBoundingClientRect(), left = sections[current - 1]?.getBoundingClientRect();
+      if (right && left && left.width && Math.abs(right.top - left.top) < 2 && left.left < right.left) current -= 1;
+    }
     const label = labelFor(current);
     toolbarPill.setPage(label ? `p. ${label}` : `Page ${current + 1}`);
     showProgress(current, line);

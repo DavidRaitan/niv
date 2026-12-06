@@ -225,3 +225,9 @@ test("a preface set before the contents is its own rail item and holds no chapte
     ["Preface", 0, null], ["Introduction: Old Stones", 0, null], ["Part One", 0, null], ["Chapter 1", 1, "Part One"]
   ]);
 });
+
+test("two pages side by side: the pill names the left page of the row being read", () => {
+  const js = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "pdf-viewer.js"), "utf8");
+  assert.match(js, /classList\.contains\("niv-spread"\)\) \{\s*const right = sections\[current\]/);
+  assert.match(js, /Math\.abs\(right\.top - left\.top\) < 2 && left\.left < right\.left\) current -= 1/);
+});

@@ -74,6 +74,55 @@ test("the control sits in the reader's tool column and keeps the reading place",
   assert.match(js, /class="ts-reset"/);
   assert.match(js, /function keepPlace\(change\)/);
   assert.match(js, /keepPlace\(\(\) => \{ scale = value; setVariable\(value\); \}\)/);
-  assert.match(js, /requestAnimationFrame\(correct\)/);
+  assert.match(js, /requestAnimationFrame\(settle\)/);
   assert.match(js, /data-niv-ignore/, "the control is never read aloud");
+});
+
+// A made-up page: the paragraph at the top gets pushed down a row at a time
+// over the frames after the change (pages above taking their real height).
+function fakeReader({ pushes, userScrollsAt = -1 }) {
+  const frames = [], listeners = {};
+  let scrollY = 5000, extra = 0, frame = 0;
+  const anchor = { isConnected: true, closest: sel => (sel.includes("p") ? anchor : null), getBoundingClientRect: () => ({ top: 300 + extra - (scrollY - 5000), height: 80 }) };
+  const root = { contains: () => true, querySelector: () => null, getBoundingClientRect: () => ({ left: 0, width: 1000 }) };
+  const saved = {};
+  const globals = {
+    document: { querySelector: () => ({ getBoundingClientRect: () => ({ bottom: 68 }) }), getElementById: () => root, elementFromPoint: () => anchor },
+    window: {
+      get scrollY() { return scrollY; },
+      scrollBy: ({ top }) => { scrollY += top; },
+      addEventListener: (name, fn) => { listeners[name] = fn; },
+      removeEventListener: name => { delete listeners[name]; },
+    },
+    requestAnimationFrame: fn => frames.push(fn),
+  };
+  for (const key of Object.keys(globals)) { saved[key] = Object.getOwnPropertyDescriptor(globalThis, key); Object.defineProperty(globalThis, key, { value: globals[key], configurable: true, writable: true }); }
+  const run = () => {
+    while (frames.length && frame < 200) {
+      if (frame < pushes.length) extra += pushes[frame];
+      if (frame === userScrollsAt) listeners.wheel?.();
+      frame++;
+      frames.shift()();
+    }
+    for (; frame < pushes.length; frame++) extra += pushes[frame]; // the page keeps moving after we stop
+    for (const key of Object.keys(saved)) saved[key] ? Object.defineProperty(globalThis, key, saved[key]) : delete globalThis[key];
+    return { top: anchor.getBoundingClientRect().top, listeners: Object.keys(listeners).length };
+  };
+  return { run };
+}
+
+test("keeping the place: the text stays put while the pages above settle over several frames", () => {
+  const reader = fakeReader({ pushes: [0, 56, 56, 140, 56, 28] });
+  size.keepPlace(() => {});
+  const result = reader.run();
+  assert.equal(result.top, 300, "the paragraph ends where it started, not a screen lower");
+  assert.equal(result.listeners, 0, "the scroll watchers are removed once it settles");
+});
+
+test("keeping the place: a reader who scrolls on their own wins", () => {
+  const reader = fakeReader({ pushes: [0, 56, 0, 200, 200], userScrollsAt: 2 });
+  size.keepPlace(() => {});
+  const result = reader.run();
+  assert.notEqual(result.top, 300, "no more corrections after the wheel");
+  assert.equal(result.listeners, 0);
 });

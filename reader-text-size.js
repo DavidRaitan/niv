@@ -67,15 +67,32 @@
     const fraction = before.top < top && before.height ? (top - before.top) / before.height : 0;
     const offset = before.top < top ? 0 : before.top - top;
     const correct = () => {
-      if (!anchor.isConnected) return;
+      if (!anchor.isConnected) return 0;
       const after = anchor.getBoundingClientRect();
       const delta = after.top + fraction * after.height - offset - top;
       if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
+      return Math.abs(delta);
     };
     change();
     correct();
-    // Pages above come back into layout as the view moves: check once more.
-    requestAnimationFrame(correct);
+    // Pages above (content-visibility: auto) take their real height a row at
+    // a time over the next frames, which pushed the text down by a screen in
+    // the two-page view. Keep correcting each frame until nothing has moved
+    // for 4 frames (at most 1.5 s), and stop at once if the reader scrolls.
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"];
+    let still = 0, stopped = false;
+    const stop = () => { stopped = true; };
+    const startedAt = performance.now();
+    for (const name of events) window.addEventListener(name, stop, { passive: true, capture: true });
+    const settle = () => {
+      still = correct() > 1 ? 0 : still + 1;
+      if (stopped || !anchor.isConnected || still >= 4 || performance.now() - startedAt > 1500) {
+        for (const name of events) window.removeEventListener(name, stop, { capture: true });
+        return;
+      }
+      requestAnimationFrame(settle);
+    };
+    requestAnimationFrame(settle);
   }
 
   function start() {
@@ -211,5 +228,5 @@
     else build();
   }
 
-  return { KEY, SPREAD_KEY, DEFAULT, STEPS, normalize, step, label, start };
+  return { KEY, SPREAD_KEY, DEFAULT, STEPS, normalize, step, label, start, keepPlace };
 });
