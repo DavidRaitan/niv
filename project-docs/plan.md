@@ -1,3 +1,4 @@
+- 2026-12-06 status: v1.10 pushed (5e68cc3): book reader (pdf-book.js, contents, rail, notes, page labels, no freeze), language stickiness + real sentence ends, Ask in full (niv-ask Worker 96df66a3). 310 tests pass. NOT yet tried in David's real Chrome: test the 18-item checklist there (book open speed, Play, headers, page labels, contents, images, blank pages, title page, footnotes, rail, fonts, Spanish "sin", sentence stops, page-break joins, Ask x2, Plum/Strength/Reset, toolbar icon). Open: Paneah gpt-4.1-nano fix (needs David's OK to deploy), other Mac: re-enter Ask code + Update to 1.10, player ideas 1-5 awaiting pick, player/panel dark design, Hebrew pdf.js missing spaces/reversed brackets, audiobook export before all pages load gets partial text, PDF resume spots reset once (fingerprint key).
 ---
 name: plan
 description: Current status of Niv, open bugs from real-Chrome tests, agent branches in flight, and next steps. Read first when resuming work.
