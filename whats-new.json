@@ -1,5 +1,6 @@
 {
   "1.4": "Updates take one click now: press Update when it shows here.",
   "1.5": "Ask is faster and answers more questions a day: it now reads only the parts of the document your question is about.",
-  "1.6": "New versions show up as soon as you open Niv, instead of up to a day later."
+  "1.6": "New versions show up as soon as you open Niv, instead of up to a day later.",
+  "1.7": "Ask can now use your own OpenAI, Claude or OpenRouter key, and PDFs that won't load show a clear way out."
 }
