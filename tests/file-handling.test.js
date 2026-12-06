@@ -139,3 +139,12 @@ test("viewer pages load the formats module and the shared player", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
   assert.match(readme, /Allow access to file URLs/);
 });
+
+test("reader titles follow the file name's direction so RTL names keep their start", () => {
+  for (const [file, id] of [["pdf-viewer.html", "pdf-title"], ["file-viewer.html", "file-title"]]) {
+    const html = fs.readFileSync(path.join(root, file), "utf8");
+    assert.match(html, new RegExp(`id="${id}" dir="auto"`));
+  }
+  const theme = fs.readFileSync(path.join(root, "reader-theme.css"), "utf8");
+  assert.match(theme, /#file-title, #pdf-title \{[^}]*text-overflow: ellipsis/);
+});

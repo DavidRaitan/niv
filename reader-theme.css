@@ -64,6 +64,8 @@ body {
   letter-spacing: -.01em;
   color: var(--reader-ink) !important;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* dir="auto": a Hebrew or Arabic name keeps its start and the … cuts its end. */
+  text-align: left;
 }
 #file-status, #pdf-status {
   font-size: 12px !important;
