@@ -134,3 +134,20 @@ test("ligatures lost as U+0000 are rebuilt right in common words, rare ones incl
   const wrong = words.filter(word => T.repairLigatures(word.replace(/ffi|ffl|ff|fi|fl/g, "\u0000")) !== word);
   assert.deepEqual(wrong, []);
 });
+
+test("right-to-left lines: words keep their spaces and mirrored brackets turn back", () => {
+  // Why: Hebrew words come leftwards, so the gap before each word was read
+  // as negative and words ran together; brackets stored as drawn read ")…(".
+  const item = (str, x, width, y = 700) => ({ str, transform: [12, 0, 0, 12, x, y], width, height: 12, dir: "rtl" });
+  const [line] = T.textItemsToLines([item("פרק", 470, 20), item("ב", 455, 8), item(":", 451, 3), item("גן", 430, 14), item("ירוק", 400, 26)]);
+  assert.equal(line.text, "פרק ב: גן ירוק");
+  const page = T.textItemsToLines([
+    item("ספר", 470, 20, 700), item(")", 462, 4, 700), item("חלק", 442, 20, 700), item("(", 438, 4, 700),
+    item("שיר", 470, 20, 680), item(")", 462, 4, 680), item("שני", 442, 20, 680), item("(", 438, 4, 680),
+    item("Latin (kept)", 100, 60, 660)
+  ].map(entry => entry.str.startsWith("Latin") ? { ...entry, dir: "ltr" } : entry), { markers: true });
+  assert.deepEqual(page.map(entry => entry.text), ["ספר (חלק)", "שיר (שני)", "Latin (kept)"]);
+  // A page whose brackets already read the right way is left alone.
+  const fine = T.textItemsToLines([item("ספר (חלק) טוב", 400, 90)], { markers: true });
+  assert.equal(fine[0].text, "ספר (חלק) טוב");
+});

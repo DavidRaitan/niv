@@ -118,8 +118,39 @@
     currentLine.y = 0;
     currentLine.height = 0;
     currentLine.lastXEnd = null;
+    currentLine.lastX = null;
     currentLine.xEnd = null;
     currentLine.markerOnly = false;
+  }
+
+  // Right-to-left text. Some Hebrew PDFs store brackets as drawn, so the
+  // text reads ")חלק א'(": an opening bracket where one closes. Where a
+  // page's right-to-left lines mostly read inside out, their brackets are
+  // swapped back. Left-to-right lines are never touched.
+  const RTL_LETTER = /[\u0590-\u05FF\u0600-\u06FF\uFB1D-\uFDFF]/gu;
+  const LTR_LETTER = /[A-Za-z\u00C0-\u024F]/g;
+  const isRtlLine = text => (text.match(RTL_LETTER) || []).length > (text.match(LTR_LETTER) || []).length;
+  const MIRROR = { "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{" };
+  function goesNegative(text, open) {
+    let depth = 0;
+    for (const char of text) {
+      if (!(char in MIRROR)) continue;
+      depth += open.includes(char) ? 1 : -1;
+      if (depth < 0) return true;
+    }
+    return false;
+  }
+  function mirrorRtlBrackets(lines) {
+    let inside = 0, outside = 0;
+    const rtl = lines.filter(line => /[()[\]{}]/.test(line.text) && isRtlLine(line.text));
+    for (const line of rtl) {
+      const wrong = goesNegative(line.text, "([{"), right = goesNegative(line.text, ")]}");
+      if (wrong && !right) inside++;
+      else if (right && !wrong) outside++;
+    }
+    if (inside <= outside) return lines;
+    for (const line of rtl) line.text = line.text.replace(/[()[\]{}]/g, char => MIRROR[char]);
+    return lines;
   }
 
   // A small raised number or symbol: a note marker, not a line of its own.
@@ -191,13 +222,19 @@
           currentLine.height = height;
         } else {
           const previousText = currentLine.parts[currentLine.parts.length - 1];
-          const gap = currentLine.lastXEnd == null ? 0 : x - currentLine.lastXEnd;
-          const startsWithPunctuation = /^[,.;:!?%)\]}]/.test(text);
+          let gap = currentLine.lastXEnd == null ? 0 : x - currentLine.lastXEnd;
+          // Right-to-left words come leftwards: the gap is on the other side.
+          const width = Math.max(0, Number(item.width) || 0);
+          const leftwards = gap < 0 && currentLine.lastX != null && x + width <= currentLine.lastX + 0.5;
+          if (leftwards) gap = currentLine.lastX - (x + width);
+          // (Leftwards, a bracket may be drawn mirrored: the gap decides.)
+          const startsWithPunctuation = (leftwards ? /^[,.;:!?%]/ : /^[,.;:!?%)\]}]/).test(text);
           const needsSpace = !/\s$/.test(previousText) && !startsWithPunctuation && gap > Math.max(1, height * 0.08);
           if (needsSpace) currentLine.parts.push(" ");
           currentLine.height = Math.max(currentLine.height, height);
         }
         currentLine.parts.push(text);
+        currentLine.lastX = x;
         currentLine.lastXEnd = x + Math.max(0, Number(item.width) || 0);
         if (options.markers) currentLine.xEnd = Math.max(currentLine.xEnd ?? 0, currentLine.lastXEnd);
       }
@@ -206,7 +243,7 @@
     }
 
     finishLine(lines, currentLine);
-    return lines;
+    return mirrorRtlBrackets(lines);
   }
 
   // Endings that are never words on their own, so "effec tive" can only be one
