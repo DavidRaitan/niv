@@ -396,6 +396,17 @@ body {
   box-shadow: 0 0 0 1px var(--reader-line);
 }
 .pdf-book .pdf-figure-page img { width: min(100%, 520px) !important; }
+.pdf-book .pdf-figure-image { line-height: 0; }
+.pdf-book .pdf-page .pdf-figure p.pdf-caption {
+  max-width: 34em;
+  margin: .6em auto 0;
+  color: var(--reader-muted);
+  font-size: .86em;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: pretty;
+}
+.pdf-book .pdf-page .pdf-figure p.pdf-caption:first-child { margin: 0 auto .6em; }
 
 /* Section rail: one short line per section on the left edge. */
 .pdf-rail {

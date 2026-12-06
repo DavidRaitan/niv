@@ -406,14 +406,19 @@ async function addFigures(section) {
       crop.getContext("2d").drawImage(canvas, x, y, width, height, 0, 0, width, height);
       const blob = await new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.88));
       if (!blob) continue;
-      const figure = ignored(create("figure", whole ? "pdf-figure pdf-figure-page" : "pdf-figure"));
+      // The picture is not read aloud; its caption, moved in with it, is.
+      const figure = create("figure", whole ? "pdf-figure pdf-figure-page" : "pdf-figure");
+      const frame = ignored(create("div", "pdf-figure-image"));
       const image = create("img");
       image.alt = whole ? `Page ${labelFor(index) || index + 1}` : `Illustration on page ${labelFor(index) || index + 1}`;
+      image.decoding = "async";
       image.src = URL.createObjectURL(blob);
       image.style.aspectRatio = `${width} / ${height}`;
-      image.style.width = `${Math.min(100, ((box.x2 - box.x1) / base.width) * 100 * 1.25).toFixed(1)}%`;
-      figure.append(image);
-      placeFigure(section, figure, box.y2);
+      if (!whole) image.style.width = Book.figureWidth(box.x2 - box.x1);
+      frame.append(image);
+      figure.append(frame);
+      placeFigure(section, figure, box);
+      if (!whole && addCaption(figure, box)) textChanged();
     }
     if (whole) section.classList.remove("pdf-blank");
     // An ebook often opens with two pictures and no text: the cover, then a
@@ -455,10 +460,39 @@ function mergeBoxes(boxes) {
 }
 
 // In reading order: before the first block that starts below the picture.
-function placeFigure(section, figure, top) {
+function placeFigure(section, figure, box) {
   const after = [...section.children].find(child =>
-    child.classList.contains("pdf-notes") || (typeof child.nivTop === "number" && child.nivTop < top - 2));
+    child.classList.contains("pdf-notes") || (typeof child.nivTop === "number" && child.nivTop < box.y2 - 2));
   section.insertBefore(figure, after || null);
+}
+
+// Keep the caption with its picture: the paragraph right below it, or a
+// labelled one ("Table 2") right above it.
+function addCaption(figure, box) {
+  const fits = (element, gap, label = "") => element?.tagName === "P" && typeof element.nivTop === "number" && !element.closest(".pdf-figure") &&
+    Book.isCaption(label + (element.nivText || element.textContent), { gap, size: element.nivSize, body: book.body });
+  // The caption may sit a few lines down in reading order (a running head
+  // or page number can land between), so look at the next few paragraphs.
+  let caption = null;
+  for (let element = figure.nextElementSibling, step = 0; element && step < 4 && !caption; element = element.nextElementSibling, step++) {
+    if (fits(element, box.y1 - element.nivTop)) caption = element;
+  }
+  const above = figure.previousElementSibling;
+  if (!caption && above?.tagName === "P" && /^\S+\s*[\dIVXLא-ת]/u.test(above.textContent.trim()) &&
+    fits(above, above.nivTop - box.y2 - (above.nivSize || 0) * 1.4)) caption = above;
+  if (!caption || caption === book.lastParagraph) return false;
+  // A bare number label ("2.", "Fig. 3") is often its own line: take the
+  // caption line right under it too.
+  const follower = caption === above ? null : caption.nextElementSibling;
+  caption.classList.add("pdf-caption");
+  if (caption === above) figure.prepend(caption);
+  else figure.append(caption);
+  if (follower && follower !== book.lastParagraph && Book.isCaptionLabel(caption.textContent) &&
+    fits(follower, caption.nivTop - follower.nivTop - (caption.nivSize || 0), /^[\dIVXLא-ת]/u.test(caption.textContent.trim()) ? "Figure " + caption.textContent.trim() + " " : caption.textContent.trim() + " ")) {
+    caption.append(" ", ...follower.childNodes);
+    follower.remove();
+  }
+  return true;
 }
 
 /* ---------- Sections: outline, contents, chapters ---------- */

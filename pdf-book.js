@@ -470,7 +470,32 @@
     return "text";
   }
 
+  // A picture's caption: the line just below it (or a labelled line just
+  // above it). Labelled ("Figure 3", "Table 2", "איור 4") or, unlabelled,
+  // short and set smaller than the body text. gap is in PDF points.
+  const CAPTION_LABEL = /^(?:fig(?:ure)?s?\.?|tab(?:le)?\.?|map|plate|chart|diagram|graph|illustration|photo(?:graph)?|image|exhibit|source|איור|תמונה|מפה|טבלה|תרשים|גרף|figura|tabla|mapa|gráfico|grafico|ilustración|lámina|abb(?:ildung)?\.?|karte|tableau|carte)\s*[\dIVXLא-ת][\dIVXL.:\-–—)]*(?=\s|$|[.:\-–—])/iu;
+  function isCaption(text, { gap = 0, size = 0, body = 0 } = {}) {
+    const value = plain(text);
+    if (!value || value.length > 400 || gap < -6 || gap > Math.max(40, size * 3)) return false;
+    if (CAPTION_LABEL.test(value)) return true;
+    return value.length <= 160 && gap <= Math.max(18, size * 1.6) && body > 0 && size > 0 && size <= body * 0.92;
+  }
+
+  // A caption line that is only its label: "2.", "Fig. 3", "Table IV:".
+  function isCaptionLabel(text) {
+    const value = plain(text);
+    return value.length <= 16 && (/^[\dIVXLא-ת]{1,4}[.:)]?$/u.test(value) || CAPTION_LABEL.test(value) && !/\s\S+\s+\S/u.test(value));
+  }
+
+  // How wide to show a picture, in CSS: its printed width (points to CSS
+  // pixels), never less than a readable minimum, never past the column.
+  function figureWidth(widthPoints) {
+    const natural = Math.round(Math.max(0, widthPoints) * 96 / 72);
+    return `clamp(min(100%, 300px), ${natural}px, 100%)`;
+  }
+
   return {
+    isCaption, isCaptionLabel, figureWidth,
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
     isContentsPage, parseContents, footnoteStart, splitNotes, parseEndnotes, sameSection, markerRuns, resolveEndnote,
     pageKind, blockKind, plain, isFinePrint, finePrintScore, repeatsTitle, parseUnnumberedContents
