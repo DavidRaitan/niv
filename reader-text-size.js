@@ -89,7 +89,10 @@
     try { scale = normalize(localStorage.getItem(KEY)); } catch {}
     setVariable(scale);
     let spread = false;
-    try { spread = localStorage.getItem(SPREAD_KEY) === "1"; } catch {}
+    // Two-page spread is for the PDF reader only (the file reader shares
+    // its #niv-pdf-document root but lays out its own sheets).
+    const pdfReader = /pdf-viewer\.html$/.test(location.pathname);
+    try { spread = pdfReader && localStorage.getItem(SPREAD_KEY) === "1"; } catch {}
     html.classList.toggle("niv-spread", spread);
     function applySpread(value, save) {
       value = value === true;
@@ -164,6 +167,7 @@
       // Two pages only makes sense for the PDF book.
       const spreadButton = panel.querySelector(".ts-spread");
       if (!document.getElementById("niv-pdf-document")) spreadButton.remove();
+      else if (!pdfReader) spreadButton.remove();
       else spreadButton.addEventListener("click", () => applySpread(!spread, true));
 
       const place = () => {
