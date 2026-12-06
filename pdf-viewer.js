@@ -579,8 +579,22 @@ function sectionEntries() {
   if (book.outline.length >= 2 && !(outlineChapters < 6 && resolved.length >= 3 * Math.max(outlineChapters, 1))) {
     return book.outline.map((entry, order) => ({ ...entry, order })).sort((a, b) => a.index - b.index || a.order - b.order);
   }
-  if (resolved.length >= 2) return resolved;
+  if (resolved.length >= 2) return withFrontMatter(resolved);
   return book.chapters.map(entry => ({ title: entry.title, index: entry.index, level: 0 }));
+}
+
+// A preface or introduction set before the contents page (or before the
+// first entry it lists) is a section of the rail, not a chapter opening.
+const FRONT_TITLE = /^(?:preface|foreword|introduction|prologue|acknowledge?ments|author'?s note|a note to the reader|הקדמה|הקדמת המחבר|מבוא|פתח דבר|דברי פתיחה|prólogo|prefacio|introducción|presentación|préface|avant-propos)$/iu;
+function withFrontMatter(entries) {
+  const first = Math.min(...entries.map(entry => entry.index));
+  const listed = new Set(entries.map(entry => titleKey(entry.title)));
+  const front = book.chapters
+    .filter(chapter => chapter.index < first && chapter.index !== book.contentsIndex && !listed.has(titleKey(chapter.title)) &&
+      FRONT_TITLE.test(Book.plain(chapter.title).replace(/[\s.:]+$/u, "")))
+    .filter((chapter, position, all) => all.findIndex(other => other.index === chapter.index) === position)
+    .map(chapter => ({ title: chapter.title, index: chapter.index, level: 0, front: true }));
+  return front.length ? [...front, ...entries] : entries;
 }
 
 // A contents entry with no page number, once its page is found.
@@ -616,7 +630,7 @@ function chapterStarts() {
   let underPart = false;
   const front = book.contentsIndex;
   for (const entry of sectionEntries()) {
-    if (entry.index < 0 || entry.heading || entry.index <= front || FRONT_MATTER.test(Book.plain(entry.title))) continue;
+    if (entry.index < 0 || entry.heading || entry.front || entry.index <= front || FRONT_MATTER.test(Book.plain(entry.title))) continue;
     if (!entry.level) { underPart = PART_TITLE.test(entry.title); starts.set(entry.index, starts.get(entry.index) || entry.title); }
     else if (underPart && entry.level === 1 && !starts.has(entry.index)) starts.set(entry.index, entry.title);
   }

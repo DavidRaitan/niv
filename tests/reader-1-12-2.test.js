@@ -210,3 +210,18 @@ test("running heads that OCR spaced differently on each page are still heads", (
   // Notes at the foot that read alike are never taken for a running foot.
   assert.ok(found.every(result => !result.furniture.has(3) && !result.furniture.has(4)));
 });
+
+test("a preface set before the contents is its own rail item and holds no chapters", () => {
+  // Why: the preface before the contents page was missing from the rail; once
+  // added, the first listed entry (set indented like the chapters) hung under it.
+  const R = require("../reader-book.js");
+  const items = R.railItems([
+    { title: "Preface", index: 2, level: 0, front: true },
+    { title: "Introduction: Old Stones", index: 6, level: 1 },
+    { title: "Part One", index: 10, level: 0 },
+    { title: "Chapter 1", index: 11, level: 1 }
+  ]);
+  assert.deepEqual(items.map(item => [item.title, item.level, item.parent?.title ?? null]), [
+    ["Preface", 0, null], ["Introduction: Old Stones", 0, null], ["Part One", 0, null], ["Chapter 1", 1, "Part One"]
+  ]);
+});

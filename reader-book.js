@@ -40,7 +40,8 @@
     for (const entry of list) {
       // A sub-entry with no chapter above it stands as a chapter.
       const level = entry.level && parent ? 1 : 0;
-      if (!level) parent = entry;
+      // Front matter added ahead of the contents (a preface) holds nothing.
+      if (!level) parent = entry.front ? null : entry;
       items.push({ ...entry, level, parent: level ? parent : null });
     }
     if (!done || items.some(item => item.level) || !headings.length) return items;
