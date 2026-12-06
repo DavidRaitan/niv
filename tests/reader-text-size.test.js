@@ -40,7 +40,7 @@ test("both readers apply the saved size in <head>, before the first paint", () =
   }
   const js = read("reader-text-size.js");
   assert.match(js, /localStorage\.getItem\(KEY\)/, "synchronous mirror for the first paint");
-  assert.match(js, /chrome\.storage\.local\.get\(KEY\)/, "chrome.storage.local is the source of truth");
+  assert.match(js, /chrome\.storage\.local\.get\(\[KEY, SPREAD_KEY\]\)/, "chrome.storage.local is the source of truth");
   assert.match(js, /--niv-text-scale/);
 });
 

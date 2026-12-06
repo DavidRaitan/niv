@@ -559,3 +559,129 @@ html:has(.pdf-book) { scroll-padding-top: 76px; }
   100% { background: transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .pdf-flash { animation-duration: .01s; } }
+
+/* ---------- 1.11: pages, chapter openings, fine print, progress ---------- */
+
+/* Each PDF page is marked by a faint line, so the page breaks show. */
+.pdf-document.pdf-book > .pdf-page + .pdf-page:not(.pdf-chapter-start, .pdf-blank) {
+  border-top: 1px solid color-mix(in srgb, var(--reader-line) 60%, transparent) !important;
+}
+/* A chapter ends its sheet; the next chapter opens a new one, with room
+   above the title and a short accent rule. */
+.pdf-document.pdf-book > .pdf-page.pdf-chapter-end {
+  padding-bottom: 64px !important;
+  border-bottom: 1px solid var(--reader-line) !important;
+  border-radius: 0 0 14px 14px !important;
+}
+.pdf-document.pdf-book > .pdf-page.pdf-chapter-start {
+  margin-top: 36px !important;
+  padding-top: max(64px, 11vh) !important;
+  border-top: 1px solid var(--reader-line) !important;
+  border-radius: 14px 14px 0 0 !important;
+}
+.pdf-book .pdf-page.pdf-chapter-start::before,
+.pdf-book .pdf-title-page + .pdf-page.pdf-chapter-start::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 3px;
+  margin: 0 0 1.6em;
+  border-radius: 3px;
+  background: var(--reader-accent);
+  opacity: .75;
+}
+.pdf-book .pdf-page.pdf-chapter-start[dir="rtl"]::before,
+.pdf-book .pdf-page.pdf-chapter-start:has(> [dir="rtl"]:nth-child(2))::before { margin-inline-start: auto; }
+.pdf-book .pdf-chapter-start > h2.pdf-chapter:first-of-type { margin-top: 0; }
+.pdf-document.pdf-book > .pdf-page.pdf-chapter-start.pdf-chapter-end { border-radius: 14px !important; }
+.pdf-book .pdf-title-page.pdf-chapter-start::before { margin-inline: auto; }
+/* A title set in body size in the PDF still opens the chapter clearly. */
+.pdf-book .pdf-page.pdf-chapter-start .pdf-chapter-title,
+.pdf-book .pdf-page p.pdf-chapter-title {
+  margin: 0 0 1.1em;
+  font: 600 1.75em/1.18 var(--book-text);
+  letter-spacing: -.015em;
+  color: var(--reader-ink);
+  text-indent: 0;
+  text-wrap: balance;
+}
+
+/* Copyright, ISBN and printing lines: small, muted, not read aloud. */
+.pdf-document.pdf-book > .pdf-page.pdf-fine-print { padding-block: 28px !important; }
+.pdf-book .pdf-page.pdf-fine-print p {
+  margin: 0 0 .5em;
+  color: var(--reader-muted);
+  font: .72em/1.5 var(--reader-ui);
+  text-indent: 0;
+}
+/* A half-title repeated by the full title page right after it. */
+.pdf-document.pdf-book > .pdf-page.pdf-repeat { display: none; }
+
+/* Contents lines with no printed page number. */
+.pdf-book .pdf-toc-unnumbered .pdf-toc-page:empty::after { content: "›"; opacity: .5; }
+
+/* Progress in the chapter: the pill says pages left, a slim line under
+   the toolbar fills as the chapter goes. */
+.pdf-page-pill .pdf-pill-left { color: var(--reader-muted); font-weight: 450; }
+@media (max-width: 680px) { .pdf-page-pill .pdf-pill-left { display: none; } }
+.pdf-progress {
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pdf-progress[hidden] { display: none; }
+.pdf-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--reader-accent);
+  opacity: .55;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 220ms cubic-bezier(.32,.72,0,1);
+}
+[dir="rtl"] .pdf-progress > span { transform-origin: 100% 50%; }
+@media (prefers-reduced-motion: reduce) { .pdf-progress > span { transition: none; } }
+@media print { .pdf-progress { display: none; } }
+
+/* Two-page view (Aa menu, wide windows only): pages side by side as
+   separate sheets; a chapter always starts on the left. */
+@media (min-width: 1180px) {
+  html.niv-spread .pdf-document.pdf-book {
+    display: grid;
+    /* Two pages when both fit at a readable measure, else one (a narrow
+       window, the sidebar open, or very large text). */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(25 * var(--niv-text-size, 17px) + 104px)), 1fr));
+    justify-content: center;
+    align-items: start;
+    gap: 22px 26px;
+  }
+  /* Clear of the section rail on the left and the tool column on the right. */
+  /* Never more than two pages: the spare width becomes margin. */
+  html.niv-spread .pdf-document.pdf-book { --spread-w: calc(2 * (31.5 * var(--niv-text-size, 17px) + 104px) + 26px); }
+  html.niv-spread body:not(.notes-open) .pdf-document.pdf-book {
+    padding-left: max(52px, calc((100% - var(--spread-w)) / 2)) !important;
+    padding-right: max(76px, calc((100% - var(--spread-w)) / 2)) !important;
+  }
+  html.niv-spread body.notes-open .pdf-document.pdf-book {
+    padding-left: max(52px, calc(100% - var(--niv-notes-w, 360px) - 32px - var(--spread-w))) !important;
+  }
+  html.niv-spread .pdf-document.pdf-book > .pdf-page {
+    width: auto;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 44px 52px 52px !important;
+    border: 1px solid var(--reader-line) !important;
+    border-radius: 12px !important;
+  }
+  html.niv-spread .pdf-document.pdf-book > .pdf-page.pdf-chapter-start { grid-column: 1; padding-top: max(64px, 9vh) !important; }
+  html.niv-spread .pdf-document.pdf-book > .pdf-page.pdf-generated-contents,
+  html.niv-spread .pdf-document.pdf-book > .pdf-page.pdf-title-page { grid-column: 1; }
+  html.niv-spread .pdf-book .pdf-page-number,
+  html.niv-spread .pdf-book .pdf-page-break { inset-inline-start: 10px; width: 34px; }
+  html.niv-spread .pdf-book .pdf-title-page + .pdf-page:not(.pdf-blank, .pdf-title-page, .pdf-chapter-start)::before { display: none; }
+}
+.pdf-book .pdf-toc-part { margin-top: .7em; }
+.pdf-book .pdf-toc-part .pdf-toc-title { font-weight: 600; letter-spacing: .01em; }
+.pdf-book .pdf-continued > .pdf-page-number { visibility: hidden; }

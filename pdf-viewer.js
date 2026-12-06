@@ -145,21 +145,49 @@ function renderPage(index, furniture) {
 
   const kind = Book.pageKind(kept, page, book.body);
   const contents = kind !== "blank" && Book.isContentsPage(kept, book.wasContents);
+  const total = book.pdf?.numPages || book.pages.length;
+  // Copyright pages and the like: front matter (or an ebook's last pages).
+  const finePrint = !contents && kind !== "blank" && (index < 30 || index >= total - 6) &&
+    Book.isFinePrint(kept.map(line => line.text));
   book.wasContents = contents;
   if (contents) renderContents(section, kept, index);
   else if (kind === "blank") section.classList.add("pdf-blank", "pdf-pending");
-  else if (kind === "title") renderTitlePage(section, kept);
+  else if (finePrint) renderFinePrint(section, kept);
+  else if (kind === "title") renderTitlePage(section, kept, index);
   else renderBody(section, kept, page, index);
-  if (kind !== "body" || contents) book.lastParagraph = null;
-  section.nivKind = contents ? "contents" : kind;
+  if (kind !== "body" || contents || finePrint) book.lastParagraph = null;
+  section.nivKind = contents ? "contents" : finePrint ? "fine-print" : kind;
 
   documentRoot.append(section);
   figureObserver?.observe(section);
   textChanged();
 }
 
-function renderTitlePage(section, lines) {
+// Small, muted and never read aloud (data-niv-ignore).
+function renderFinePrint(section, lines) {
+  section.classList.add("pdf-fine-print");
+  for (const block of linesToBlocks(lines)) {
+    const line = ignored(create("p"));
+    appendText(line, block.text, -1);
+    if (isMostlyRtl(block.text)) line.dir = "rtl";
+    section.append(line);
+  }
+}
+
+function renderTitlePage(section, lines, index) {
   section.classList.add("pdf-title-page");
+  // A half-title just before the full title page says the same thing again:
+  // keep the fuller page only.
+  const text = lines.map(line => line.text).join(" ");
+  section.nivTitleText = text;
+  for (let back = index - 1; back >= Math.max(0, index - 3); back--) {
+    const earlier = book.sections[back];
+    if (earlier?.nivKind === "title" && !earlier.classList.contains("pdf-repeat") && Book.repeatsTitle(earlier.nivTitleText, text)) {
+      earlier.classList.add("pdf-repeat");
+      earlier.dataset.nivIgnore = "";
+      break;
+    }
+  }
   for (const block of linesToBlocks(lines)) {
     const ratio = book.body ? block.size / book.body : 1;
     const line = create("p", "pdf-title-line");
@@ -183,6 +211,8 @@ function renderBody(section, lines, page, index) {
       const joined = joinAcrossPages(book.lastParagraph.nivText, block.text);
       if (joined) {
         continueParagraph(book.lastParagraph, block.text, joined.hyphen, index);
+        // The page number already sits where the page breaks, in the paragraph.
+        section.classList.add("pdf-continued");
         return;
       }
     }
@@ -246,13 +276,25 @@ function renderContents(section, lines, index) {
   const list = ignored(create("ol", "pdf-toc"));
   for (const entry of entries) {
     book.contents.push(entry);
-    const item = create("li", entry.level ? "pdf-toc-sub" : "");
+    const item = create("li", entry.level ? "pdf-toc-sub" : entry.part ? "pdf-toc-part" : "");
     const link = create("a");
     link.href = "#";
-    link.append(create("span", "pdf-toc-title", entry.title), create("span", "pdf-toc-leader"), create("span", "pdf-toc-page", entry.page));
+    const pageText = create("span", "pdf-toc-page", entry.page || "");
+    link.append(create("span", "pdf-toc-title", entry.title), create("span", "pdf-toc-leader"), pageText);
+    if (!entry.page) {
+      link.classList.add("pdf-toc-unnumbered");
+      link.nivFill = () => {
+        const index = indexForTitle(entry.title);
+        if (index >= 0) pageText.textContent = labelFor(index) || String(index + 1);
+        return index >= 0;
+      };
+      unnumberedLinks.push(link);
+    }
     link.addEventListener("click", event => {
       event.preventDefault();
-      const index = Book.findBookPage(entry.page, book.labels);
+      let index = entry.page ? Book.findBookPage(entry.page, book.labels) : indexForTitle(entry.title);
+      // A folded-away page: show the one it repeats.
+      while (index > 0 && book.sections[index]?.classList.contains("pdf-repeat")) index--;
       if (index >= 0) goToTitle(entry.title, index);
     });
     if (isMostlyRtl(entry.title)) item.dir = "rtl";
@@ -262,6 +304,54 @@ function renderContents(section, lines, index) {
   section.append(list);
   book.lastParagraph = null;
   updateSections();
+}
+
+// A contents line with no page number is found by its title: the PDF
+// outline first, then the chapter titles seen so far.
+const unnumberedLinks = [];
+function indexForTitle(title) {
+  const want = titleKey(title);
+  if (want.length < 3) return -1;
+  for (const list of [book.outline, book.chapters]) {
+    const hit = list.find(entry => {
+      const have = titleKey(entry.title);
+      return have.length >= 3 && (have === want || (Math.min(have.length, want.length) >= 6 && (have.startsWith(want) || want.startsWith(have))));
+    });
+    if (hit) return hit.index;
+  }
+  return /^(?:cover|front cover|cubierta|portada|כריכה)$/iu.test(Book.plain(title)) ? 0 : -1;
+}
+function fillUnnumberedLinks() {
+  for (let i = unnumberedLinks.length - 1; i >= 0; i--) if (unnumberedLinks[i].nivFill()) unnumberedLinks.splice(i, 1);
+}
+
+// No contents page in the book, but the PDF has an outline: show it as a
+// clickable contents list before the book begins.
+let generatedContents = null;
+function addOutlineContents() {
+  if (generatedContents || book.contentsIndex >= 0 || book.contents.length) return;
+  const entries = book.outline.filter(entry => entry.level <= 1);
+  if (entries.length < 3) return;
+  const begin = beginningIndex();
+  const before = book.sections[begin > 0 ? begin : 0];
+  if (!before) return;
+  const section = ignored(create("section", "pdf-page pdf-contents-page pdf-generated-contents"));
+  section.append(create("h2", "pdf-chapter", "Contents"));
+  const list = create("ol", "pdf-toc");
+  for (const entry of entries) {
+    const item = create("li", entry.level ? "pdf-toc-sub" : "");
+    const link = create("a");
+    link.href = "#";
+    link.append(create("span", "pdf-toc-title", entry.title), create("span", "pdf-toc-leader"),
+      create("span", "pdf-toc-page", labelFor(entry.index) || String(entry.index + 1)));
+    link.addEventListener("click", event => { event.preventDefault(); goToTitle(entry.title, entry.index); });
+    if (isMostlyRtl(entry.title)) item.dir = "rtl";
+    item.append(link);
+    list.append(item);
+  }
+  section.append(list);
+  documentRoot.insertBefore(section, before);
+  generatedContents = section;
 }
 
 function noteId(pageIndex, label) {
@@ -356,9 +446,32 @@ async function addFigures(section) {
       placeFigure(section, figure, box.y2);
     }
     if (whole) section.classList.remove("pdf-blank");
+    // An ebook often opens with two pictures and no text: the cover, then a
+    // picture of the printed title page, so the title shows twice. A
+    // mostly-white picture page right after the cover picture, before any
+    // text, is that title page: fold it away.
+    if (whole && blank && index > 0 && index <= 3 &&
+        book.sections.slice(0, index).every(other => other.nivKind === "blank" && (other.querySelector(".pdf-figure-page") || other.classList.contains("pdf-repeat"))) &&
+        mostlyPaper(canvas)) {
+      section.classList.add("pdf-repeat");
+      section.dataset.nivIgnore = "";
+    }
   } finally {
     page.cleanup();
   }
+}
+
+// True when at least 85% of a page picture is blank paper.
+function mostlyPaper(canvas) {
+  const small = document.createElement("canvas");
+  small.width = 24;
+  small.height = 32;
+  const context = small.getContext("2d", { willReadFrequently: true });
+  context.drawImage(canvas, 0, 0, 24, 32);
+  const pixels = context.getImageData(0, 0, 24, 32).data;
+  let paper = 0;
+  for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) > 225) paper++;
+  return paper / (pixels.length / 4) >= 0.85;
 }
 
 function mergeBoxes(boxes) {
@@ -430,7 +543,56 @@ function updateSections() {
   requestAnimationFrame(() => {
     sectionsQueued = false;
     renderRail();
+    fillUnnumberedLinks();
+    markChapterStarts();
   });
+}
+
+/* ---------- Chapters start on a new page ---------- */
+
+// Chapter openings: top-level sections, the chapters inside a "Part", and
+// the large chapter titles found in the text. Each starts a new sheet.
+const PART_TITLE = /^(?:part|book|parte|partie|teil)\b|^חלק/iu;
+// Front matter listed in an outline is not a chapter opening.
+const FRONT_MATTER = /^(?:cover|front cover|title(?: page)?|half[- ]title|copyright|dedication|epigraph|contents|table of contents|also by|praise(?: for\b.*)?|other books|about the (?:author|publisher)|cubierta|portada|índice|תוכן(?: העניינים)?|שער|הקדשה)$/iu;
+let chapterList = [];
+const markedStarts = new Set();
+function chapterStarts() {
+  const starts = new Map();
+  let underPart = false;
+  const front = book.contentsIndex;
+  for (const entry of sectionEntries()) {
+    if (entry.index < 0 || entry.heading || entry.index <= front || FRONT_MATTER.test(Book.plain(entry.title))) continue;
+    if (!entry.level) { underPart = PART_TITLE.test(entry.title); starts.set(entry.index, starts.get(entry.index) || entry.title); }
+    else if (underPart && entry.level === 1 && !starts.has(entry.index)) starts.set(entry.index, entry.title);
+  }
+  for (const chapter of book.chapters) if (chapter.index > front && !starts.has(chapter.index)) starts.set(chapter.index, chapter.title);
+  return [...starts].map(([index, title]) => ({ index, title })).sort((a, b) => a.index - b.index);
+}
+function markChapterStarts() {
+  chapterList = chapterStarts();
+  // The contents page can turn up after an early guess: undo marks that no
+  // longer open a chapter.
+  const wanted = new Set(chapterList.map(entry => entry.index));
+  for (const index of markedStarts) {
+    if (wanted.has(index)) continue;
+    markedStarts.delete(index);
+    book.sections[index]?.classList.remove("pdf-chapter-start");
+    book.sections[index - 1]?.classList.remove("pdf-chapter-end");
+    book.sections[index]?.querySelector(".pdf-chapter-title")?.classList.remove("pdf-chapter-title");
+  }
+  for (const { index, title } of chapterList) {
+    if (markedStarts.has(index) || index >= book.rendered || index <= 0) continue;
+    const section = book.sections[index];
+    if (!section) continue;
+    markedStarts.add(index);
+    section.classList.add("pdf-chapter-start");
+    book.sections[index - 1]?.classList.add("pdf-chapter-end");
+    // A chapter title set in body size still opens the chapter clearly.
+    const heading = section.querySelector(":scope > h2.pdf-chapter, :scope > .pdf-title-line") || findTitle(title, index);
+    if (heading && heading.closest(".pdf-page") === section && !heading.matches("h2.pdf-chapter, .pdf-title-line")) heading.classList.add("pdf-chapter-title");
+  }
+  trackPosition();
 }
 
 const rail = ignored(create("nav", "pdf-rail"));
@@ -598,8 +760,43 @@ pill.id = "pdf-page-pill";
 pill.setAttribute("aria-haspopup", "dialog");
 pill.setAttribute("aria-expanded", "false");
 pill.title = "Go to a page or section";
-pill.textContent = "Pages";
+const pillPage = create("span", "pdf-pill-page", "Pages");
+const pillLeft = create("span", "pdf-pill-left");
+pill.append(pillPage, pillLeft);
 actions?.prepend(pill);
+// Where you are in the chapter: a slim line under the toolbar, and the
+// pages left beside the page number.
+const progress = ignored(create("div", "pdf-progress"));
+progress.setAttribute("aria-hidden", "true");
+progress.hidden = true;
+progress.append(create("span"));
+(document.querySelector(".pdf-toolbar") || document.body).append(progress);
+let progressKey = "";
+function showProgress(current, line) {
+  let at = -1;
+  for (let i = 0; i < chapterList.length && chapterList[i].index <= current; i++) at = i;
+  const chapter = chapterList[at];
+  const total = book.pdf?.numPages || book.rendered;
+  if (!chapter || (!chapterList[at + 1] && !book.done)) {
+    if (progressKey) { progressKey = ""; pillLeft.textContent = ""; progress.hidden = true; pill.title = "Go to a page or section"; }
+    return;
+  }
+  const end = chapterList[at + 1]?.index ?? total;
+  const span = Math.max(1, end - chapter.index);
+  const section = book.sections[current];
+  const box = section?.getBoundingClientRect();
+  const within = box && box.height ? Math.min(1, Math.max(0, (line - box.top) / box.height)) : 0;
+  const fraction = Math.min(1, (current - chapter.index + within) / span);
+  const left = Math.max(0, end - current - 1);
+  const percent = Math.round(fraction * 100);
+  const key = `${chapter.index}:${left}:${percent}`;
+  if (key === progressKey) return;
+  progressKey = key;
+  progress.hidden = false;
+  progress.firstChild.style.transform = `scaleX(${fraction.toFixed(3)})`;
+  pillLeft.textContent = left ? ` · ${left} left` : " · last page";
+  pill.title = `${chapter.title} · ${percent}% · ${left ? `${left} page${left === 1 ? "" : "s"} left in this chapter` : "last page of this chapter"}`;
+}
 
 const menu = ignored(create("div", "pdf-goto"));
 menu.hidden = true;
@@ -631,7 +828,7 @@ function setMenu(open) {
     const rect = pill.getBoundingClientRect();
     menu.style.top = `${Math.round(rect.bottom + 8)}px`;
     menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`;
-    contentsButton.hidden = contentsIndex() < 0;
+    contentsButton.hidden = contentsIndex() < 0 && !generatedContents;
     gotoInput.value = "";
     gotoInput.focus();
   }
@@ -659,7 +856,11 @@ gotoForm.addEventListener("submit", event => {
   setMenu(false);
 });
 beginningButton.addEventListener("click", () => { setMenu(false); goToPage(beginningIndex()); });
-contentsButton.addEventListener("click", () => { setMenu(false); goToPage(contentsIndex()); });
+contentsButton.addEventListener("click", () => {
+  setMenu(false);
+  if (contentsIndex() < 0 && generatedContents) goToElement(generatedContents);
+  else goToPage(contentsIndex());
+});
 
 function renderMenuSections() {
   menuSections.replaceChildren(...railEntries.filter(entry => !entry.heading).map(entry => {
@@ -687,12 +888,15 @@ function trackPosition() {
     let low = 0, high = book.rendered - 1, current = 0;
     while (low <= high) {
       const middle = (low + high) >> 1;
-      const top = (book.anchors[middle] || sections[middle])?.getBoundingClientRect().top ?? Infinity;
+      // A folded-away page starts where the next one does.
+      const element = sections[middle]?.classList.contains("pdf-repeat") ? sections[middle + 1] : book.anchors[middle] || sections[middle];
+      const top = element?.getBoundingClientRect().top ?? Infinity;
       if (top <= line) { current = middle; low = middle + 1; } else high = middle - 1;
     }
     if (!book.rendered) return;
     const label = labelFor(current);
-    pill.textContent = label ? `p. ${label}` : `Page ${current + 1}`;
+    pillPage.textContent = label ? `p. ${label}` : `Page ${current + 1}`;
+    showProgress(current, line);
     let active = -1, chapter = -1;
     railEntries.forEach((entry, position) => {
       if (entry.index > current) {
@@ -1019,6 +1223,7 @@ async function loadPdf() {
 
     await renderDocument(pdf);
     book.done = true;
+    addOutlineContents();
     updateSections();
     statusElement.textContent = `PDF · ${pdf.numPages} page${pdf.numPages === 1 ? "" : "s"}`;
     setDocumentState("ready");

@@ -4,6 +4,8 @@
 // chrome.storage.local (nivReaderTextSize) and mirrored in localStorage so it
 // is applied before the first paint. The control is "Aa" in the floating tool
 // column (the reader's side menu). Cmd/Ctrl +/- stay Chrome's zoom.
+// The same panel holds the PDF reader's two-page view (nivReaderSpread,
+// class niv-spread on <html>, wide windows only; one column is the default).
 (function (root, factory) {
   "use strict";
   const api = factory();
@@ -15,6 +17,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
   const KEY = "nivReaderTextSize";
+  const SPREAD_KEY = "nivReaderSpread";
   const DEFAULT = 1;
   // 1 = 17px book text. One step up (1.12) is the old 19px.
   const STEPS = [0.82, 0.9, 1, 1.12, 1.25, 1.4];
@@ -85,6 +88,20 @@
     const remember = value => { try { localStorage.setItem(KEY, String(value)); } catch {} };
     try { scale = normalize(localStorage.getItem(KEY)); } catch {}
     setVariable(scale);
+    let spread = false;
+    try { spread = localStorage.getItem(SPREAD_KEY) === "1"; } catch {}
+    html.classList.toggle("niv-spread", spread);
+    function applySpread(value, save) {
+      value = value === true;
+      if (value !== spread) {
+        keepPlace(() => { spread = value; html.classList.toggle("niv-spread", value); });
+        try { value ? localStorage.setItem(SPREAD_KEY, "1") : localStorage.removeItem(SPREAD_KEY); } catch {}
+      }
+      ui?.update();
+      if (save && globalThis.chrome?.storage?.local) {
+        (value ? chrome.storage.local.set({ [SPREAD_KEY]: true }) : chrome.storage.local.remove(SPREAD_KEY)).catch?.(() => {});
+      }
+    }
 
     let ui = null;
     function apply(value, save) {
@@ -101,13 +118,15 @@
     }
 
     if (globalThis.chrome?.storage?.local) {
-      chrome.storage.local.get(KEY).then(stored => {
+      chrome.storage.local.get([KEY, SPREAD_KEY]).then(stored => {
         const value = normalize(stored?.[KEY]);
         remember(value);
         apply(value, false);
+        applySpread(stored?.[SPREAD_KEY] === true, false);
       }).catch(() => {});
       chrome.storage.onChanged?.addListener((changes, area) => {
         if (area === "local" && changes[KEY]) apply(changes[KEY].newValue, false);
+        if (area === "local" && changes[SPREAD_KEY]) applySpread(changes[SPREAD_KEY].newValue === true, false);
       });
     }
 
@@ -135,10 +154,17 @@
         <button type="button" class="ts-smaller" aria-label="Smaller text" title="Smaller text">A<span aria-hidden="true">−</span></button>
         <output class="ts-value" aria-live="polite">100%</output>
         <button type="button" class="ts-bigger" aria-label="Bigger text" title="Bigger text">A<span aria-hidden="true">+</span></button>
+        <button type="button" class="ts-spread" aria-pressed="false" title="Two pages side by side (wide windows)">
+          <svg viewBox="0 0 20 16" width="18" height="15" aria-hidden="true"><rect x="1.5" y="1.5" width="7.5" height="13" rx="1.5"/><rect x="11" y="1.5" width="7.5" height="13" rx="1.5"/></svg>
+          <span>Two pages</span></button>
         <button type="button" class="ts-reset" title="Back to the normal size">Reset</button>`;
       document.body.append(panel);
       const smaller = panel.querySelector(".ts-smaller"), bigger = panel.querySelector(".ts-bigger");
       const value = panel.querySelector(".ts-value"), reset = panel.querySelector(".ts-reset");
+      // Two pages only makes sense for the PDF book.
+      const spreadButton = panel.querySelector(".ts-spread");
+      if (!document.getElementById("niv-pdf-document")) spreadButton.remove();
+      else spreadButton.addEventListener("click", () => applySpread(!spread, true));
 
       const place = () => {
         const dockBox = dock.getBoundingClientRect(), buttonBox = button.getBoundingClientRect();
@@ -172,6 +198,7 @@
           smaller.disabled = scale === STEPS[0];
           bigger.disabled = scale === STEPS[STEPS.length - 1];
           reset.disabled = scale === DEFAULT;
+          spreadButton.setAttribute("aria-pressed", String(spread));
         }
       };
       ui.update();
@@ -180,5 +207,5 @@
     else build();
   }
 
-  return { KEY, DEFAULT, STEPS, normalize, step, label, start };
+  return { KEY, SPREAD_KEY, DEFAULT, STEPS, normalize, step, label, start };
 });

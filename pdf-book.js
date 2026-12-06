@@ -198,13 +198,50 @@
     if (!texts.length) return false;
     const titled = texts.slice(0, 4).some(text => CONTENTS_TITLE.test(text));
     const entries = texts.filter(text => entryOf(text)).length;
-    if (titled) return entries >= 2;
-    return entries >= 4 && entries >= texts.length * (previousWasContents ? 0.35 : 0.5);
+    if (titled) return entries >= 2 || (texts.length >= 4 && contentsLines(texts.slice(1)) >= (texts.length - 1) * 0.8);
+    if (entries >= 4 && entries >= texts.length * (previousWasContents ? 0.35 : 0.5)) return true;
+    // An ebook's contents often print no page numbers: a second page of short
+    // chapter lines right after a contents page still belongs to it.
+    const average = texts.join("").length / texts.length;
+    return previousWasContents && texts.length >= 3 && average <= 46 && contentsLines(texts) >= texts.length * 0.85;
   }
+
+  // Lines that read like contents entries: numbered, a chapter word, or short.
+  const CHAPTER_START = /^(?:(?:part|chapter|book|section|appendix|epilogue|prologue|introduction|preface|foreword|afterword|conclusion|notes|index|bibliography|acknowledg\p{L}*|glossary|capítulo|parte|apéndice|chapitre|kapitel)\b|פרק|חלק|מבוא|הקדמה|פתיחה|סיכום|נספח|מפתח|\d{1,3}[.:)]?\s|[ivxlc]{1,6}[.:)]\s)/iu;
+  // A short line counts only if it starts like a title (a capital, a digit,
+  // or a script with no case such as Hebrew) and does not run on (a comma or
+  // hyphen at the end): short lines of prose start in lower case.
+  const titleLike = text => text.length <= 48 && /^[\p{Lu}\p{N}\p{Lo}"“‘'(]/u.test(text) && !/[,;\-–]$/.test(text);
+  const contentsLines = texts => texts.filter(text => entryOf(text) || CHAPTER_START.test(text) || titleLike(text)).length;
 
   // Entries of a contents page: [{ title, page, level }]. A title that wraps
   // onto two lines is joined with the line that carries its number.
   function parseContents(lines) {
+    const numbered = parseNumberedContents(lines);
+    return numbered.length >= 2 ? numbered : parseUnnumberedContents(lines);
+  }
+
+  // Contents with no page numbers (most ebooks): one entry per line, a line
+  // that starts in lower case continues the title above. The viewer links
+  // each one by its title (PDF outline, then chapter titles).
+  function parseUnnumberedContents(lines) {
+    const usable = (lines || []).filter(line => plain(line.text));
+    const left = Math.min(...usable.map(line => line.x || 0));
+    const entries = [];
+    for (const line of usable) {
+      const text = plain(line.text);
+      if (CONTENTS_TITLE.test(text) || /^(?:page|עמוד|página)$/iu.test(text) || !/\p{L}/u.test(text) || text.length > 160) continue;
+      const last = entries[entries.length - 1];
+      if (last && /^\p{Ll}/u.test(text) && !/[.:!?]$/.test(last.title)) { last.title = `${last.title} ${text}`; continue; }
+      // A "Part" line heads its chapters, however it is indented.
+      const part = /^(?:part|book|parte|partie|teil)\b|^חלק/iu.test(text);
+      const level = !part && (line.x || 0) - left > (line.height || 10) * 1.2 ? 1 : 0;
+      entries.push({ title: text.replace(CONTENTS_PREFIX, ""), page: null, level, part });
+    }
+    return entries;
+  }
+
+  function parseNumberedContents(lines) {
     const entries = [];
     let pending = [];
     const usable = (lines || []).filter(line => plain(line.text));
@@ -232,6 +269,38 @@
       }
     }
     return entries;
+  }
+
+  /* ---------- Front matter ---------- */
+
+  // The copyright page and its kin: set small, never read aloud.
+  const FINE_PRINT = [
+    /©|\(c\)\s*\d{4}|\bcopyright\b|derechos de autor|זכויות היוצרים/iu,
+    /all rights reserved|todos los derechos reservados|tous droits réservés|כל הזכויות שמורות/iu,
+    /\bISBN\b|\bISSN\b|מסת["״]?ב|דאנאקוד/iu,
+    /library of congress|cataloging.in.publication|cataloguing.in.publication|british library|\bCIP\b|catalog record/iu,
+    /printed (?:and bound )?in|impreso en|imprimé en|נדפס ב|הודפס ב/iu,
+    /\bfirst (?:edition|published|printing)|\b(?:second|revised) edition|primera edición|מהדורה (?:ראשונה|שניה|שנייה)|\b10 9 8 7 6 5 4 3 2 1\b|\b1 3 5 7 9 10 8 6 4 2\b|\b2 4 6 8 9 7 5 3 1\b/iu,
+    /\bpublished (?:by|in)\b|\bpublishers?\b|הוצאה לאור|הוצאת|editorial|www\.|https?:\/\//iu,
+    /no part of this (?:book|publication)|without (?:the )?(?:prior )?(?:written )?permission|אין להעתיק|לשכפל|cover (?:design|image|art|photo)|עיצוב עטיפה/iu
+  ];
+  function finePrintScore(texts) {
+    const joined = (texts || []).map(plain).join(" ");
+    return FINE_PRINT.filter(pattern => pattern.test(joined)).length;
+  }
+  function isFinePrint(texts) {
+    const joined = (texts || []).map(plain).join(" ");
+    if (joined.length < 40) return false;
+    const score = finePrintScore(texts);
+    return score >= 3 || (score >= 2 && /©|copyright|all rights reserved|כל הזכויות/iu.test(joined));
+  }
+
+  // A half-title repeats the title page that follows: the earlier one's
+  // words are all at the start of, or inside, the later one.
+  const wordsKey = text => plain(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  function repeatsTitle(earlier, later) {
+    const a = wordsKey(earlier), b = wordsKey(later);
+    return a.length >= 4 && a.length <= 160 && b.length >= a.length && b.includes(a);
   }
 
   /* ---------- Footnotes ---------- */
@@ -404,6 +473,6 @@
   return {
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
     isContentsPage, parseContents, footnoteStart, splitNotes, parseEndnotes, sameSection, markerRuns, resolveEndnote,
-    pageKind, blockKind, plain
+    pageKind, blockKind, plain, isFinePrint, finePrintScore, repeatsTitle, parseUnnumberedContents
   };
 });

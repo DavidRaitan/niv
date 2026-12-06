@@ -777,6 +777,150 @@
   }
   askForm.addEventListener("submit", () => stopDictation(true), true);
 
+  // ---- Select -> note: "Comment on this" / "Save as quote" ----
+  // Selecting text in the book shows a small pill. Both choices add the text
+  // to these notes as a quote with its page; clicking the page tag in the
+  // notes goes back to the text and marks it for a moment.
+  const readerRoot = document.getElementById("niv-pdf-document");
+  const selectPop = document.createElement("div");
+  selectPop.className = "niv-select-pop";
+  selectPop.hidden = true;
+  selectPop.setAttribute("role", "toolbar");
+  selectPop.setAttribute("aria-label", "Selected text");
+  selectPop.dataset.nivIgnore = "";
+  selectPop.innerHTML = `<button type="button" data-act="comment">Comment on this</button><button type="button" data-act="quote">Save as quote</button>`;
+  document.body.append(selectPop);
+  let picked = null;
+
+  function selectionInReader() {
+    const selection = getSelection();
+    if (!readerRoot || !selection || selection.isCollapsed || !selection.rangeCount) return null;
+    const range = selection.getRangeAt(0);
+    if (!readerRoot.contains(range.commonAncestorContainer)) return null;
+    const text = selection.toString().replace(/\s+/g, " ").trim();
+    if (text.length < 2) return null;
+    const start = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const page = start?.closest("[data-page-number]");
+    return {
+      text: text.slice(0, 4000),
+      page: page?.dataset.pageNumber || "",
+      label: page ? (page.dataset.bookPage || page.dataset.pageNumber) : "",
+      box: range.getBoundingClientRect()
+    };
+  }
+  function hideSelectPop() { selectPop.hidden = true; picked = null; }
+  function showSelectPop() {
+    picked = selectionInReader();
+    if (!picked || !picked.box.width) { hideSelectPop(); return; }
+    selectPop.hidden = false;
+    const width = selectPop.offsetWidth, height = selectPop.offsetHeight;
+    const left = Math.max(8, Math.min(innerWidth - width - 8, picked.box.left + picked.box.width / 2 - width / 2));
+    const above = picked.box.top - height - 10;
+    selectPop.style.left = `${Math.round(left)}px`;
+    selectPop.style.top = `${Math.round(above > 64 ? above : picked.box.bottom + 10)}px`;
+  }
+  document.addEventListener("mouseup", event => {
+    if (selectPop.contains(event.target)) return;
+    setTimeout(showSelectPop, 0);
+  });
+  document.addEventListener("keyup", event => { if (event.shiftKey || event.key === "Shift") showSelectPop(); });
+  document.addEventListener("pointerdown", event => { if (!selectPop.contains(event.target)) hideSelectPop(); }, true);
+  document.addEventListener("keydown", event => { if (event.key === "Escape" && !selectPop.hidden) hideSelectPop(); });
+  window.addEventListener("scroll", () => { if (!selectPop.hidden) hideSelectPop(); }, { passive: true });
+  selectPop.addEventListener("pointerdown", event => event.preventDefault());
+
+  function addQuote({ text, page, label }, comment) {
+    const quote = document.createElement("blockquote");
+    quote.textContent = `${text} `;
+    const source = document.createElement("span");
+    source.className = "note-src";
+    source.contentEditable = "false";
+    source.dataset.quote = text.slice(0, 160);
+    if (page) source.dataset.page = page;
+    source.textContent = label ? `p. ${label}` : "Go to text";
+    source.title = "Go back to this passage";
+    quote.append(source);
+    const after = document.createElement("p");
+    after.append(document.createElement("br"));
+    // Start a fresh line when the note ends in text.
+    const last = area.lastElementChild;
+    if (last && last.matches("p") && !last.textContent.trim()) last.remove();
+    area.append(quote, after);
+    countWords();
+    clearTimeout(saveTimer);
+    save().catch(() => notice("Could not save. Check Chrome storage."));
+    if (comment) {
+      selectTab("notes");
+      show(true);
+      const caret = document.createRange();
+      caret.setStart(after, 0);
+      caret.collapse(true);
+      area.focus({ preventScroll: true });
+      getSelection().removeAllRanges();
+      getSelection().addRange(caret);
+      after.scrollIntoView({ block: "nearest" });
+    } else {
+      getSelection()?.removeAllRanges();
+      toggle.classList.add("quote-saved");
+      setTimeout(() => toggle.classList.remove("quote-saved"), 900);
+    }
+  }
+  selectPop.addEventListener("click", event => {
+    const button = event.target.closest("button[data-act]");
+    if (!button || !picked) return;
+    const chosen = picked;
+    hideSelectPop();
+    addQuote(chosen, button.dataset.act === "comment");
+  });
+
+  // Find the quoted words again, on their page first, and mark them.
+  function findQuote(scope, quote) {
+    const want = quote.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!scope || want.length < 2) return null;
+    const nodes = [], starts = [];
+    let flat = "";
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+      acceptNode: node => node.parentElement?.closest("[data-niv-ignore]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    const map = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      nodes.push(node); starts.push(flat.length);
+      const value = node.nodeValue;
+      for (let i = 0; i < value.length; i++) {
+        const space = /\s/.test(value[i]);
+        if (space && (flat.endsWith(" ") || !flat)) continue;
+        flat += space ? " " : value[i];
+        map.push([node, i]);
+      }
+      if (flat && !flat.endsWith(" ")) { flat += " "; map.push([node, value.length]); }
+    }
+    const at = flat.indexOf(want);
+    if (at < 0) return null;
+    const range = document.createRange();
+    const [startNode, startOffset] = map[at];
+    const [endNode, endOffset] = map[at + want.length - 1];
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, Math.min(endNode.nodeValue.length, endOffset + 1));
+    return range;
+  }
+  let quoteTimer = 0;
+  area.addEventListener("click", event => {
+    const source = event.target.closest(".note-src");
+    if (!source || !readerRoot) return;
+    event.preventDefault();
+    const quote = source.dataset.quote || source.closest("blockquote")?.textContent || "";
+    const page = source.dataset.page && readerRoot.querySelector(`[data-page-number="${CSS.escape(source.dataset.page)}"]`);
+    const range = findQuote(page, quote) || findQuote(page?.nextElementSibling, quote) || findQuote(readerRoot, quote);
+    const target = range ? (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement) : page;
+    if (!target) { notice("That passage is not in this document."); return; }
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+    if (range && globalThis.CSS?.highlights && globalThis.Highlight) {
+      CSS.highlights.set("niv-quote", new Highlight(range));
+      clearTimeout(quoteTimer);
+      quoteTimer = setTimeout(() => CSS.highlights.delete("niv-quote"), 2600);
+    }
+  });
+
   load().catch(() => {});
   chrome.storage.local.get(OPEN_KEY).then(value => { if (value[OPEN_KEY]) show(true, false); }).catch(() => {});
 })();

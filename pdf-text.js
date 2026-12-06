@@ -15,7 +15,43 @@
   }
 
   function normalizeFragment(value) {
-    return cleanSpaces(value).replace(/\s+/g, " ").trim();
+    return repairLigatures(cleanSpaces(value)).replace(/\s+/g, " ").trim();
+  }
+
+  // Ligatures. Real ligature characters (ﬁ ﬂ ﬀ ﬃ ﬄ) become plain letters. Fonts
+  // with no Unicode map for their ligature glyphs reach pdf.js as U+0000
+  // ("Scienti\0c"); which ligature it was is lost, so it is rebuilt from the
+  // spelling around it:
+  //  - at the end of a word it is "ff" (off, staff);
+  //  - after the Latin prefixes that double the f (a-, e-, o-, su-, di-:
+  //    affect, effort, office, sufficient, different) it is "ff", or "ffi"
+  //    before c, r, x, n, d (office, affirm, diffident), or "ffl" before u
+  //    after a-/e- (affluent);
+  //  - otherwise "fl" before a vowel (reflect, influence, conflict) and "fi"
+  //    before a consonant (scientific, definition, confident), with "fi"
+  //    also in field, fierce, fiery.
+  const LIGATURE_CHARS = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
+  const DOUBLING_PREFIX = /^(?:a|e|o|su|di)$/i;
+  function guessLigature(before, after) {
+    const next = after.charAt(0).toLowerCase();
+    if (!next || !/\p{L}/u.test(next)) return "ff";
+    if (DOUBLING_PREFIX.test(before)) {
+      if (/[crxnd]/.test(next)) return "ffi";
+      if (next === "u" && /^[ae]$/i.test(before) && /^u[ex]/i.test(after)) return "ffl";
+      return "ff";
+    }
+    if (/^e(?:ld|nd|rc|ry|f)/i.test(after)) return "fi";
+    return /[aeiouy]/.test(next) ? "fl" : "fi";
+  }
+  function repairLigatures(text) {
+    if (!text) return "";
+    let out = text.replace(/[ﬀ-ﬆ]/g, char => LIGATURE_CHARS[char]);
+    if (out.indexOf("\u0000") < 0) return out;
+    out = out.replace(/(\p{L}*)\u0000(\p{L}*)/gu, (match, before, after) => {
+      if (!before && !after) return "";
+      return `${before}${guessLigature(before, after)}${after}`;
+    });
+    return out.replace(/\u0000/g, "");
   }
 
   // One glyph per token: wide tracking that pdf.js turned into spaces.
@@ -343,5 +379,5 @@
       (/\p{Ll}/u.test(clean) || /[֐-׿]/u.test(clean));
   }
 
-  return { MARK_OPEN, MARK_CLOSE, dropMarkerEchoes, joinAcrossPages, normalizeFragment, collapseLetterSpacing, textItemsToLines, linesToBlocks, linesToParagraphs, headingIndexes, repairWords, findRunningParagraphs, looksLikeProse };
+  return { MARK_OPEN, MARK_CLOSE, repairLigatures, dropMarkerEchoes, joinAcrossPages, normalizeFragment, collapseLetterSpacing, textItemsToLines, linesToBlocks, linesToParagraphs, headingIndexes, repairWords, findRunningParagraphs, looksLikeProse };
 });

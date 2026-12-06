@@ -657,3 +657,34 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
   color: var(--reader-accent) !important; font: 600 10px/1 var(--reader-ui); text-decoration: none;
 }
 .ask-cite:hover { background: var(--reader-accent); color: var(--reader-on-accent) !important; }
+/* 1.11: two-page view toggle in the Aa pill (PDF reader, wide windows). */
+.niv-text-size .ts-spread { border-radius: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-left: 1px solid var(--reader-line); color: var(--reader-muted); font: 500 12.5px var(--reader-ui); white-space: nowrap; }
+.niv-text-size .ts-spread svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.niv-text-size .ts-spread[aria-pressed="true"] { color: var(--reader-accent); }
+.niv-text-size .ts-spread[aria-pressed="true"] svg { fill: color-mix(in srgb, var(--reader-accent) 16%, transparent); }
+@media (max-width: 1179px) { .niv-text-size .ts-spread { display: none; } }
+/* 1.11: select text in the book -> a small pill to quote it into the notes. */
+.niv-select-pop {
+  position: fixed; z-index: 30; display: flex; gap: 2px; padding: 4px;
+  border-radius: 14px; background: color-mix(in srgb, var(--reader-paper) 88%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .14), inset 0 0 0 .5px var(--reader-line);
+  animation: niv-ts-in 140ms cubic-bezier(.32,.72,0,1);
+}
+.niv-select-pop[hidden] { display: none; }
+.niv-select-pop button {
+  height: 30px; padding: 0 11px; border: 0; border-radius: 10px; background: none; cursor: pointer;
+  color: var(--reader-ink); font: 500 12.5px var(--reader-ui); white-space: nowrap;
+}
+.niv-select-pop button:hover, .niv-select-pop button:focus-visible { background: var(--reader-line); outline: none; }
+.niv-select-pop button[data-act="comment"] { color: var(--reader-accent); }
+.notes-text .note-src {
+  display: inline-block; margin-inline-start: 4px; padding: 0 7px; border-radius: 8px;
+  background: var(--reader-line); color: var(--reader-muted); cursor: pointer;
+  font: 500 11.5px/1.7 var(--reader-ui); font-style: normal; user-select: none;
+}
+.notes-text .note-src:hover { color: var(--reader-accent); }
+.sidebar-toggle.quote-saved { color: var(--reader-accent) !important; }
+::highlight(niv-quote) { background-color: color-mix(in srgb, var(--reader-accent) 28%, transparent); }
+@media print { .niv-select-pop { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .niv-select-pop { animation: none; } }
