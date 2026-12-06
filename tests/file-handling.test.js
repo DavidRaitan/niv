@@ -142,7 +142,7 @@ test("toolbar click opens a local JSON file in the viewer", async () => {
 test("viewer pages load the formats module and the shared player", () => {
   const html = fs.readFileSync(path.join(root, "file-viewer.html"), "utf8");
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(scripts, ["file-formats.js", "pdf-text.js", "file-viewer.js", "language-utils.js", "reading-geometry.js", "follow-controller.js", "tts-player.js", "reader-notes.js", "reader-search.js", "edge-voice.js", "audiobook.js"]);
+  assert.deepEqual(scripts, ["accent.js", "file-formats.js", "pdf-text.js", "file-viewer.js", "language-utils.js", "reading-geometry.js", "follow-controller.js", "tts-player.js", "reader-notes.js", "reader-search.js", "edge-voice.js", "audiobook.js"]);
   assert.match(html, /id="niv-pdf-document"/);
   assert.match(html, /data-niv-document-state="loading"/);
   const pdfHtml = fs.readFileSync(path.join(root, "pdf-viewer.html"), "utf8");

@@ -1,7 +1,7 @@
 ---
 name: plan
 description: Current status of Niv, open bugs from real-Chrome tests, agent branches in flight, and next steps. Read first when resuming work.
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 ## Must know: status (2026-12-03, evening)
@@ -43,3 +43,4 @@ All confirmed fixed live: AI Mode bold-word paragraphs, Claude ▶ click, list-i
 - 2026-12-05: Shared Ask Worker deployed and ASK_SHARED_URL set (a51220d); a wrong code is refused (401). For David only, with his own code, which he sets himself as the NIV_CODES secret (never written to files).
 - 2026-12-05: David set NIV_CODES himself. All AI calls now go through the AI Gateway `ai-budget` ($20/day spend limit, 4d4a0c2); a live test call was counted and priced there. Still to confirm: David's own Ask on a PDF with his code (Gemma 4 live reply). Next if he wants to share Ask: per-code daily caps.
 - v1.7 (2026-12-06): design review built (player buttons accessible 62b35a1, RTL titles 84af626, PDF error page + auto-open setting 4cec730, hover ▶ strength/color 4ef228f, Ask settings code-first 429d2f5, own API key for OpenAI/Claude/OpenRouter 50fc7a5). Tests 243. Waiting on David: pick an accent color and whether to use the bolder icon (previews only). Not yet tried in real Chrome or against live providers.
+- v1.8 (2026-12-06): Settings → Color (accent.js, 6 swatches, Graphite default) colors the player, highlight, ▶, panel, Settings, update page, readers and NEW badge; the ▶ color row is merged into it. Tests 252. Preview sheet: scratchpad niv-design/colors-light-dark.png. Waiting on David: make Ink Teal the default? and pick a dark-toolbar icon treatment (preview only). Not yet tried in real Chrome.

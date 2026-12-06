@@ -50,7 +50,9 @@
     const notice = document.createElement("div");
     notice.className = "notice";
     notice.setAttribute("role", "status");
-    shadow.append(style, sentenceLayer, wordLayer, button, notice);
+    // Settings → Color: tts-player.js passes accent.js look() here.
+    const lookStyle = document.createElement("style");
+    shadow.append(style, sentenceLayer, wordLayer, button, notice, lookStyle);
     document.documentElement.append(host);
 
     function key() { return new URLSearchParams(location.search).get("tab") || ""; }
@@ -482,6 +484,10 @@
         if (following) reveal(currentFollowOffset);
       },
       setFollowing(value) { following = !!value; },
+      setLook(look) {
+        lookStyle.textContent = !look || look.id === "graphite" ? "" :
+          `.sentence{background:${look.docsChunk}}.word{background:${look.docsWord};box-shadow:0 0 0 1px ${look.docsWordEdge}}`;
+      },
       returnToReading(offset = currentFollowOffset) {
         following = true;
         currentFollowOffset = Number.isFinite(offset) ? offset : currentFollowOffset;

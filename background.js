@@ -1,4 +1,4 @@
-importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "update-check.js", "ask-passages.js");
+importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "accent.js", "update-check.js", "ask-passages.js");
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";

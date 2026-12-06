@@ -67,17 +67,19 @@ test("player speed and voice are real buttons with spoken names and a focus ring
   assert.match(source, /#niv-tts-speed-label:focus-visible/);
 });
 
-test("read-from-here ▶ keeps today's faded look by default; strength and color only change it when set", () => {
+test("read-from-here ▶ keeps today's faded look by default; strength and Settings color only change it when set", () => {
   const context = vm.createContext({});
   vm.runInContext(declaration("hoverLookCss"), context);
-  assert.equal(vm.runInContext(`hoverLookCss("subtle", "graphite")`, context), "");
-  assert.equal(vm.runInContext(`hoverLookCss(undefined, "nope")`, context), "");
-  const css = vm.runInContext(`hoverLookCss("strong", "plum")`, context);
+  assert.equal(vm.runInContext(`hoverLookCss("subtle", "70, 70, 70")`, context), "");
+  assert.equal(vm.runInContext(`hoverLookCss("nope")`, context), "");
+  const css = vm.runInContext(`hoverLookCss("strong", "107, 63, 160")`, context);
   assert.match(css, /rgba\(107, 63, 160, 0\.88\)/);
   assert.match(css, /\.niv-ai-paragraph-button > span/);
-  // Options swatches use the same colors.
-  const options = fs.readFileSync(require.resolve("../options.js"), "utf8");
-  for (const [, id, rgb] of declaration("hoverLookCss").matchAll(/(\w+): "(\d+, \d+, \d+)"/g)) {
-    assert.match(options, new RegExp(`id: "${id}", label: "\\w+", rgb: "${rgb}"`));
-  }
+  // The ▶ follows Settings → Color (accent.js); there is no separate ▶ color any more.
+  const accent = require("../accent.js");
+  assert.equal(accent.look("graphite").hoverRgb, "70, 70, 70");
+  assert.equal(accent.look("plum").hoverRgb, "107, 63, 160");
+  assert.match(source, /hoverLookCss\(await storage\.get\("nivHoverStrength", "subtle"\), accentLook\.hoverRgb\)/);
+  assert.doesNotMatch(source, /nivHoverColor/);
+  assert.doesNotMatch(fs.readFileSync(require.resolve("../options.js"), "utf8"), /nivHoverColor|HOVER_COLORS/);
 });

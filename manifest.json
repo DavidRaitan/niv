@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Niv",
-  "version": "1.7",
+  "version": "1.8",
   "description": "Niv — pinned text-to-speech reader with smooth sentence-based playback and highlighting",
   "permissions": [
     "activeTab",
@@ -40,6 +40,7 @@
         "docs-reader.js",
         "sites/google-ai.js",
         "sites/chat-sites.js",
+        "accent.js",
         "tts-player.js"
       ],
       "run_at": "document_idle",

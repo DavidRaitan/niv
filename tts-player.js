@@ -724,16 +724,25 @@
   hoverBtn.title = "Read from here onward";
   host.appendChild(hoverBtn);
 
-  // Settings → "Read-from-here ▶": how strong it looks and its color
-  // (nivHoverStrength, nivHoverColor). Subtle + Graphite is the original faded
-  // look and adds no rules. Colors match the swatches in options.js.
+  // Settings → Color (nivAccent, see accent.js) colors the player, the page
+  // highlight and the ▶; Settings → "Read-from-here button" sets how strong the
+  // ▶ looks (nivHoverStrength). Graphite + Subtle is the original look and adds
+  // no rules.
   const lookStyle = document.createElement("style");
   host.appendChild(lookStyle);
+  let accentLook = accentValues("graphite");
+
+  function accentValues(id) {
+    return window.NivAccent?.look(id) || { id: "graphite", chunk: "rgba(156, 163, 175, 0.35)",
+      word: "rgba(55, 65, 81, 0.92)", wordInk: "#fff", hoverRgb: "70, 70, 70" };
+  }
 
   async function loadHoverLook() {
-    lookStyle.textContent = hoverLookCss(
-      await storage.get("nivHoverStrength", "subtle"),
-      await storage.get("nivHoverColor", "graphite"));
+    const accent = await storage.get("nivAccent", "graphite");
+    accentLook = accentValues(accent);
+    lookStyle.textContent = (window.NivAccent?.playerCss(accent) || "") + "\n" +
+      hoverLookCss(await storage.get("nivHoverStrength", "subtle"), accentLook.hoverRgb);
+    docsReader?.setLook?.(accentLook);
   }
   applyUiScale();
 
@@ -858,13 +867,13 @@
     updateVoiceLabel();
   })().catch(reportPlaybackFailure);
 
-  function hoverLookCss(strength, color) {
-    const COLORS = { graphite: "70, 70, 70", plum: "107, 63, 160", teal: "15, 118, 110", amber: "180, 83, 9", rose: "190, 18, 60" };
+  // rgb: "r, g, b" of the accent's light color (accent.js look().hoverRgb).
+  function hoverLookCss(strength, rgb = "70, 70, 70") {
+    const GRAPHITE = "70, 70, 70";
     // [page ▶ at rest, page ▶ under the pointer, AI answer ▶, glyph]
     const STRENGTHS = { subtle: [0.30, 0.55, 0.58, 0.82], medium: [0.60, 0.78, 0.76, 0.95], strong: [0.88, 0.96, 0.92, 1] };
-    const rgb = COLORS[color] || COLORS.graphite;
     const [rest, active, ai, ink] = STRENGTHS[strength] || STRENGTHS.subtle;
-    if (rgb === COLORS.graphite && rest === STRENGTHS.subtle[0]) return "";
+    if (rgb === GRAPHITE && rest === STRENGTHS.subtle[0]) return "";
     return `#niv-tts-hover-button .niv-hover-glyph { background: rgba(${rgb}, ${rest}) !important; color: rgba(255, 255, 255, ${ink}) !important; }
     #niv-tts-hover-button.niv-hover-active .niv-hover-glyph { background: rgba(${rgb}, ${active}) !important; color: #fff !important; }
     .niv-ai-paragraph-button > span { background: rgba(${rgb}, ${ai}) !important; color: rgba(255, 255, 255, ${Math.max(ink, 0.92)}) !important; }`;
@@ -964,7 +973,7 @@
     if (area !== "local") return;
     if (changes.ttsEnabled) setEnabled(!!changes.ttsEnabled.newValue);
     if (changes.ttsAutoRead) setAutoRead(!!changes.ttsAutoRead.newValue);
-    if (changes.nivHoverStrength || changes.nivHoverColor) loadHoverLook().catch(() => {});
+    if (changes.nivHoverStrength || changes.nivAccent) loadHoverLook().catch(() => {});
     if (changes.ttsPos) {
       posFrac = changes.ttsPos.newValue || null;
       if (enabled && !dragging) applyPosition();
@@ -1616,10 +1625,8 @@
       range.setEnd(node, end);
       const mark = document.createElement("mark");
       mark.dataset.nivHighlight = kind;
-      mark.style.backgroundColor = kind === "word"
-        ? "rgba(55, 65, 81, 0.92)"
-        : "rgba(156, 163, 175, 0.35)";
-      mark.style.color = kind === "word" ? "#fff" : "inherit";
+      mark.style.backgroundColor = kind === "word" ? accentLook.word : accentLook.chunk;
+      mark.style.color = kind === "word" ? accentLook.wordInk : "inherit";
       if (kind === "word") mark.style.fontWeight = "700";
       mark.style.borderRadius = kind === "word" ? "3px" : "2px";
       if (kind === "word") mark.style.boxShadow = "0 0 0 1px rgba(17, 24, 39, 0.25)";

@@ -6,6 +6,7 @@
   <title>Niv settings</title>
   <link rel="icon" href="icons/icon32.png">
   <link rel="stylesheet" href="options.css">
+  <script src="accent.js"></script>
 </head>
 <body>
   <main class="settings">
@@ -41,6 +42,13 @@
         </div>
         <div class="row">
           <span class="text">
+            <span class="name">Color</span>
+            <span class="hint">Player, highlight and buttons · <span id="accent-name">Graphite</span></span>
+          </span>
+          <span class="swatches" role="radiogroup" aria-label="Color" id="accent-colors"></span>
+        </div>
+        <div class="row">
+          <span class="text">
             <span class="name">Read-from-here button <span class="look-sample" id="look-sample" aria-hidden="true">▶</span></span>
             <span class="hint">Shows beside a paragraph when you point at it.</span>
           </span>
@@ -50,10 +58,7 @@
             <label><input type="radio" name="hover-strength" value="strong"><span>Strong</span></label>
           </span>
         </div>
-        <div class="row">
-          <span class="name">Button color</span>
-          <span class="swatches" role="radiogroup" aria-label="Button color" id="hover-colors"></span>
-        </div>
+
       </div>
     </section>
 

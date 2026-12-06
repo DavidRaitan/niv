@@ -94,42 +94,38 @@
     showSpeed(speed.value);
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
   };
-  // Read-from-here ▶: strength and color. Same values as hoverLookCss in tts-player.js.
-  const HOVER_COLORS = [
-    { id: "graphite", label: "Graphite", rgb: "70, 70, 70" },
-    { id: "plum", label: "Plum", rgb: "107, 63, 160" },
-    { id: "teal", label: "Teal", rgb: "15, 118, 110" },
-    { id: "amber", label: "Amber", rgb: "180, 83, 9" },
-    { id: "rose", label: "Rose", rgb: "190, 18, 60" }
-  ];
+  // Settings → Color (nivAccent, accent.js) and the read-from-here ▶ strength.
+  // The ▶ takes the same color as the rest of Niv.
   const HOVER_ALPHA = { subtle: 0.30, medium: 0.60, strong: 0.88 };
-  const hoverColors = $("hover-colors"), lookSample = $("look-sample");
-  for (const color of HOVER_COLORS) {
+  const accentColors = $("accent-colors"), accentName = $("accent-name"), lookSample = $("look-sample");
+  for (const color of NivAccent.ACCENTS) {
     const swatch = document.createElement("label");
     swatch.className = "swatch";
     swatch.title = color.label;
-    swatch.style.setProperty("--swatch", `rgb(${color.rgb})`);
+    swatch.style.setProperty("--swatch-light", color.light);
+    swatch.style.setProperty("--swatch-dark", color.dark);
     const input = document.createElement("input");
     input.type = "radio";
-    input.name = "hover-color";
+    input.name = "accent";
     input.value = color.id;
     input.setAttribute("aria-label", color.label);
     swatch.append(input);
-    hoverColors.append(swatch);
+    accentColors.append(swatch);
   }
   const radios = name => [...document.querySelectorAll(`input[name="${name}"]`)];
-  function showHoverLook({ nivHoverStrength = "subtle", nivHoverColor = "graphite" }) {
+  function showLook({ nivHoverStrength = "subtle", nivAccent }) {
     const strength = HOVER_ALPHA[nivHoverStrength] ? nivHoverStrength : "subtle";
-    const color = HOVER_COLORS.find(item => item.id === nivHoverColor) || HOVER_COLORS[0];
+    const color = NivAccent.find(nivAccent);
     radios("hover-strength").forEach(input => { input.checked = input.value === strength; });
-    radios("hover-color").forEach(input => { input.checked = input.value === color.id; });
-    lookSample.style.background = `rgba(${color.rgb}, ${HOVER_ALPHA[strength]})`;
+    radios("accent").forEach(input => { input.checked = input.value === color.id; });
+    accentName.textContent = color.label;
+    lookSample.style.background = `rgba(${NivAccent.rgb(color.light)}, ${HOVER_ALPHA[strength]})`;
   }
-  chrome.storage.local.get(["nivHoverStrength", "nivHoverColor"]).then(showHoverLook);
-  for (const [name, key] of [["hover-strength", "nivHoverStrength"], ["hover-color", "nivHoverColor"]]) {
+  chrome.storage.local.get(["nivHoverStrength", "nivAccent"]).then(showLook);
+  for (const [name, key] of [["hover-strength", "nivHoverStrength"], ["accent", "nivAccent"]]) {
     radios(name).forEach(input => input.addEventListener("change", async () => {
       await chrome.storage.local.set({ [key]: input.value });
-      showHoverLook(await chrome.storage.local.get(["nivHoverStrength", "nivHoverColor"]));
+      showLook(await chrome.storage.local.get(["nivHoverStrength", "nivAccent"]));
     }));
   }
 

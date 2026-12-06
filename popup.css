@@ -1,11 +1,11 @@
 /* Niv's toolbar panel: Apple-style grouped list, system font, light/dark. */
 :root {
   --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
-  --line: rgb(0 0 0 / .08); --accent: #34c759; --press: rgb(0 0 0 / .05);
+  --line: rgb(0 0 0 / .08); --accent: var(--niv-accent, #34c759); --press: rgb(0 0 0 / .05);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #1c1c1e; --card: #2c2c2e; --ink: #f5f5f7; --muted: #98989d; --line: rgb(255 255 255 / .08); --accent: #30d158; --press: rgb(255 255 255 / .06); }
+  :root { --bg: #1c1c1e; --card: #2c2c2e; --ink: #f5f5f7; --muted: #98989d; --line: rgb(255 255 255 / .08); --accent: var(--niv-accent, #30d158); --press: rgb(255 255 255 / .06); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; width: 300px; background: var(--bg); color: var(--ink);
@@ -24,7 +24,7 @@ body { margin: 0; width: 300px; background: var(--bg); color: var(--ink);
 .item:hover { background: var(--press); }
 .item:active { background: var(--line); }
 .chev { color: var(--muted); font-size: 18px; }
-.primary { height: 36px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg);
+.primary { height: 36px; border: 0; border-radius: 10px; background: var(--niv-accent, var(--ink)); color: var(--niv-on-accent, var(--bg));
   font: 600 13px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: transform 100ms ease-out; }
 .primary:active { transform: scale(.97); }
 .primary[hidden] { display: none; }
@@ -32,18 +32,18 @@ body { margin: 0; width: 300px; background: var(--bg); color: var(--ink);
   background: var(--card); box-shadow: 0 0 0 1px var(--line); animation: news-in 260ms cubic-bezier(.32,.72,0,1); }
 .news[hidden] { display: none; }
 .news-text { flex: 1; font-size: 12px; color: var(--muted); }
-.news-text strong { color: var(--ink); font-weight: 600; }
+.news-text strong { color: var(--niv-accent, var(--ink)); font-weight: 600; }
 .news-close { flex: none; width: 22px; height: 22px; margin-top: -2px; border: 0; border-radius: 50%; background: var(--press);
   color: var(--muted); font: 15px/1 system-ui, sans-serif; cursor: pointer; }
 .news-close:hover { background: var(--line); color: var(--ink); }
 @keyframes news-in { from { opacity: 0; transform: translateY(-4px); } }
 .update { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px;
-  background: color-mix(in srgb, #0a84ff 10%, var(--card)); box-shadow: 0 0 0 1px color-mix(in srgb, #0a84ff 22%, transparent); }
+  background: color-mix(in srgb, var(--niv-accent, #0a84ff) 10%, var(--card)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--niv-accent, #0a84ff) 22%, transparent); }
 .update[hidden] { display: none; }
 .update-text { flex: 1; display: grid; gap: 2px; }
 .update-text strong { font-size: 13px; }
 .update-text span { color: var(--muted); font-size: 11.5px; }
-.update-button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: #0a84ff; color: #fff;
+.update-button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--niv-accent, #0a84ff); color: var(--niv-on-accent, #fff);
   font: 600 12px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: transform 100ms ease-out; }
 .update-button:active { transform: scale(.96); }
 .hint { margin: 0 4px; color: var(--muted); font-size: 11.5px; }
@@ -57,7 +57,7 @@ body { margin: 0; width: 300px; background: var(--bg); color: var(--ink);
 .switch.small { width: 36px; height: 22px; }
 .switch.small::after { width: 18px; height: 18px; }
 .switch.small:checked::after { transform: translateX(14px); }
-:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--niv-accent, #0a84ff); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after, .primary, .update-button { transition: none; }
   .news { animation: none; } }
 @media (prefers-contrast: more) { .hero, .group { box-shadow: 0 0 0 1px currentColor; } }
