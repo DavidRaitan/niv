@@ -102,6 +102,7 @@ async function openNativeViewer() {
 }
 
 nativeViewerButton.addEventListener("click", openNativeViewer);
+document.getElementById("pdf-error-open").addEventListener("click", openNativeViewer);
 
 downloadButton.addEventListener("click", () => {
   if (!pdfBytes) return;
@@ -146,10 +147,10 @@ async function loadPdf() {
     document.dispatchEvent(new CustomEvent("niv:document-ready"));
   } catch (error) {
     console.error("Niv PDF reader failed:", error);
-    statusElement.textContent = "Could not prepare this PDF";
+    statusElement.textContent = "Can’t read this PDF";
     errorDetailElement.textContent = originalUrl.startsWith("file:")
-      ? "For a local PDF, open Niv’s extension details, enable ‘Allow access to file URLs,’ then reopen the file."
-      : "The PDF may require a sign-in, contain only scanned images, or use an unsupported format. You can open it in Chrome’s original viewer.";
+      ? "For a file on your computer, turn on “Allow access to file URLs” in Niv’s details in chrome://extensions, then open it again."
+      : "It may be a scanned image or need a sign-in.";
     errorElement.hidden = false;
     document.documentElement.dataset.nivDocumentState = "error";
     document.dispatchEvent(new CustomEvent("niv:document-ready"));

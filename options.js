@@ -12,6 +12,7 @@
 
   const $ = id => document.getElementById(id);
   const autoRead = $("auto-read");
+  const pdfAutoOpen = $("pdf-auto-open");
   const speed = $("speed");
   const speedValue = $("speed-value");
   const voiceRows = $("voice-rows");
@@ -33,12 +34,13 @@
   }
 
   function showSpeed(value) {
-    speedValue.textContent = Number(value).toFixed(2) + "×";
+    speedValue.textContent = Number(Number(value).toFixed(2)) + "×";
   }
 
   async function render() {
-    const settings = await chrome.storage.local.get(["ttsAutoRead", "ttsSpeed", "ttsPreferredVoices"]);
+    const settings = await chrome.storage.local.get(["ttsAutoRead", "nivPdfAutoOpen", "ttsSpeed", "ttsPreferredVoices"]);
     autoRead.checked = !!settings.ttsAutoRead;
+    pdfAutoOpen.checked = settings.nivPdfAutoOpen !== false; // on unless turned off
     speed.value = Number.isFinite(settings.ttsSpeed) ? settings.ttsSpeed : 1;
     showSpeed(speed.value);
 
@@ -87,6 +89,7 @@
   }
 
   autoRead.onchange = () => chrome.storage.local.set({ ttsAutoRead: autoRead.checked });
+  pdfAutoOpen.onchange = () => chrome.storage.local.set({ nivPdfAutoOpen: pdfAutoOpen.checked });
   speed.oninput = () => {
     showSpeed(speed.value);
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
@@ -160,6 +163,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.ttsAutoRead) autoRead.checked = !!changes.ttsAutoRead.newValue;
+    if (changes.nivPdfAutoOpen) pdfAutoOpen.checked = changes.nivPdfAutoOpen.newValue !== false;
     if (changes.ttsSpeed && document.activeElement !== speed) {
       speed.value = changes.ttsSpeed.newValue;
       showSpeed(speed.value);

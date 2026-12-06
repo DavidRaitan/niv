@@ -20,8 +20,9 @@
     </header>
     <main id="niv-pdf-document" class="pdf-document" aria-live="polite"></main>
     <div id="pdf-error" class="pdf-error" data-niv-ignore hidden>
-      <strong>This PDF could not be converted into readable text.</strong>
-      <span id="pdf-error-detail">You can still open it in Chrome’s original PDF viewer.</span>
+      <strong>Niv can’t read this PDF</strong>
+      <span id="pdf-error-detail">It may be a scanned image or need a sign-in.</span>
+      <button type="button" id="pdf-error-open" class="pdf-error-action">Open in Chrome’s Viewer</button>
     </div>
     <script src="file-formats.js"></script>
     <script src="pdf-text.js"></script>

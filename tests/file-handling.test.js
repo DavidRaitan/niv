@@ -12,7 +12,7 @@ function eventSlot() {
   return { listener: null, addListener(listener) { this.listener = listener; } };
 }
 
-function fixture() {
+function fixture(stored = {}) {
   const updates = [];
   const created = [];
   const menus = [];
@@ -33,7 +33,7 @@ function fixture() {
     },
     webRequest: { onHeadersReceived: eventSlot() },
     tts: { stop() {}, getVoices: async () => [], speak() {} },
-    storage: { local: { get: async () => ({}), set: async () => {} } },
+    storage: { local: { get: async () => ({ ...stored }), set: async () => {} } },
     contextMenus: { removeAll(callback) { callback(); }, create(item) { menus.push(item); }, onClicked: eventSlot() },
     commands: { onCommand: eventSlot() },
     action: { onClicked: eventSlot() }
@@ -72,10 +72,24 @@ test("redirects web text files to the Niv file viewer and leaves pages, JSON and
   ]);
 });
 
-test("still sends PDFs to the PDF viewer", () => {
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("still sends PDFs to the PDF viewer", async () => {
   const f = fixture();
   f.headers("https://a.com/doc", "application/pdf");
+  await tick();
   assert.deepEqual(f.updates, [{ tabId: 4, url: "chrome-extension://niv/pdf-viewer.html?url=https%3A%2F%2Fa.com%2Fdoc" }]);
+});
+
+test("'Open PDFs in Niv automatically' off leaves web PDFs in Chrome's viewer", async () => {
+  const off = fixture({ nivPdfAutoOpen: false });
+  off.headers("https://a.com/doc.pdf", "application/pdf");
+  await tick();
+  assert.deepEqual(off.updates, []);
+  const on = fixture({ nivPdfAutoOpen: true });
+  on.headers("https://a.com/doc.pdf", "application/pdf");
+  await tick();
+  assert.equal(on.updates.length, 1);
 });
 
 test("opens local text files once file access lets Chrome report their URL", () => {
@@ -147,4 +161,21 @@ test("reader titles follow the file name's direction so RTL names keep their sta
   }
   const theme = fs.readFileSync(path.join(root, "reader-theme.css"), "utf8");
   assert.match(theme, /#file-title, #pdf-title \{[^}]*text-overflow: ellipsis/);
+});
+
+test("a PDF Niv can't read shows one plain message with a Chrome's Viewer button, and no player", () => {
+  const html = fs.readFileSync(path.join(root, "pdf-viewer.html"), "utf8");
+  assert.match(html, /<strong>Niv can’t read this PDF<\/strong>/);
+  assert.match(html, /id="pdf-error-open"[^>]*>Open in Chrome’s Viewer</);
+  const viewer = fs.readFileSync(path.join(root, "pdf-viewer.js"), "utf8");
+  assert.match(viewer, /getElementById\("pdf-error-open"\)\.addEventListener\("click", openNativeViewer\)/);
+  const player = fs.readFileSync(path.join(root, "tts-player.js"), "utf8");
+  const start = player.indexOf("  function shouldShowPersistentPlayer(");
+  const body = player.slice(start, player.indexOf("\n  }", start) + 4);
+  const context = vm.createContext({ enabled: true, canRenderPlayerHere: () => true,
+    document: { documentElement: { dataset: { nivDocumentState: "ready" } } } });
+  vm.runInContext(body, context);
+  assert.equal(vm.runInContext("shouldShowPersistentPlayer()", context), true);
+  context.document.documentElement.dataset.nivDocumentState = "error";
+  assert.equal(vm.runInContext("shouldShowPersistentPlayer()", context), false);
 });

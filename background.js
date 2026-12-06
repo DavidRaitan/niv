@@ -510,6 +510,18 @@ async function openPdfReader(tabId, url) {
   await chrome.tabs.update(tabId, { url: getPdfReaderUrl(url) });
 }
 
+// Settings → "Open PDFs in Niv automatically" (nivPdfAutoOpen). On unless the
+// user turns it off; when off, web PDFs stay in Chrome's viewer and the READ
+// badge still offers Niv from the toolbar panel.
+async function pdfAutoOpenOn() {
+  const settings = await chrome.storage.local.get("nivPdfAutoOpen").catch(() => ({}));
+  return settings?.nivPdfAutoOpen !== false;
+}
+
+async function autoOpenPdfReader(tabId, url) {
+  if (await pdfAutoOpenOn()) await openPdfReader(tabId, url);
+}
+
 // Text-family files (.txt, .md, .csv, .srt, ...) open in Niv's file viewer,
 // the same way PDFs open in the PDF viewer.
 function getFileReaderUrl(url = "", kind = "") {
@@ -530,7 +542,7 @@ function handleMainFrameHeaders(details) {
   const contentType = getHeader(details.responseHeaders, "content-type").toLowerCase();
   if (contentType.includes("application/pdf")) {
     if (nativePdfBypassTabs.delete(details.tabId)) return;
-    openPdfReader(details.tabId, details.url);
+    autoOpenPdfReader(details.tabId, details.url).catch(() => {});
     return;
   }
   // Local files are handled in tabs.onUpdated (file:// has no real headers).

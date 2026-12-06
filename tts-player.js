@@ -894,6 +894,8 @@
 
   function shouldShowPersistentPlayer() {
     if (!enabled || !canRenderPlayerHere()) return false;
+    // Niv's own reader could not read the file: there is nothing to play.
+    if (document.documentElement?.dataset?.nivDocumentState === "error") return false;
     // This is the one Niv dock for the enclosing Claude page and any embedded
     // Google Doc. It must remain available before playback too, so the user
     // can start reading without first hovering an inline paragraph control.
@@ -903,6 +905,7 @@
   function updatePersistentPlayerVisibility() {
     setDisplay(player, shouldShowPersistentPlayer() ? "flex" : "none");
   }
+  document.addEventListener("niv:document-ready", updatePersistentPlayerVisibility);
 
   function setEnabled(next) {
     enabled = next;

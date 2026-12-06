@@ -189,6 +189,19 @@ button:focus-visible { outline: 2px solid var(--reader-accent) !important; outli
 }
 .file-empty strong, .pdf-error strong { font-size: 17px; letter-spacing: -.01em; }
 .file-empty span, .pdf-error span { color: var(--reader-muted); }
+.pdf-error-action {
+  align-self: center;
+  margin-top: 8px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--reader-ink);
+  color: var(--reader-paper);
+  font: 500 13px/1.2 var(--reader-ui);
+  cursor: pointer;
+}
+.pdf-error-action:hover { opacity: .88; }
+.pdf-error-action:focus-visible { outline: 2px solid var(--reader-ink); outline-offset: 2px; }
 body.file-drop-active .pdf-document {
   outline: 2px dashed var(--reader-accent) !important;
   outline-offset: -12px;
