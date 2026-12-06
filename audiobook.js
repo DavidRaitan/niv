@@ -91,10 +91,48 @@
     return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`;
   }
 
+  // The reader lays a long book out in steps: "partial" until the last page
+  // is in. An audiobook is made from the whole text only.
+  const documentState = () => document.documentElement.dataset.nivDocumentState || "";
+  const stillLoading = () => documentState() === "loading" || documentState() === "partial";
+  const readerStatus = () => (document.getElementById("pdf-status") || document.getElementById("file-status"))?.textContent.trim() || "";
+  // A file too large to show whole: the reader says so in a notice.
+  const cutShort = () => Boolean(document.querySelector("#niv-pdf-document .file-notice"));
+
   function showLength() {
     const chars = documentText().replace(/\s+/g, " ").trim().length;
-    length.textContent = chars ? `About ${minutes(chars * SECONDS_PER_CHAR / Number(speedSelect.value))} of audio.` : "Open a document first.";
-    make.disabled = !chars || !!running;
+    const loading = stillLoading();
+    length.textContent = !chars ? (loading ? "The document is still loading." : "Open a document first.")
+      : `About ${minutes(chars * SECONDS_PER_CHAR / Number(speedSelect.value))} of audio${loading ? " so far; the rest of the book is still loading" : ""}.`;
+    make.disabled = (!chars && !loading) || !!running;
+  }
+
+  // Waits until the reader has the whole text, showing how far it got.
+  function wholeText(signal) {
+    return new Promise((resolve, reject) => {
+      let timer = 0;
+      const finish = () => {
+        clearInterval(timer);
+        document.removeEventListener("niv:document-ready", check);
+        signal.removeEventListener("abort", stop);
+      };
+      const stop = () => { finish(); reject(new DOMException("Cancelled", "AbortError")); };
+      function check() {
+        const state = documentState();
+        if (state === "error") { finish(); reject(new Error("The document could not be read to the end.")); return; }
+        if (!stillLoading()) { finish(); resolve(); return; }
+        const pages = readerStatus().match(/(\d[\d,]*) of (\d[\d,]*)/);
+        if (pages) {
+          const share = Number(pages[1].replace(/,/g, "")) / Math.max(1, Number(pages[2].replace(/,/g, "")));
+          bar.style.width = `${Math.round(share * 100)}%`;
+          status.textContent = `Loading the whole book first… page ${pages[1]} of ${pages[2]}`;
+        } else status.textContent = "Loading the whole book first…";
+      }
+      document.addEventListener("niv:document-ready", check);
+      signal.addEventListener("abort", stop);
+      timer = setInterval(check, 400);
+      check();
+    });
   }
 
   function setKind(next) {
@@ -193,9 +231,7 @@
   const holdPage = event => { event.preventDefault(); event.returnValue = ""; };
 
   make.addEventListener("click", async () => {
-    const text = documentText();
-    if (!text.trim() || running) return;
-    const chunks = Voice.planChunks(text, { maxBytes: 3000, fallbackLanguage: document.documentElement.lang === "he" ? "he-IL" : "en-US" });
+    if (running || (!documentText().trim() && !stillLoading())) return;
     const controller = new AbortController();
     running = controller;
     make.hidden = true;
@@ -204,8 +240,15 @@
     bar.style.width = "0%";
     status.textContent = "Starting…";
     addEventListener("beforeunload", holdPage);
-    const started = Date.now();
     try {
+      // Never from part of the book: wait for the last page first.
+      if (stillLoading()) await wholeText(controller.signal);
+      const text = documentText();
+      if (!text.trim()) throw new Error("No readable text was found.");
+      bar.style.width = "0%";
+      status.textContent = "Starting…";
+      const chunks = Voice.planChunks(text, { maxBytes: 3000, fallbackLanguage: document.documentElement.lang === "he" ? "he-IL" : "en-US" });
+      const started = Date.now();
       const parts = await Voice.makeAudiobook(chunks, {
         kind, speed: Number(speedSelect.value), signal: controller.signal,
         onProgress: share => {
@@ -219,7 +262,8 @@
       lastFile = { blob, name: `${bookName()}.mp3` };
       download(lastFile);
       // 48 kbit/s mono: 6,000 bytes per second.
-      saved.textContent = `Saved “${lastFile.name}” · ${minutes(blob.size / 6000)} · ${(blob.size / 1048576).toFixed(1)} MB`;
+      saved.textContent = `Saved “${lastFile.name}” · ${minutes(blob.size / 6000)} · ${(blob.size / 1048576).toFixed(1)} MB` +
+        (cutShort() ? ". The file is too large to show whole, so only the part the reader shows is in it." : "");
       done.hidden = false;
     } catch (error) {
       if (error.name !== "AbortError") {
@@ -249,4 +293,5 @@
     showLength();
   }).observe(title, { childList: true, characterData: true, subtree: true });
   pane.closest("#niv-notes")?.querySelector('[data-tab="audio"]')?.addEventListener("click", showLength);
+  document.addEventListener("niv:document-ready", () => { if (!running) showLength(); });
 })();

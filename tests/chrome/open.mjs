@@ -11,6 +11,7 @@
 //   --width/--height    window size (default 1280 x 900), --dpr <n> pixel ratio (default 2)
 //   --dark              dark color scheme (default light)
 //   --timeout <ms>      give up waiting for ready (default 60000)
+//   --early             run --eval once the first pages show, before the book is all in
 //
 // Prints one JSON line: { file, kind, readyMs, state, longestTaskMs, pages, value }.
 // Needs Google Chrome in /Applications (or CHROME=/path/to/chrome). Nothing is
@@ -130,10 +131,12 @@ try {
     return result.value;
   };
 
+  // --early: run --eval as soon as the first pages show ("partial").
+  const early = flag("early");
   let state = "", readyMs = null;
   while (Date.now() - started < timeout) {
     state = await evaluate("document.documentElement.dataset.nivDocumentState || ''").catch(() => "");
-    if (state === "ready" || state === "error") { readyMs = Date.now() - started; break; }
+    if (state === "ready" || state === "error" || (early && state === "partial")) { readyMs = Date.now() - started; break; }
     await new Promise(r => setTimeout(r, 50));
   }
 
@@ -154,7 +157,7 @@ try {
   const pages = await evaluate("document.querySelectorAll('.pdf-page, .file-sheet, section[data-page-number]').length");
   console.log(JSON.stringify({ file: basename(filePath), kind: isPdf ? "pdf" : ext.slice(1), readyMs, state, longestTaskMs, pages, value }));
   clearTimeout(killer);
-  await finish(state === "ready" ? 0 : 1);
+  await finish(state === "ready" || (early && state === "partial") ? 0 : 1);
 } catch (error) {
   console.error(error.message);
   clearTimeout(killer);
