@@ -52,7 +52,17 @@ h2 { display: flex; align-items: center; gap: 8px; margin: 0 16px 7px; color: va
 .voice label { font-weight: 500; }
 select, .field input { min-width: 0; height: 32px; padding: 0 10px; border: 0; border-radius: 8px;
   background: var(--field); color: var(--ink); font: inherit; }
-.field input { flex: 1; max-width: 340px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+.field input { flex: 1; max-width: 340px; }
+.field input:not(:placeholder-shown) { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+
+/* Ask: your-own-account details sit behind one quiet row, closed by default. */
+.more { margin-top: 10px; }
+.more > summary { list-style: none; cursor: pointer; color: var(--ink); }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary .chev { margin-left: auto; color: var(--muted); font-size: 18px; line-height: 1; transition: transform 200ms ease; }
+.more[open] > summary { margin-bottom: 10px; }
+.more[open] > summary .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .more > summary .chev { transition: none; } }
 .preview { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--field); color: var(--ink);
   cursor: pointer; font-size: 11px; line-height: 1; transition: transform 100ms ease-out; }
 .preview:hover { background: var(--line); }

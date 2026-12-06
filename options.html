@@ -71,18 +71,21 @@
           <input id="ask-code" type="text" placeholder="If you were given one" autocomplete="off" spellcheck="false">
         </label>
       </div>
-      <p class="footnote">Or use your own free Cloudflare account:</p>
-      <div class="group">
-        <label class="row field">
-          <span class="name">Account ID</span>
-          <input id="cf-account" type="text" placeholder="Paste here" autocomplete="off" spellcheck="false">
-        </label>
-        <label class="row field">
-          <span class="name">API token</span>
-          <input id="cf-token" type="password" placeholder="Paste here" autocomplete="off" spellcheck="false">
-        </label>
-      </div>
-      <p class="footnote"><span class="saved" id="cf-state"></span> Uses your free Cloudflare Workers AI account. In the Cloudflare dashboard: AI → Workers AI → “Use REST API” gives the Account ID and a token. The question and the document go to Cloudflare. When Ask needs the web, it sends a short search to DuckDuckGo.</p>
+      <p class="footnote">Most people only need the access code.</p>
+      <details class="more">
+        <summary class="group row"><span class="name">Use your own Cloudflare account</span><span class="chev" aria-hidden="true">›</span></summary>
+        <div class="group">
+          <label class="row field">
+            <span class="name">Account ID</span>
+            <input id="cf-account" type="text" placeholder="Paste here" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="row field">
+            <span class="name">API token</span>
+            <input id="cf-token" type="password" placeholder="Paste here" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <p class="footnote"><span class="saved" id="cf-state"></span> Free. In Cloudflare, open AI → Workers AI → “Use REST API” to get both. Your question and the document go to Cloudflare; web searches go to DuckDuckGo.</p>
+      </details>
     </section>
 
     <section aria-labelledby="dictation-title">
