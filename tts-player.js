@@ -1058,8 +1058,12 @@
       buffer += char;
       // A sentence ends at . ! ? followed by a space, not inside a web
       // address ("watch?v=...") or a number ("4.07").
+      // language-utils.js decides real sentence ends (not "Dr.", "J.", "e.g.").
       const next = text[index + 1] || "";
-      const isBreak = (".!?".includes(char) && (!next || /\s/.test(next))) || char === "\n";
+      const shared = globalThis.NivLanguage;
+      const isBreak = char === "\n" || (shared?.isSentenceEnd
+        ? /[.!?…"'”’»)\]}]/u.test(char) && shared.isSentenceEnd(text, index)
+        : ".!?".includes(char) && (!next || /\s/.test(next)));
 
       if (isBreak && buffer.length >= maxLen * 0.6) {
         chunks.push(buffer.trim());
@@ -1102,6 +1106,11 @@
         const segmentEnd = segment.index + segment.segment.length;
         if (groupStart === null) groupStart = segment.index;
         if (!/\s$/u.test(segment.segment) && segmentEnd < text.length) continue;
+        // Nor after "Dr.", "J." or "e.g." (language-utils.js); a line break always ends one.
+        const trailingSpace = segment.segment.match(/\s*$/u)[0];
+        const lastMark = segmentEnd - trailingSpace.length - 1;
+        if (globalThis.NivLanguage?.isSentenceEnd && segmentEnd < text.length && !trailingSpace.includes("\n") &&
+          lastMark >= 0 && !globalThis.NivLanguage.isSentenceEnd(text, lastMark)) continue;
         const piece = text.slice(groupStart, segmentEnd);
         const start = groupStart + (piece.match(/^\s*/u)?.[0].length || 0);
         const trailing = piece.match(/\s*$/u)?.[0].length || 0;
@@ -1796,6 +1805,11 @@
           lastWasSpace = true;
         }
       } else {
+        // "word ." (common in PDF text) can be read aloud as "dot": keep the mark on its word.
+        if (/[.,;:!?…]/.test(char) && lastWasSpace && spokenChars.length) {
+          spokenChars.pop();
+          spokenToRaw.pop();
+        }
         spokenChars.push(char);
         spokenToRaw.push(rawIndex);
         lastWasSpace = false;

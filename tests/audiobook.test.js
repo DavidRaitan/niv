@@ -87,3 +87,10 @@ test("READ badge shows on readable tabs only", async () => {
   assert.match(src, /async function syncReadableBadge/);
   assert.match(src, /text: readable \? "READ" : null/);
 });
+
+test("planChunks joins PDF lines wrapped mid-sentence and keeps a paragraph's language sticky", () => {
+  const chunks = Voice.planChunks("The covenant was not a contract but a\nrelationship of mutual trust, effec-\ntive for all.\nNo me digas.");
+  assert.equal(chunks.length, 1);
+  assert.equal(chunks[0].language, "en-US");
+  assert.equal(chunks[0].text, "The covenant was not a contract but a relationship of mutual trust, effective for all.\nNo me digas.");
+});

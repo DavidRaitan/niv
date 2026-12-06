@@ -136,7 +136,8 @@
       (typeof require === "function" ? require("./language-utils.js") : null);
     if (!NivLanguage) return fallback;
     const totals = new Map();
-    for (const segment of NivLanguage.segmentText(paragraph, { fallbackLanguage: fallback })) {
+    // Sticky: a paragraph keeps the previous one's language unless it clearly changes.
+    for (const segment of NivLanguage.segmentText(paragraph, { fallbackLanguage: fallback, stickyLanguage: fallback })) {
       totals.set(segment.language, (totals.get(segment.language) || 0) + segment.text.trim().length);
     }
     let best = fallback, most = -1;
@@ -170,7 +171,11 @@
     const maxBytes = options.maxBytes || 3000;
     let fallback = options.fallbackLanguage || "en-US";
     const chunks = [];
-    const paragraphs = String(text || "").split(/\n+/).map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+    // Lines wrapped mid-sentence (PDF text) are joined first, so they are not read as stops.
+    const NivLanguage = (typeof globalThis !== "undefined" && globalThis.NivLanguage) ||
+      (typeof require === "function" ? require("./language-utils.js") : null);
+    const joined = NivLanguage?.joinWrappedLines ? NivLanguage.joinWrappedLines(String(text || "")) : String(text || "");
+    const paragraphs = joined.split(/\n+/).map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
     for (const paragraph of paragraphs) {
       const language = paragraphLanguage(paragraph, fallback);
       fallback = language;

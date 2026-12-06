@@ -184,6 +184,8 @@ function cleanForSpeech(value) {
     .replace(/["'“”„‟‘’‛«»‹›′″׳״`]/g, "")
     .replace(/[*_#~|^§¶•]/g, " ")
     .replace(/\s{2,}/g, " ")
+    // "word ." (PDF text) can be read aloud as "dot": keep the mark on its word.
+    .replace(/ ([.,;:!?…])/g, "$1")
     .trim();
 }
 
@@ -358,7 +360,8 @@ async function readSelection(text, tabId) {
 // heading, list item or paragraph end gets a stop so it is not run into the
 // next line; plain wrapped lines inside a paragraph are just joined.
 function cleanCopiedText(value) {
-  const lines = (value || "").replace(/\r\n?/g, "\n").split("\n");
+  // A word hyphenated at a line end (PDF text) is joined back: "effec-\ntive".
+  const lines = (value || "").replace(/\r\n?/g, "\n").replace(/(\p{L})-\n[ \t]*(?=\p{Ll})/gu, "$1").split("\n");
   const parts = [];
   lines.forEach((raw, index) => {
     if (/^\s*(?:```|~~~)/.test(raw) || /^\s*(?:[-*_]\s*){3,}$/.test(raw) ||

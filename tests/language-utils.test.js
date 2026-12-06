@@ -28,11 +28,9 @@ test("switches a confident English phrase inside Spanish", () => {
   ]);
 });
 
-test("switches one confident foreign word without switching surrounding context", () => {
+test("one foreign word never switches the voice (it would split the sentence)", () => {
   assert.deepEqual(spokenLanguages("Este texto está en español however termina aquí."), [
-    { text: "Este texto está en español", language: LANG.SPANISH },
-    { text: "however", language: LANG.ENGLISH },
-    { text: "termina aquí.", language: LANG.SPANISH }
+    { text: "Este texto está en español however termina aquí.", language: LANG.SPANISH }
   ]);
 });
 

@@ -180,6 +180,12 @@ test("plain copied text is only whitespace-normalized", () => {
   assert.equal(f.context.cleanCopiedText("שלום עולם.\r\nHello  world"), "שלום עולם. Hello world.");
 });
 
+test("text copied from a PDF: a word hyphenated at a line end is joined back", () => {
+  const f = fixture();
+  assert.equal(f.context.cleanCopiedText("The covenant was effec-\ntive for all of them,\nnot only the first."),
+    "The covenant was effective for all of them, not only the first.");
+});
+
 function offscreenFixture({ pasteWorks = true, pasteText = "", readText }) {
   const onMessage = eventSlot();
   const appended = [];
