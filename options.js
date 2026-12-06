@@ -141,6 +141,19 @@
     radios("accent").find(input => input.checked)?.focus();
   });
 
+  // Settings → Toolbar icon (nivToolbarIcon): Match Chrome (default), Black or
+  // White. background.js applies it; this page also reports Chrome's light/dark
+  // mode, so going back to Match Chrome always has a fresh reading.
+  chrome.runtime.sendMessage({ type: "NIV_THEME", dark: matchMedia("(prefers-color-scheme: dark)").matches })?.catch?.(() => {});
+  const TOOLBAR_ICON_CHOICES = ["auto", "black", "white"];
+  chrome.storage.local.get("nivToolbarIcon").then(({ nivToolbarIcon }) => {
+    const choice = TOOLBAR_ICON_CHOICES.includes(nivToolbarIcon) ? nivToolbarIcon : "auto";
+    radios("toolbar-icon").forEach(input => { input.checked = input.value === choice; });
+  });
+  radios("toolbar-icon").forEach(input => input.addEventListener("change", () => {
+    chrome.storage.local.set({ nivToolbarIcon: input.value });
+  }));
+
   // "Use your own API key" for Ask (optional): Cloudflare (nivCloudflare) or a
   // key for OpenAI / Anthropic / OpenRouter (nivAskKeys). Keys stay in
   // chrome.storage.local and background.js sends each only to its provider.

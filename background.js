@@ -403,9 +403,12 @@ async function ensureOffscreenDocument() {
 }
 
 // Toolbar icon: the manifest's light set by default, the white-fill set on a
-// dark toolbar. The worker has no matchMedia, so offscreen.js (and the popup,
-// as a backup) send NIV_THEME. setIcon does not last past a browser restart,
-// so the offscreen page is opened again on startup and install.
+// dark toolbar. The worker has no matchMedia, so offscreen.js (and the popup
+// and Settings, as a backup) send NIV_THEME. Settings → Toolbar icon
+// (nivToolbarIcon) can pin it: "auto" (Match Chrome, the default) follows
+// NIV_THEME, "black" always uses the light set, "white" always the white-fill
+// set (for dark Chrome themes, which matchMedia cannot see). setIcon does not
+// last past a browser restart, so it is applied again on startup and install.
 const TOOLBAR_ICONS = {
   light: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
   dark: { 16: "icons/icon16-dark.png", 32: "icons/icon32-dark.png", 48: "icons/icon48-dark.png", 128: "icons/icon128-dark.png" }
@@ -419,7 +422,33 @@ async function setToolbarTheme(dark) {
   await chrome.action.setIcon({ path: toolbarIconPaths(!!dark) });
 }
 
+const TOOLBAR_ICON_CHOICES = ["auto", "black", "white"];
+let chromeIsDark = null; // Chrome's light/dark mode from the last NIV_THEME
+
+function toolbarIconChoice(value) {
+  return TOOLBAR_ICON_CHOICES.includes(value) ? value : "auto";
+}
+
+async function applyToolbarIcon() {
+  const { nivToolbarIcon } = (await chrome.storage.local.get("nivToolbarIcon")) || {};
+  const choice = toolbarIconChoice(nivToolbarIcon);
+  if (choice !== "auto") return setToolbarTheme(choice === "white");
+  if (chromeIsDark === null) {
+    // The worker may have restarted since the last NIV_THEME.
+    const saved = await chrome.storage.session?.get("nivChromeDark")?.catch?.(() => ({}));
+    if (typeof saved?.nivChromeDark === "boolean") chromeIsDark = saved.nivChromeDark;
+  }
+  return setToolbarTheme(!!chromeIsDark);
+}
+
+function onChromeTheme(dark) {
+  chromeIsDark = !!dark;
+  chrome.storage.session?.set({ nivChromeDark: chromeIsDark })?.catch?.(() => {});
+  return applyToolbarIcon();
+}
+
 function watchToolbarTheme() {
+  applyToolbarIcon().catch(error => console.warn("Niv could not set the toolbar icon", error));
   return ensureOffscreenDocument().catch(error => console.warn("Niv could not follow light/dark mode", error));
 }
 
@@ -508,6 +537,7 @@ function syncAutoReadMenu(settings) {
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.ttsAutoRead) syncAutoReadMenu({ ttsAutoRead: changes.ttsAutoRead.newValue });
+  if (changes.nivToolbarIcon) applyToolbarIcon().catch(error => console.warn("Niv could not set the toolbar icon", error));
 });
 
 function getHeader(headers, name) {
@@ -926,10 +956,11 @@ async function askAboutDocument({ question, context, title, history }) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Chrome's light/dark mode, from offscreen.js or the popup (never a web page).
+  // Chrome's light/dark mode, from offscreen.js, the popup or Settings (never a
+  // web page). A Black or White choice in Settings still wins.
   if (message?.type === "NIV_THEME") {
     if (sender.url?.startsWith(chrome.runtime.getURL(""))) {
-      setToolbarTheme(message.dark).catch(error => console.warn("Niv could not set the toolbar icon", error));
+      onChromeTheme(message.dark).catch(error => console.warn("Niv could not set the toolbar icon", error));
     }
     return;
   }

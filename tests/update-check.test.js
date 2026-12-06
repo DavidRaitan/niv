@@ -33,6 +33,8 @@ test("versions compare number by number", () => {
   assert.equal(api.isNewer("1.10", "1.9"), true);
   assert.equal(api.isNewer("1.2", "1.2.0"), false);
   assert.equal(api.isNewer("1.2.1", "1.2"), true);
+  assert.equal(api.isNewer("1.9.1", "1.9"), true);
+  assert.equal(api.isNewer("1.10", "1.9.1"), true);
   assert.equal(api.isNewer("1.1", "1.2"), false);
   assert.equal(api.isNewer(undefined, "1.2"), false);
 });
