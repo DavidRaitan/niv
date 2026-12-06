@@ -238,9 +238,23 @@
 
   // Entries of a contents page: [{ title, page, level }]. A title that wraps
   // onto two lines is joined with the line that carries its number.
+  // A back-of-book index looks like a contents page (titles with page
+  // numbers) but its numbers jump around and come in comma lists. Its
+  // entries are links, never chapters.
+  function isIndexList(entries) {
+    const numbered = entries.filter(entry => !entry.group && entry.page);
+    if (numbered.length < 6) return false;
+    const lists = numbered.filter(entry => /(?<!\d)\d{1,3}\s*[,;]\s*(?:\d{1,3}\s*[,;]?\s*)?$/u.test(entry.title)).length;
+    if (lists >= numbered.length * 0.3) return true;
+    const pages = numbered.map(entry => parseInt(entry.page, 10)).filter(Number.isFinite);
+    let down = 0;
+    for (let i = 1; i < pages.length; i++) if (pages[i] < pages[i - 1]) down++;
+    return pages.length >= 6 && down > (pages.length - 1) * 0.3;
+  }
+
   function parseContents(lines, pageCount = 0) {
     const numbered = parseNumberedContents(lines, pageCount);
-    return numbered.length >= 2 ? numbered : parseUnnumberedContents(lines);
+    return numbered.filter(entry => !entry.group).length >= 2 ? numbered : parseUnnumberedContents(lines);
   }
 
   // Contents with no page numbers (most ebooks): one entry per line, a line
@@ -294,12 +308,35 @@
     });
   }
 
+  // A line that opens a contents entry of its own ("Item 2.", "a) …",
+  // "Chapter 3", "PART II", "4. …"): never the tail of the line above.
+  const ENTRY_START = /^(?:item\s+\d|[a-z]\)\s|\([a-z\d]{1,3}\)\s)/iu;
+  const PART_LINE = /^(?:part|book|parte|partie|teil)\b|^חלק/iu;
+
+  // Does line b carry on the title of line a (a title that wraps)? Not when
+  // b opens an entry of its own, a is a part header, or a wider gap than the
+  // list's tightest one (a wrap) sits between them.
+  function continuesTitle(a, b, wrapGap) {
+    const before = plain(a.text), after = plain(b.text);
+    if (CHAPTER_START.test(after) || ENTRY_START.test(after) || PART_LINE.test(before)) return false;
+    const gap = (a.y ?? 0) - (b.y ?? 0);
+    if (wrapGap > 0 && gap > wrapGap * 1.6) return false;
+    return true;
+  }
+
   function parseNumberedContents(lines, pageCount = 0) {
     const entries = [];
     let pending = [];
     const usable = (lines || []).filter(line => plain(line.text));
     const left = Math.min(...usable.map(line => line.x));
     const texts = usable.map(line => plain(line.text));
+    // The tightest gap between lines: a title that wraps.
+    const gaps = [];
+    for (let index = 1; index < usable.length; index++) {
+      const gap = (usable[index - 1].y ?? 0) - (usable[index].y ?? 0);
+      if (gap > (usable[index].height || 10) * 0.5) gaps.push(gap);
+    }
+    const wrapGap = gaps.length >= 3 ? Math.min(...gaps) : 0;
     let found = texts.map(text => CONTENTS_TITLE.test(text) ? null : entryOf(text, pageCount));
     // "Chapter 3" over "The Title …… 45" heads that entry. When every numbered
     // line is like "Chapter 3", the list has no page numbers at all.
@@ -311,16 +348,48 @@
       return allNumberedTitles || (next >= 0 && !numberedTitle[index + 1 + next]) ? null : entry;
     });
     found = orderedEntries(found, texts);
+    // A heading line with no page ("PART II. OTHER INFORMATION") lined up with
+    // the entries, in their size, is a group label; a centred or larger page
+    // title above the list is not.
+    const starts = usable.filter((line, position) => found[position]);
+    const aligned = line => starts.some(entry => (line.height || 0) <= (entry.height || 0) * 1.15 && (isRtl(plain(line.text))
+      ? Math.abs((entry.xEnd ?? 0) - (line.xEnd ?? 0)) <= 3
+      : Math.abs((entry.x ?? 0) - (line.x ?? 0)) <= 3));
+    // Indent tiers: the list's own steps of indentation. A third step
+    // ("a) Balance Sheets" under "Item 1" under "PART I") is level 2, so it
+    // stays inside its chapter.
+    const tiers = [];
+    for (const line of starts.filter(line => !isRtl(plain(line.text))).map(line => Math.max(0, (line.x ?? 0) - left)).sort((a, b) => a - b)) {
+      if (!tiers.length || line - tiers[tiers.length - 1] > 12) tiers.push(line);
+    }
+    const levelOf = line => {
+      const indent = Math.max(0, (line.x ?? 0) - left);
+      if (!(indent > (line.height || 10) * 1.2)) return 0;
+      const tier = tiers.filter(step => step <= indent + 6).length - 1;
+      return tier >= 2 && tiers[1] > (line.height || 10) * 1.2 ? 2 : 1;
+    };
     for (const [position, line] of usable.entries()) {
       const text = texts[position];
       if (CONTENTS_TITLE.test(text)) { pending = []; continue; }
       const entry = found[position];
       if (entry) {
+        // Only the lines that wrap into this one join its title; the ones
+        // before them stand alone.
+        let from = pending.length;
+        while (from > 0 && continuesTitle(pending[from - 1], pending[from] || line, wrapGap)) from--;
+        for (const alone of pending.slice(0, from)) {
+          // A part header ("Part Two", "חלק ב") is a label even when it is
+          // set larger or further out than the entries.
+          const part = PART_LINE.test(plain(alone.text));
+          if (!part && !aligned(alone)) continue;
+          const title = plain(alone.text).replace(CONTENTS_PREFIX, "").replace(/[\s.·…_]{3,}$/u, "");
+          entries.push({ title, page: null, level: part ? 0 : levelOf(alone), group: true, nextPage: entry.page });
+        }
+        pending = pending.slice(from);
         const title = [...pending.map(part => plain(part.text)), entry.title].join(" ")
           .replace(/-\s(?=\p{Ll})/gu, "").replace(CONTENTS_PREFIX, "");
         const start = pending[0] || line;
-        const indent = Math.max(0, start.x - left);
-        const level = indent > (line.height || 10) * 1.2 ? 1 : 0;
+        const level = levelOf({ x: start.x, height: line.height });
         // "Part One ....... Chapter 1" on one line: a part heading, then its first chapter.
         const parts = title.split(/\s*(?:\.{4,}|…{2,})\s*/u).filter(Boolean);
         if (parts.length === 2) {
@@ -330,7 +399,7 @@
         pending = [];
       } else if (text.length <= 160 && !/^(?:page|עמוד|página)$/iu.test(text)) {
         pending.push(line);
-        if (pending.length > 3) pending.shift();
+        if (pending.length > 4) pending.shift();
       }
     }
     // The last entry's number runs past the end of the file: keep the entry,
@@ -720,7 +789,7 @@
   return {
     isCaption, isCaptionLabel, figureWidth, figurePixels,
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
-    isContentsPage, parseContents, footnoteStart, splitNotes, symbolKeyLines, matchNotes, markSymbolRefs, SYMBOL_LABEL, parseEndnotes, sameSection, markerRuns, resolveEndnote,
+    isContentsPage, parseContents, isIndexList, footnoteStart, splitNotes, symbolKeyLines, matchNotes, markSymbolRefs, SYMBOL_LABEL, parseEndnotes, sameSection, markerRuns, resolveEndnote,
     pageKind, blockKind, plain, isFinePrint, finePrintScore, repeatsTitle, parseUnnumberedContents
   };
 });

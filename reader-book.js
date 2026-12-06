@@ -318,7 +318,7 @@
   function tocList(entries, { pageOf = () => "", pick }) {
     const list = ignored(create("ol", "pdf-toc"));
     for (const entry of entries) {
-      const item = create("li", entry.level ? "pdf-toc-sub" : entry.part ? "pdf-toc-part" : "");
+      const item = create("li", [entry.level ? "pdf-toc-sub" : entry.part ? "pdf-toc-part" : "", entry.group ? "pdf-toc-group" : ""].filter(Boolean).join(" "));
       const link = create("a");
       link.href = "#";
       const page = create("span", "pdf-toc-page", pageOf(entry) || "");

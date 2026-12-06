@@ -202,6 +202,65 @@
     return count;
   }
 
+  // The book's own "Contents" heading (any trailing stop: "Contents.").
+  const CONTENTS_HEADING = /^(?:table of )?contents$|^תוכן(?: ה?עני?ינים)?$|^(?:índice|indice|contenido|sumario|sommaire|inhaltsverzeichnis|inhalt)$/iu;
+  const isContentsTitle = text => CONTENTS_HEADING.test(String(text || "").trim().replace(/[\s.:·]+$/u, ""));
+
+  // A "Contents" heading over a run of short plain lines that name the
+  // headings further on is the book's own contents list, typed as text (a
+  // DOCX without contents styles, a Markdown list). It becomes a contents
+  // block (linked, not read aloud) and its heading stops being a chapter.
+  // → { blocks, map } where map[old index] = new index.
+  function ownContents(blocks) {
+    const at = blocks.findIndex(block => block.type === "heading" && isContentsTitle(headingTitle(block)));
+    if (at < 0 || blocks.some(block => block.type === "toc")) return null;
+    const lineOf = block => (block.type === "paragraph" || block.type === "list-item") && !block.note ? String(block.text || "").trim() : null;
+    let end = at + 1;
+    while (end < blocks.length && end - at <= 200) {
+      const text = lineOf(blocks[end]);
+      if (text === null || !text || text.length > 160) break;
+      end++;
+    }
+    if (end - at - 1 < 3) return null;
+    // Each line names a later heading, in order: "Chapter One. The River"
+    // names "THE RIVER"; "PART ONE · The River" names "PART ONE" first.
+    const later = [];
+    for (let index = end; index < blocks.length; index++) {
+      if (blocks[index].type !== "heading" || blocks[index].note) continue;
+      const key = normalizeTitle(headingTitle(blocks[index]));
+      if (key.length >= 4) later.push({ index, key, level: blocks[index].level || 1 });
+    }
+    let from = 0;
+    const entries = [];
+    for (let index = at + 1; index < end; index++) {
+      const title = lineOf(blocks[index]);
+      const key = normalizeTitle(title);
+      let hit = -1;
+      for (let look = from; look < later.length && hit < 0; look++) if (key.includes(later[look].key)) hit = look;
+      if (hit >= 0) from = hit + 1;
+      entries.push({ title, heading: hit >= 0 ? later[hit] : null });
+    }
+    const matched = entries.filter(entry => entry.heading);
+    if (matched.length < 3 || matched.length < entries.length * 0.6) return null;
+    const top = Math.min(...matched.map(entry => entry.heading.level));
+    const out = blocks.slice(0, at);
+    out.push(Object.assign({}, blocks[at], { type: "paragraph", role: "contents-title" }));
+    const toc = { type: "toc", entries: [] };
+    out.push(toc);
+    const map = new Array(blocks.length);
+    for (let index = 0; index <= at; index++) map[index] = index;
+    for (let index = at + 1; index < end; index++) map[index] = at + 1;
+    const shift = end - (at + 2);
+    for (let index = end; index < blocks.length; index++) { map[index] = index - shift; out.push(blocks[index]); }
+    toc.entries = entries.map(entry => ({
+      title: entry.title,
+      level: entry.heading && entry.heading.level > top ? 1 : 0,
+      at: entry.heading ? map[entry.heading.index] : -1
+    }));
+    for (let index = 0; index < toc.entries.length && toc.entries[index].level; index++) toc.entries[index].level = 0;
+    return { blocks: out, map };
+  }
+
   // parsed: { title, sections: [{ blocks, path? }], toc?, notes? } ->
   // { blocks, sheets, rail, subs, anchors, notes, contents, total, words, ... }.
   function buildBook(parsed, { kind = "" } = {}) {
@@ -213,6 +272,11 @@
         for (const id of block.ids || []) if (anchors[id] === undefined) anchors[id] = blocks.length;
         blocks.push(block);
       }
+    }
+    const own = ownContents(blocks);
+    if (own) {
+      blocks.splice(0, blocks.length, ...own.blocks);
+      for (const key of Object.keys(anchors)) anchors[key] = anchors[key] < own.map.length ? own.map[anchors[key]] : anchors[key];
     }
     // Character offsets: where each block's text starts.
     const starts = new Array(blocks.length);
@@ -317,7 +381,9 @@
       }
       return found;
     };
-    const rail = starts0.length >= 2 ? starts0.map(entry => ({ title: entry.title, at: entry.at, sheet: sheetOf(entry.at) })) : [];
+    // A "Contents" heading is never a section of its own.
+    const railStarts = starts0.filter(entry => !isContentsTitle(entry.title));
+    const rail = railStarts.length >= 2 ? railStarts.map(entry => ({ title: entry.title, at: entry.at, sheet: sheetOf(entry.at) })) : [];
     let subs = [];
     if (fromToc && tocSubs.length) subs = tocSubs.map(entry => ({ title: entry.title, at: entry.at, sheet: sheetOf(entry.at) }));
     else {
@@ -327,6 +393,15 @@
           .map(index => ({ title: headingTitle(blocks[index]), at: index, sheet: sheetOf(index) }));
       }
     }
+    // Sections before the first chapter (preface, introduction) are front
+    // matter: rail items of their own, not chapters.
+    if (rail.length) {
+      const front = subs.filter(entry => entry.at < rail[0].at && !isContentsTitle(entry.title));
+      if (front.length) {
+        rail.unshift(...front.map(entry => ({ ...entry, front: true })));
+        subs = subs.filter(entry => entry.at >= rail[front.length].at);
+      }
+    }
 
     // The book's own contents lists, with each entry's place.
     let hasContents = false;
@@ -334,6 +409,7 @@
       if (block.type !== "toc") return;
       hasContents = true;
       for (const entry of block.entries) {
+        if (entry.at !== undefined && entry.target === undefined) continue;
         const at = resolve(entry.target, entry.title);
         entry.at = at === undefined ? -1 : at;
       }
@@ -344,8 +420,9 @@
     if (subs.length <= 60) listed.push(...subs.map(entry => ({ title: entry.title, level: 1, at: entry.at })));
     listed.sort((a, b) => a.at - b.at);
     // The book's own "Contents" heading would only point back at itself.
-    const selfTitle = /^(?:table of )?contents$|^תוכן(?: ה?עניינים)?$|^(?:índice|indice|sommaire|inhaltsverzeichnis)$/iu;
-    for (let index = listed.length - 1; index >= 0; index--) if (selfTitle.test(listed[index].title.trim())) listed.splice(index, 1);
+    for (let index = listed.length - 1; index >= 0; index--) if (isContentsTitle(listed[index].title)) listed.splice(index, 1);
+    // A section with no chapter above it (front matter) stands on its own.
+    for (let index = 0; index < listed.length && listed[index].level; index++) listed[index].level = 0;
     const contents = listed.length >= 3 && wordTotal >= 2500 && !hasContents ? listed : [];
 
     return {

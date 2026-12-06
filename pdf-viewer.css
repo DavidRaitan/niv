@@ -702,4 +702,8 @@ html:has(.pdf-book) { scroll-padding-top: 76px; }
 }
 .pdf-book .pdf-toc-part { margin-top: .7em; }
 .pdf-book .pdf-toc-part .pdf-toc-title { font-weight: 600; letter-spacing: .01em; }
+/* A heading with no page of its own ("PART II. OTHER INFORMATION"): a label over its entries. */
+.pdf-book .pdf-toc-group { margin-top: .8em; }
+.pdf-book .pdf-toc-group .pdf-toc-title { font-weight: 600; font-size: .88em; letter-spacing: .02em; color: var(--reader-muted); }
+.pdf-book .pdf-toc-group .pdf-toc-leader, .pdf-book .pdf-toc-group .pdf-toc-page { display: none; }
 .pdf-book .pdf-continued > .pdf-page-number { visibility: hidden; }

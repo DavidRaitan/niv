@@ -44,6 +44,7 @@ const book = {
   contentsIndex: -1,
   chapters: [],
   headings: [],       // section headings inside chapters, for the rail
+  tops: [],           // short lines that open a page: where an unnumbered contents title is found
   wasContents: false,
   lastParagraph: null,
   pendingJump: -1,
@@ -218,7 +219,12 @@ function renderBody(section, lines, page, index) {
     if (kind === "chapter") addChapter(element, index);
     else if (kind === "heading") book.headings.push({ title: Book.plain(block.text), index, element });
     book.lastParagraph = kind === "text" ? element : null;
+    // A contents page without page numbers is matched against the short
+    // lines that open each page (chapter titles are often set barely larger
+    // than the text).
+    if (blockIndex < 3 && block.text.length <= 120) book.tops.push({ key: bareKey(block.text), index });
   });
+  if (unnumberedLinks.length) updateSections();
 
   if (notes.length) {
     const aside = ignored(create("aside", "pdf-notes"));
@@ -256,7 +262,6 @@ function continueParagraph(paragraph, text, hyphen, index) {
 
 function renderContents(section, lines, index) {
   section.classList.add("pdf-contents-page");
-  if (book.contentsIndex < 0) book.contentsIndex = index;
   const titleLine = lines.slice(0, 4).find(line => /^(?:table of )?contents$|^תוכן|^índice|^contenido|^sumario|^sommaire|^inhalt/iu.test(Book.plain(line.text)));
   if (titleLine) {
     const heading = create("h2", "pdf-chapter", Book.plain(titleLine.text));
@@ -264,11 +269,18 @@ function renderContents(section, lines, index) {
     section.append(heading);
   }
   const entries = Book.parseContents(lines, book.pdf?.numPages || book.pages.length);
-  book.contents.push(...entries);
+  // An index page keeps its links but adds no chapters or rail items.
+  if (Book.isIndexList(entries)) section.classList.add("pdf-index-page");
+  else {
+    if (book.contentsIndex < 0) book.contentsIndex = index;
+    book.contents.push(...entries);
+  }
   const list = UI.tocList(entries, {
     pageOf: entry => entry.page || "",
     pick: entry => {
-      let index = entry.page ? Book.findBookPage(entry.page, book.labels) : indexForTitle(entry.title);
+      // A group label ("PART II. …") opens where its first entry is.
+      const page = entry.page || entry.nextPage;
+      let index = page ? Book.findBookPage(page, book.labels) : indexForTitle(entry.title);
       // A folded-away page: show the one it repeats.
       while (index > 0 && book.sections[index]?.classList.contains("pdf-repeat")) index--;
       if (index >= 0) goToTitle(entry.title, index);
@@ -276,7 +288,7 @@ function renderContents(section, lines, index) {
   });
   list.querySelectorAll("a").forEach((link, position) => {
     const entry = entries[position];
-    if (entry.page) return;
+    if (entry.page || entry.group) return;
     link.classList.add("pdf-toc-unnumbered");
     link.nivFill = () => {
       const index = indexForTitle(entry.title);
@@ -303,6 +315,12 @@ function indexForTitle(title) {
     });
     if (hit) return hit.index;
   }
+  const bare = bareKey(title);
+  if (bare.length >= 4) {
+    const hit = book.tops.find(top => top.index > book.contentsIndex && (top.key === bare ||
+      (bare.length >= 6 && top.key.length >= 6 && (top.key.startsWith(bare) || (top.key.length >= 12 && bare.startsWith(top.key))))));
+    if (hit) return hit.index;
+  }
   return /^(?:cover|front cover|cubierta|portada|כריכה)$/iu.test(Book.plain(title)) ? 0 : -1;
 }
 function fillUnnumberedLinks() {
@@ -314,7 +332,8 @@ function fillUnnumberedLinks() {
 let generatedContents = null;
 function addOutlineContents() {
   if (generatedContents || book.contentsIndex >= 0 || book.contents.length) return;
-  const entries = book.outline.filter(entry => entry.level <= 1);
+  // The outline's own "Contents" entry would only point back at the list.
+  const entries = book.outline.filter(entry => entry.level <= 1 && !/^(?:table of )?contents$|^תוכן(?: ה?עני?ינים)?$|^(?:índice|contenido|sumario|sommaire|inhalt)$/iu.test(Book.plain(entry.title).replace(/[\s.:·]+$/u, "")));
   if (entries.length < 3) return;
   const begin = beginningIndex();
   const before = book.sections[begin > 0 ? begin : 0];
@@ -385,14 +404,17 @@ async function addFigures(section) {
   try {
     const base = page.getViewport({ scale: 1 });
     const area = base.width * base.height;
+    // Pictures are drawn in the PDF's own units (the view box may not start
+    // at 0) and placed among the text in page units, like the lines.
+    const [vx0, vy0, vx1, vy1] = base.viewBox || [0, 0, base.width, base.height];
     const boxes = imageBoxes(await page.getOperatorList())
-      .map(box => ({ ...box, x1: Math.max(box.x1, 0), y1: Math.max(box.y1, 0), x2: Math.min(box.x2, base.width), y2: Math.min(box.y2, base.height) }))
+      .map(box => ({ ...box, x1: Math.max(box.x1, vx0), y1: Math.max(box.y1, vy0), x2: Math.min(box.x2, vx1), y2: Math.min(box.y2, vy1) }))
       .filter(box => box.x2 - box.x1 >= 48 && box.y2 - box.y1 >= 36 && (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.025);
     const blank = section.nivKind === "blank";
     if (!boxes.length) return;
     // A page that is mostly picture (a cover, a plate) is shown whole.
     const whole = blank || boxes.some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.55);
-    const crops = whole ? [{ x1: 0, y1: 0, x2: base.width, y2: base.height, whole: true }] : mergeBoxes(boxes);
+    const crops = whole ? [{ x1: vx0, y1: vy0, x2: vx1, y2: vy1, whole: true }] : mergeBoxes(boxes);
     const style = getComputedStyle(section);
     const column = section.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0) || 640;
     let canvas = null;
@@ -428,8 +450,9 @@ async function addFigures(section) {
       if (!whole) image.style.width = Book.figureWidth(box.x2 - box.x1, box.y2 - box.y1);
       frame.append(image);
       figure.append(frame);
-      placeFigure(section, figure, box);
-      if (!whole && addCaption(figure, box)) textChanged();
+      const onPage = { ...box, x1: box.x1 - vx0, x2: box.x2 - vx0, y1: box.y1 - vy0, y2: box.y2 - vy0 };
+      placeFigure(section, figure, onPage);
+      if (!whole && addCaption(figure, onPage)) textChanged();
     }
     if (whole) section.classList.remove("pdf-blank");
     // An ebook often opens with two pictures and no text: the cover, then a
@@ -508,6 +531,7 @@ function addCaption(figure, box) {
 
 /* ---------- Sections: outline, contents, chapters ---------- */
 
+const OUTLINE_RECORD = /^(?:title|author|creator|publisher|isbn\d*|publication date|date|lcc|ddc|oclc|subject|keywords|language|edition)\s*:/iu;
 async function loadOutline(pdf) {
   const outline = await pdf.getOutline().catch(() => null);
   if (!outline?.length) return;
@@ -528,7 +552,10 @@ async function loadOutline(pdf) {
     }
   };
   await walk(outline, 0);
-  book.outline = entries;
+  // Some PDFs carry a library record as bookmarks ("title: …",
+  // "publisher: …"), all pointing at one page: that is not a table of contents.
+  const kept = entries.filter(entry => !OUTLINE_RECORD.test(entry.title));
+  book.outline = new Set(kept.map(entry => entry.index)).size >= 2 ? kept : [];
   updateSections();
 }
 
@@ -540,7 +567,7 @@ function addChapter(element, index) {
 // What the rail and the page menu list.
 function sectionEntries() {
   const resolved = book.contents
-    .map(entry => ({ title: entry.title, level: entry.level, index: Book.findBookPage(entry.page, book.labels) }))
+    .map(entry => ({ title: entry.title, level: entry.level, index: entry.page || entry.group ? Book.findBookPage(entry.page || entry.nextPage, book.labels) : unnumberedIndex(entry) }))
     .filter(entry => entry.index >= 0);
   // The PDF's own outline, unless it is a stub next to a full contents page.
   const outlineChapters = book.outline.filter(entry => !entry.level).length;
@@ -549,6 +576,13 @@ function sectionEntries() {
   }
   if (resolved.length >= 2) return resolved;
   return book.chapters.map(entry => ({ title: entry.title, index: entry.index, level: 0 }));
+}
+
+// A contents entry with no page number, once its page is found.
+function unnumberedIndex(entry) {
+  if (entry.group) return -1;
+  if (!(entry.found >= 0)) entry.found = indexForTitle(entry.title);
+  return entry.found;
 }
 
 let sectionsQueued = false;
@@ -649,6 +683,9 @@ function goToElement(element, index = -1, offset = 0) {
 // A contents or outline entry names a page, but the chapter's title can sit
 // above where that page's text starts (or on the page before). Land on the
 // title itself when it is close by; looked up only on click.
+// The key without a leading chapter number: "1. The River" and "1" over
+// "The River" match.
+const bareKey = text => titleKey(Book.plain(text).replace(/^(?:chapter|chap\.|פרק|cap[ií]tulo)?\s*(?:\d+|[ivxlc]+)\b[.:)]?\s*/iu, ""));
 const titleKey = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase().slice(0, 24);
 function findTitle(title, index) {
   const want = titleKey(title);
@@ -962,6 +999,15 @@ async function renderDocument(pdf) {
     const { viewport, content } = await pending.get(pageNumber);
     pending.delete(pageNumber);
     const lines = textItemsToLines(content.items, { markers: true, bodySize: book.body });
+    // Measure from the page's own corner: a page whose visible box does not
+    // start at 0 (a crop box) would put its page numbers and running heads
+    // outside the bands where they are looked for.
+    const [x0, y0] = viewport.viewBox || [0, 0];
+    if (x0 || y0) for (const line of lines) {
+      line.y -= y0;
+      line.x -= x0;
+      if (line.xEnd != null) line.xEnd -= x0;
+    }
     book.pages[pageNumber - 1] = { lines, width: viewport.width, height: viewport.height };
     updateBody(lines, pageNumber);
     while (book.rendered < pageNumber - LOOKAHEAD) renderNext();

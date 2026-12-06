@@ -242,7 +242,7 @@ test("PDF pictures: captions stay with them and widths follow the printed size",
   assert.match(read("reader-book.js"), /rect\.bottom < toolbarHeight\(\) \|\| rect\.top > window\.innerHeight\) hide\(\);\s*else place\(current\);/, "a note stays with its marker while the page moves, and closes once it leaves the view");
   const viewer = read("pdf-viewer.js");
   assert.match(viewer, /const frame = ignored\(create\("div", "pdf-figure-image"\)\)/, "only the picture is skipped by the reader");
-  assert.match(viewer, /if \(!whole && addCaption\(figure, box\)\) textChanged\(\);/);
+  assert.match(viewer, /if \(!whole && addCaption\(figure, onPage\)\) textChanged\(\);/);
   assert.match(viewer, /step < 4/, "the caption search skips a running head between picture and caption");
   assert.match(viewer, /Book\.isCaptionLabel\(caption\.textContent\)/, "a lone number label takes the caption line under it");
   assert.match(viewer, /figureObserver/, "pictures still load lazily");
