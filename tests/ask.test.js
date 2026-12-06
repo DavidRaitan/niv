@@ -16,7 +16,7 @@ function load(stored, fetchImpl) {
     contextMenus: { removeAll(cb) { cb(); }, create() {}, update() {}, onClicked: slot() },
     commands: { onCommand: slot() }, action: { onClicked: slot() }
   };
-  const context = vm.createContext({ chrome, URL, URLSearchParams, AbortSignal, TextDecoder, console, importScripts() {}, NivAskPassages: require("../ask-passages.js"), fetch: fetchImpl });
+  const context = vm.createContext({ chrome, URL, URLSearchParams, AbortSignal, TextDecoder, console, setInterval, clearInterval, importScripts() {}, NivAskPassages: require("../ask-passages.js"), fetch: fetchImpl });
   context.globalThis = context;
   vm.runInContext(script, context);
   const ask = (message, sender) => new Promise(resolve => {
@@ -150,7 +150,7 @@ test("Ask with an OpenAI key sends Niv's messages to OpenAI only, with GPT-6 Lun
   const body = JSON.parse(calls[0].init.body);
   assert.equal(body.model, "gpt-6-luna");
   assert.equal(body.reasoning_effort, "none");
-  assert.equal(body.max_completion_tokens, 700);
+  assert.equal(body.max_completion_tokens, 1500);
   assert.deepEqual(body.messages.map(m => m.role), ["system", "user", "assistant", "user"]);
   assert.match(body.messages[0].content, /Avian carriers carry IP/);
 });
@@ -219,6 +219,65 @@ test("a refused key says which provider refused it; a provider with no key falls
     async u => { url = u; return json({ success: true, result: { response: "ok" } }); });
   assert.equal((await fallback.ask({ question: "q", context: "d" }, reader)).answer, "ok");
   assert.match(url, /api\.cloudflare\.com/);
+});
+
+test("Workers AI gets room to answer with thinking off, and an empty answer falls back to the other model", async () => {
+  const bodies = [];
+  const { ask } = load({ nivCloudflare: { accountId: "acc", token: "tok" } }, async (url, init) => {
+    bodies.push({ url, body: JSON.parse(init.body) });
+    // Gemma spent everything on thinking: content empty, finish "length" (seen live on 2026-12-06).
+    if (bodies.length === 1) return json({ success: true, result: { choices: [{ message: { content: null, reasoning_content: "..." }, finish_reason: "length" }] } });
+    return json({ success: true, result: { choices: [{ message: { content: "From GLM." }, finish_reason: "stop" }] } });
+  });
+  const reply = await ask({ question: "q", context: "doc" }, reader);
+  assert.equal(reply.answer, "From GLM.");
+  assert.deepEqual(JSON.parse(JSON.stringify(bodies[0].body.chat_template_kwargs)), { enable_thinking: false });
+  assert.ok(bodies[0].body.max_tokens >= 1200);
+  assert.match(bodies[1].url, /glm-4\.7-flash$/);
+});
+
+test("an answer cut at the token limit is continued once and joined", async () => {
+  const bodies = [];
+  const { ask } = load({ nivAskProvider: "openai", nivAskKeys: { openai: "sk-test" } }, async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return bodies.length === 1
+      ? json({ choices: [{ message: { content: "The first part of a long answer" }, finish_reason: "length" }] })
+      : json({ choices: [{ message: { content: "and the rest of it." }, finish_reason: "stop" }] });
+  });
+  const reply = await ask({ question: "q", context: "doc" }, reader);
+  assert.equal(reply.answer, "The first part of a long answer and the rest of it.");
+  const last = bodies[1].messages.slice(-2);
+  assert.deepEqual(last.map(m => m.role), ["assistant", "user"]);
+  assert.equal(last[0].content, "The first part of a long answer");
+  assert.match(last[1].content, /Continue exactly where you stopped/);
+});
+
+test("the shared Worker's spaces-then-JSON body is read, and errors in the body are plain messages", async () => {
+  script = source.replace(/const ASK_SHARED_URL = "[^"]*";/, 'const ASK_SHARED_URL = "https://niv-ask.example.workers.dev/";');
+  try {
+    const worker = body => async () => ({ ok: true, status: 200, json: async () => JSON.parse(body) });
+    const good = load({ nivAskCode: "c" }, worker('     {"response":"**Yes.** It is in chapter 2.\\n- one\\n- two","truncated":false}'));
+    assert.equal((await good.ask({ question: "q", context: "doc" }, reader)).answer, "Yes. It is in chapter 2.\n• one\n• two");
+    const limit = load({ nivAskCode: "c" }, worker('   {"error":"daily limit","status":429}'));
+    assert.match((await limit.ask({ question: "q", context: "doc" }, reader)).error, /today's limit/);
+    const failed = load({ nivAskCode: "c" }, worker('  {"error":"model busy","status":502}'));
+    assert.match((await failed.ask({ question: "q", context: "doc" }, reader)).error, /Ask could not answer \(model busy\)/);
+    const empty = load({ nivAskCode: "c" }, worker(' {"response":""}'));
+    assert.match((await empty.ask({ question: "q", context: "doc" }, reader)).error, /empty answer/);
+  } finally {
+    script = source;
+  }
+});
+
+test("the system prompt keeps answers grounded in the document, short and plain", async () => {
+  let system;
+  const { ask } = load({ nivAskProvider: "openai", nivAskKeys: { openai: "k" } },
+    async (url, init) => { system = JSON.parse(init.body).messages[0].content; return json({ choices: [{ message: { content: "ok" } }] }); });
+  await ask({ question: "q", context: "doc" }, reader);
+  assert.match(system, /Answer from the document/);
+  assert.match(system, /does not answer it, say so/);
+  assert.match(system, /no Markdown/);
+  assert.match(system, /language of the question/);
 });
 
 test("Settings keep provider keys in local storage only, and show only the chosen provider's fields", () => {

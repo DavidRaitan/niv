@@ -809,11 +809,27 @@ async function searchWeb(query) {
 // Ask: the model answers from the document, and decides by itself when a web
 // search would help (it replies "SEARCH: <query>"; Niv searches and asks again).
 // David, 2026-12-04: no "Search the web" checkbox; that is Niv's call.
+// Answers can run long, so each call gets room for a full answer (thinking off
+// where the model allows it), and an answer cut at the limit is continued once.
+// Before 2026-12-06 Ask sent max_tokens 700 with thinking on: Gemma and GLM
+// often spent all 700 tokens thinking and returned nothing ("No answer came back").
+const ASK_MAX_TOKENS = 1200;
+const ASK_TIMEOUT_MS = 90000;
+const ASK_CONTINUE = "Continue exactly where you stopped. Do not repeat anything.";
+
+function askFetch(url, init) {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(ASK_TIMEOUT_MS) }).catch(error => {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new Error("Ask took too long to answer. Try again, or ask a shorter question.");
+    throw new Error("Ask could not reach the AI service. Check the connection and try again.");
+  });
+}
+
+// Each run* returns { text, cut }: cut means the answer stopped at the token limit.
 async function runCloudflare(nivCloudflare, model, messages) {
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(nivCloudflare.accountId)}/ai/run/${model}`, {
+  const response = await askFetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(nivCloudflare.accountId)}/ai/run/${model}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${nivCloudflare.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, max_tokens: 700 })
+    body: JSON.stringify({ messages, max_tokens: ASK_MAX_TOKENS, chat_template_kwargs: { enable_thinking: false } })
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.success) {
@@ -824,20 +840,29 @@ async function runCloudflare(nivCloudflare, model, messages) {
     error.refused = response.status === 401 || response.status === 403;
     throw error;
   }
-  return answerText(data.result?.response ?? data.result?.choices?.[0]?.message?.content);
+  const choice = data.result?.choices?.[0];
+  const text = answerText(choice?.message?.content ?? data.result?.response);
+  if (!text) throw new Error("Cloudflare sent back an empty answer. Try again.");
+  return { text, cut: choice?.finish_reason === "length" };
 }
 
+// Niv's shared Worker answers at once with spaces while the model works (so
+// Chrome does not stop Niv's background worker), then JSON. Errors found after
+// that start come in the body as { error, status }. It continues cut answers itself.
 async function runShared(code, messages) {
-  const response = await fetch(ASK_SHARED_URL, {
+  const response = await askFetch(ASK_SHARED_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, messages, max_tokens: 700 })
+    body: JSON.stringify({ code, messages, max_tokens: ASK_MAX_TOKENS })
   });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) throw new Error("That access code is not valid. Check it in Niv's settings.");
-  if (response.status === 429) throw new Error("Ask has reached today's limit. Try again tomorrow.");
-  if (!response.ok) throw new Error(`Ask could not answer (${data.error || `HTTP ${response.status}`}).`);
-  return answerText(data.response);
+  const status = data.error ? Number(data.status) || response.status : response.status;
+  if (status === 401) throw new Error("That access code is not valid. Check it in Niv's settings.");
+  if (status === 429) throw new Error("Ask has reached today's limit. Try again tomorrow.");
+  if (!response.ok || data.error) throw new Error(`Ask could not answer (${data.error || `HTTP ${response.status}`}). Try again.`);
+  const text = answerText(data.response);
+  if (!text) throw new Error("Ask sent back an empty answer. Try again.");
+  return { text: data.truncated ? `${text} …` : text, cut: false };
 }
 
 function providerError(provider, response, reason) {
@@ -856,14 +881,18 @@ async function runChatCompletions(access, messages) {
   const provider = ASK_PROVIDERS[access.provider];
   const body = access.provider === "openai"
     // GPT-6 Luna is a reasoning model: no reasoning keeps answers fast and cheap.
-    ? { model: provider.model, messages, max_completion_tokens: 700, reasoning_effort: "none" }
-    : { model: access.model || provider.model, messages, max_tokens: 700 };
+    ? { model: provider.model, messages, max_completion_tokens: 1500, reasoning_effort: "none" }
+    // The reader's OpenRouter model may think first; leave it room.
+    : { model: access.model || provider.model, messages, max_tokens: 2500 };
   const headers = { Authorization: `Bearer ${access.key}`, "Content-Type": "application/json" };
   if (access.provider === "openrouter") headers["X-OpenRouter-Title"] = "Niv";
-  const response = await fetch(provider.url, { method: "POST", headers, body: JSON.stringify(body) });
+  const response = await askFetch(provider.url, { method: "POST", headers, body: JSON.stringify(body) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.error) throw providerError(access.provider, response, data.error?.message);
-  return answerText(data.choices?.[0]?.message?.content);
+  const choice = data.choices?.[0];
+  const text = answerText(choice?.message?.content);
+  if (!text) throw new Error(`${provider.name} sent back an empty answer. Try again.`);
+  return { text, cut: choice?.finish_reason === "length" };
 }
 
 // Anthropic's Messages API: the system prompt is its own field, the conversation
@@ -873,7 +902,7 @@ async function runAnthropic(access, messages) {
   const system = messages.filter(m => m.role === "system").map(m => m.content).join("\n\n");
   const turns = messages.filter(m => m.role !== "system");
   while (turns.length && turns[0].role !== "user") turns.shift();
-  const response = await fetch(ASK_PROVIDERS.anthropic.url, {
+  const response = await askFetch(ASK_PROVIDERS.anthropic.url, {
     method: "POST",
     headers: {
       "x-api-key": access.key,
@@ -883,14 +912,16 @@ async function runAnthropic(access, messages) {
       "content-type": "application/json"
     },
     // Low effort keeps thinking short for a quick answer; thinking counts toward
-    // max_tokens, so leave room beyond the ~700-token answer.
-    body: JSON.stringify({ model: ASK_PROVIDERS.anthropic.model, max_tokens: 2000, system, messages: turns,
+    // max_tokens, so leave room beyond the answer itself.
+    body: JSON.stringify({ model: ASK_PROVIDERS.anthropic.model, max_tokens: 3000, system, messages: turns,
       output_config: { effort: "low" }, fallbacks: "default" })
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw providerError("anthropic", response, data.error?.message);
   if (data.stop_reason === "refusal") throw new Error("Claude declined to answer this question.");
-  return answerText((data.content || []).filter(block => block.type === "text").map(block => block.text).join(""));
+  const text = answerText((data.content || []).filter(block => block.type === "text").map(block => block.text).join(""));
+  if (!text) throw new Error("Claude sent back an empty answer. Try again.");
+  return { text, cut: data.stop_reason === "max_tokens" };
 }
 
 function answerText(value) {
@@ -899,7 +930,7 @@ function answerText(value) {
   return "";
 }
 
-async function runAskModel(access, messages) {
+async function runAskOnce(access, messages) {
   if (access.code) return runShared(access.code, messages);
   if (access.provider === "anthropic") return runAnthropic(access, messages);
   if (access.provider) return runChatCompletions(access, messages);
@@ -907,10 +938,31 @@ async function runAskModel(access, messages) {
     return await runCloudflare(access, ASK_MODEL, messages);
   } catch (error) {
     if (error.refused) throw error;
-    // Older accounts or a busy model: answer with the small model and a shorter document.
+    // Older accounts, a busy model or an empty answer: the other model, with a shorter document.
     const shorter = messages.map(m => (m.role === "system" ? { ...m, content: m.content.slice(0, 14000) } : m));
     return runCloudflare(access, ASK_FALLBACK_MODEL, shorter);
   }
+}
+
+// The bubble shows plain text and answers are read aloud, so Markdown marks go.
+function plainAnswer(text) {
+  return String(text)
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*(.+?)\*\*|__(.+?)__/g, "$1$2")
+    .replace(/^\s*[*-]\s+/gm, "• ")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function runAskModel(access, messages) {
+  const first = await runAskOnce(access, messages);
+  if (!first.cut) return plainAnswer(first.text);
+  // Cut at the token limit: ask once to go on from where it stopped.
+  const more = await runAskOnce(access, [...messages, { role: "assistant", content: first.text }, { role: "user", content: ASK_CONTINUE }])
+    .catch(() => null);
+  const joiner = /^[\s.,;:!?)]/.test(more?.text || "") ? "" : " ";
+  return plainAnswer(more ? first.text + joiner + more.text + (more.cut ? " …" : "") : `${first.text} …`);
 }
 
 // Which way Ask answers: the provider picked in Settings when its key is saved,
@@ -928,7 +980,16 @@ async function askAboutDocument({ question, context, title, history }) {
   const access = askAccess(await chrome.storage.local.get(["nivAskProvider", "nivAskKeys", "nivOpenRouterModel", "nivCloudflare", "nivAskCode"]));
   if (!access) return { needsSetup: true };
   const base = [
-    "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",
+    "You are Niv's reading assistant. The reader is reading the document below and asks about it.",
+    [
+      "How to answer:",
+      "- Answer from the document. Start with the direct answer in one or two sentences, then add only what helps: a few short points or a short paragraph. Answer fully, but keep it short.",
+      "- No preamble, no repeating the question, no closing offers or questions.",
+      "- When it helps, say where in the document the answer is (the section, or a short quote).",
+      "- If the document does not answer it, say so in one sentence, then answer from general knowledge and say that part is not from the document.",
+      "- Answer in the language of the question.",
+      "- Plain text only, because the answer is shown as plain text and may be read aloud: no Markdown, no ** or # marks, no tables. For a list, put each item on its own line starting with \"• \"."
+    ].join("\n"),
     "Marks in the document: [Selected by the reader] is what they highlighted; when the question says \"this\", \"here\" or \"it\", it means the selection, or else the text after [The reader is here]. Use the rest of the document for background. [… left out …] marks parts not included.",
     // Only the passages that matter for this question (ask-passages.js): fewer tokens, more free answers.
     `Document "${String(title || "").slice(0, 200)}":\n${NivAskPassages.pick(String(context || "").slice(0, 60000), [question, ...(Array.isArray(history) ? history.slice(-4).filter(m => m?.role === "user").map(m => m.content) : [])].join(" "))}`
@@ -988,8 +1049,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "NIV_ASK") {
     // Only Niv's own reader pages may use the stored key.
     if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return;
+    // An answer can take 10-40 s. Chrome stops an idle background worker after
+    // 30 s, which would drop the reply, so a cheap extension call keeps it awake.
+    const awake = setInterval(() => chrome.runtime.getPlatformInfo?.().catch(() => {}), 20000);
     askAboutDocument(message).then(sendResponse)
-      .catch(error => sendResponse({ error: String(error.message || error) }));
+      .catch(error => sendResponse({ error: String(error.message || error) }))
+      .finally(() => clearInterval(awake));
     return true;
   }
   if (message?.type === "REGISTER_EMBEDDED_DOCS_FRAME") {
