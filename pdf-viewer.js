@@ -129,8 +129,8 @@ function renderPage(index, furniture) {
   book.sections[index] = section;
 
   const kind = Book.pageKind(kept, page, book.body);
-  const contents = kind !== "blank" && Book.isContentsPage(kept, book.wasContents);
   const total = book.pdf?.numPages || book.pages.length;
+  const contents = kind !== "blank" && Book.isContentsPage(kept, book.wasContents, total);
   // Copyright pages and the like: front matter (or an ebook's last pages).
   const finePrint = !contents && kind !== "blank" && (index < 30 || index >= total - 6) &&
     Book.isFinePrint(kept.map(line => line.text));
@@ -185,12 +185,18 @@ function renderTitlePage(section, lines, index) {
 }
 
 function renderBody(section, lines, page, index) {
+  // A key of symbol notes may sit anywhere in the text order.
+  const keys = new Set(Book.symbolKeyLines(lines, book.body, page.height));
+  const keyLines = lines.filter((line, position) => keys.has(position));
+  if (keys.size) lines = lines.filter((line, position) => !keys.has(position));
   const noteStart = Book.footnoteStart(lines, book.body, page.height);
   const bodyLines = noteStart >= 0 ? lines.slice(0, noteStart) : lines;
-  const notes = noteStart >= 0 ? Book.splitNotes(lines.slice(noteStart)) : [];
+  const notes = [...(noteStart >= 0 ? Book.splitNotes(lines.slice(noteStart)) : []), ...Book.splitNotes(keyLines)];
   section.nivNotes = notes;
+  const symbols = notes.map(note => note.label).filter(label => Book.SYMBOL_LABEL.test(label));
 
   linesToBlocks(bodyLines).forEach((block, blockIndex) => {
+    if (symbols.length) block.text = Book.markSymbolRefs(block.text, symbols);
     const kind = Book.blockKind(block, book.body);
     if (blockIndex === 0 && kind === "text" && book.lastParagraph?.isConnected) {
       const joined = joinAcrossPages(book.lastParagraph.nivText, block.text);
@@ -257,7 +263,7 @@ function renderContents(section, lines, index) {
     if (isMostlyRtl(heading.textContent)) heading.dir = "rtl";
     section.append(heading);
   }
-  const entries = Book.parseContents(lines);
+  const entries = Book.parseContents(lines, book.pdf?.numPages || book.pages.length);
   book.contents.push(...entries);
   const list = UI.tocList(entries, {
     pageOf: entry => entry.page || "",
@@ -384,26 +390,31 @@ async function addFigures(section) {
       .filter(box => box.x2 - box.x1 >= 48 && box.y2 - box.y1 >= 36 && (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.025);
     const blank = section.nivKind === "blank";
     if (!boxes.length) return;
-    const scale = Math.min(3, Math.max(1, (760 * (window.devicePixelRatio || 1)) / base.width));
-    const viewport = page.getViewport({ scale });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(viewport.width);
-    canvas.height = Math.ceil(viewport.height);
-    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
     // A page that is mostly picture (a cover, a plate) is shown whole.
     const whole = blank || boxes.some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.55);
     const crops = whole ? [{ x1: 0, y1: 0, x2: base.width, y2: base.height, whole: true }] : mergeBoxes(boxes);
+    const style = getComputedStyle(section);
+    const column = section.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0) || 640;
+    let canvas = null;
     for (const box of crops) {
+      // Draw each picture at the size it will show, times the screen's pixel
+      // ratio, so it stays sharp when it fills the column.
+      const boxWidth = box.x2 - box.x1, boxHeight = box.y2 - box.y1;
+      const shown = whole ? Math.min(column, 520) : Book.figurePixels(boxWidth, boxHeight, column, window.innerHeight);
+      const scale = Math.min(4, 4096 / Math.max(boxWidth, boxHeight), Math.max(1, (shown * (window.devicePixelRatio || 1)) / boxWidth));
+      const viewport = page.getViewport({ scale });
       const t = viewport.transform;
       const point = (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]];
       const [left, top] = point(box.x1, box.y1), [right, bottom] = point(box.x2, box.y2);
       const x = Math.max(0, Math.floor(Math.min(left, right))), y = Math.max(0, Math.floor(Math.min(top, bottom)));
-      const width = Math.min(canvas.width - x, Math.ceil(Math.abs(right - left))), height = Math.min(canvas.height - y, Math.ceil(Math.abs(bottom - top)));
+      const width = Math.min(Math.ceil(viewport.width) - x, Math.ceil(Math.abs(right - left))), height = Math.min(Math.ceil(viewport.height) - y, Math.ceil(Math.abs(bottom - top)));
       if (width < 8 || height < 8) continue;
+      // Only the picture's own part of the page is drawn.
       const crop = document.createElement("canvas");
       crop.width = width;
       crop.height = height;
-      crop.getContext("2d").drawImage(canvas, x, y, width, height, 0, 0, width, height);
+      await page.render({ canvasContext: crop.getContext("2d"), viewport, transform: [1, 0, 0, 1, -x, -y] }).promise;
+      if (whole) canvas = crop;
       const blob = await new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.88));
       if (!blob) continue;
       // The picture is not read aloud; its caption, moved in with it, is.
@@ -414,7 +425,7 @@ async function addFigures(section) {
       image.decoding = "async";
       image.src = URL.createObjectURL(blob);
       image.style.aspectRatio = `${width} / ${height}`;
-      if (!whole) image.style.width = Book.figureWidth(box.x2 - box.x1);
+      if (!whole) image.style.width = Book.figureWidth(box.x2 - box.x1, box.y2 - box.y1);
       frame.append(image);
       figure.append(frame);
       placeFigure(section, figure, box);
@@ -425,7 +436,7 @@ async function addFigures(section) {
     // picture of the printed title page, so the title shows twice. A
     // mostly-white picture page right after the cover picture, before any
     // text, is that title page: fold it away.
-    if (whole && blank && index > 0 && index <= 3 &&
+    if (whole && canvas && blank && index > 0 && index <= 3 &&
         book.sections.slice(0, index).every(other => other.nivKind === "blank" && (other.querySelector(".pdf-figure-page") || other.classList.contains("pdf-repeat"))) &&
         mostlyPaper(canvas)) {
       section.classList.add("pdf-repeat");
@@ -781,8 +792,24 @@ window.addEventListener("resize", trackPosition, { passive: true });
 
 /* ---------- Note popover ---------- */
 
-function findNote(pageIndex, label) {
-  for (const index of [pageIndex, pageIndex + 1, pageIndex - 1]) {
+// A marker's note on its own page (by label, else by order when OCR broke
+// the label), else on the next or previous page (a note that ran over).
+function findNote(marker) {
+  const pageIndex = Number(marker.dataset.page);
+  const section = book.sections[pageIndex];
+  if (section?.nivNotes?.length) {
+    if (!section.nivNoteMatch) {
+      // A paragraph that runs over from the page before holds this page's
+      // first markers, so look them up by page, not inside the sheet.
+      const markers = [...documentRoot.querySelectorAll(`.pdf-note-ref[data-page="${pageIndex}"], .pdf-note-mark[data-page="${pageIndex}"]`)];
+      const match = Book.matchNotes(markers.map(item => item.dataset.note), section.nivNotes);
+      section.nivNoteMatch = new Map(markers.map((item, position) => [item, section.nivNotes[match[position]]]));
+    }
+    const note = section.nivNoteMatch.get(marker);
+    if (note) return note;
+  }
+  const label = marker.dataset.note;
+  for (const index of [pageIndex + 1, pageIndex - 1]) {
     const note = book.sections[index]?.nivNotes?.find(item => item.label === label);
     if (note) return note;
   }
@@ -813,7 +840,7 @@ function buildEndnotes() {
     if (!section) continue;
     for (const child of section.children) {
       if (child.matches("h2, h3, p") && !("nivIgnore" in child.dataset)) {
-        blocks.push({ text: child.nivText ?? child.textContent, element: child });
+        blocks.push({ text: child.nivText ?? child.textContent, element: child, heading: child.matches("h2, h3") });
       } else if (child.matches("aside.pdf-notes")) {
         const items = child.querySelectorAll("li");
         (section.nivNotes || []).forEach((note, position) => {
@@ -837,18 +864,61 @@ function findEndnote(marker) {
   if (!index?.groups.length) return null;
   const page = Number(marker.dataset.page);
   if (page >= index.start && page < index.end) return null;
-  let chapter = null;
-  for (const entry of chapterEntries()) {
+  // The sections the marker sits in, the most specific first: a chapter
+  // inside a "Part" is named in the notes more often than the part.
+  let chapter = null, inner = null;
+  for (const entry of sectionEntries()) {
     if (entry.index > page) break;
-    if (!NOT_A_CHAPTER.test(entry.title)) chapter = entry;
+    if (NOT_A_CHAPTER.test(entry.title)) continue;
+    if (!entry.level) { chapter = entry; inner = null; } else inner = entry;
   }
-  const hit = Book.resolveEndnote(marker.dataset.note, chapter?.title || "", index.runs.get(marker) ?? -1, index.groups);
+  const titles = [inner?.title, chapter?.title].filter(Boolean);
+  const hit = Book.resolveEndnote(marker.dataset.note, titles, index.runs.get(marker) ?? -1, index.groups);
   return hit ? { ...hit, element: index.blocks[hit.note.block]?.element } : null;
 }
 
+// → { label, text, source?, element? } or { label, fallback } or null.
+function resolveNote(marker) {
+  const label = marker.dataset.note;
+  const local = findNote(marker);
+  if (local) return { label, text: local.text };
+  const end = findEndnote(marker);
+  if (end) return { label, text: end.note.text, source: end.group.heading ? `Notes · ${end.group.heading}` : "", element: end.element };
+  const notes = chapterEntries().find(entry => NOTES_TITLE.test(entry.title));
+  if (notes) return { label, fallback: { label: "Go to Notes", run: () => goToPage(notes.index) } };
+  return book.done ? null : { label };
+}
+
+// A raised mark with no note anywhere stays as printed but is not a link.
+function demoteMarker(marker) {
+  marker.classList.replace("pdf-note-ref", "pdf-note-mark");
+  marker.removeAttribute("tabindex");
+  marker.removeAttribute("role");
+  marker.removeAttribute("aria-label");
+}
+
+// Once the book is in, markers that lead nowhere stop being links. Runs in
+// idle slices of a few ms, after the notes index is built.
+function demoteDeadMarkers() {
+  const markers = [...documentRoot.querySelectorAll(".pdf-note-ref")];
+  let position = 0;
+  const step = deadline => {
+    const until = performance.now() + Math.min(8, deadline?.timeRemaining?.() ?? 8);
+    while (position < markers.length && performance.now() < until) {
+      const marker = markers[position++];
+      if (marker.isConnected && !resolveNote(marker)) demoteMarker(marker);
+    }
+    if (position < markers.length) requestIdleCallback(step, { timeout: 1000 });
+  };
+  requestIdleCallback(step, { timeout: 1000 });
+}
+
+let deadChecked = false;
 if ("requestIdleCallback" in window) {
   document.addEventListener("niv:document-ready", () => {
-    if (book.done) requestIdleCallback(() => buildEndnotes(), { timeout: 5000 });
+    if (!book.done || deadChecked) return;
+    deadChecked = true;
+    requestIdleCallback(() => { buildEndnotes(); demoteDeadMarkers(); }, { timeout: 5000 });
   });
 }
 
@@ -857,13 +927,10 @@ if ("requestIdleCallback" in window) {
 UI.createNotes({
   root: documentRoot,
   resolve(marker) {
-    const label = marker.dataset.note;
-    const local = findNote(Number(marker.dataset.page), label);
-    if (local) return { label, text: local.text };
-    const end = findEndnote(marker);
-    if (end) return { label, text: end.note.text, source: end.group.heading ? `Notes · ${end.group.heading}` : "", element: end.element };
-    const notes = chapterEntries().find(entry => NOTES_TITLE.test(entry.title));
-    return { label, fallback: notes ? { label: "Go to Notes", run: () => goToPage(notes.index) } : null };
+    const note = resolveNote(marker);
+    // Nothing to show: it was never a note (OCR noise, a stray raised letter).
+    if (!note && book.done) demoteMarker(marker);
+    return note;
   },
   goTo: element => goToElement(element, -1, 0.3)
 });

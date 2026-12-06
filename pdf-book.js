@@ -84,14 +84,20 @@
     const candidates = pages.map(page => {
       const lines = page.lines || [];
       const indexes = [];
-      // The first two and last two lines of the page.
-      for (const index of new Set([0, 1, lines.length - 2, lines.length - 1])) {
+      // The first two and last two lines of the page in reading order, and a
+      // bare page number at the very top or foot even when it is listed
+      // before the text above it.
+      const byHeight = lines.map((line, index) => index).sort((a, b) => (lines[b].y ?? 0) - (lines[a].y ?? 0));
+      const bare = [...byHeight.slice(0, 2), ...byHeight.slice(-2)].filter(index => PAGE_WORDS.test(plain(lines[index]?.text)));
+      const edges = [0, 1, lines.length - 2, lines.length - 1, ...bare];
+      for (const index of new Set(edges.filter(index => index >= 0).sort((a, b) => a - b))) {
         const line = lines[index];
         if (line && inBand(line, page) && plain(line.text).length <= 120) indexes.push(index);
       }
       return indexes;
     });
     const keyed = candidates.map((indexes, page) => new Set(indexes.map(index => runningKey(pages[page].lines[index].text))));
+    const exact = candidates.map((indexes, page) => new Set(indexes.map(index => plain(pages[page].lines[index].text))));
     return pages.map((page, pageIndex) => {
       const furniture = new Set();
       let printed = null;
@@ -113,7 +119,13 @@
         const apart = gap >= Math.max(line.height, neighbour?.height || 0) * 1.45;
         if ((numberOnly && (!body || line.height <= body * 1.6)) || (repeats >= 1 && small && apart && text.length <= 80)) {
           furniture.add(index);
-          if (number && !printed) printed = number;
+          // A running head that carries the same number page after page
+          // ("Item 1", "Part I") names a section, not the page.
+          let same = false;
+          for (let other = Math.max(0, pageIndex - 2); other <= Math.min(pages.length - 1, pageIndex + 2); other++) {
+            if (other !== pageIndex && exact[other].has(text)) same = true;
+          }
+          if (number && !same && !printed) printed = number;
         }
       }
       return { furniture, printed };
@@ -178,7 +190,12 @@
   const LEADING_NUMBER = /^(\d{1,4}|[ivxlcdm]{1,8})(?:\s*[.·…_]{2,}\s*|\s+)(\S.*)$/iu;
   const isRtl = text => (text.match(/[֐-ࣿ]/g) || []).length > (text.match(/[A-Za-z]/g) || []).length;
 
-  function entryOf(text) {
+  // "Chapter 3", "Psalm 23": a numbered title, not a title and its page.
+  const NUMBERED_TITLE = /^(?:chapter|ch\.|part|book|section|psalm|lesson|unit|lecture|day|week|canto|surah?|article|act|scene|volume|vol\.|capítulo|parte|salmo|chapitre|partie|kapitel|teil|פרק|חלק|מזמור|שיעור)\s+(?:\d{1,3}|[ivxlc]{1,6})$/iu;
+
+  // pageCount (optional): a contents page number never runs past the end of
+  // the file, so "… September 30, 2025" is a title that wraps, not page 2025.
+  function entryOf(text, pageCount) {
     const value = plain(text);
     // Hebrew contents often print the page number first in logical order.
     const trailing = value.match(TRAILING_NUMBER);
@@ -188,16 +205,18 @@
         : leading && isRtl(value) ? { title: leading[2], page: leading[1] } : null;
     if (!pick) return null;
     const title = pick.title.replace(/[\s.·…_]+$/u, "").replace(/^[\s.·…_]+/u, "").trim();
-    if (!/\p{L}/u.test(title) || !parsePageNumber(pick.page)) return null;
+    const number = parsePageNumber(pick.page);
+    if (!/\p{L}/u.test(title) || !number) return null;
+    if (pageCount && number.kind === "arabic" && number.value > pageCount) return null;
     return { title, page: pick.page };
   }
 
   // Does this page look like (part of) a table of contents?
-  function isContentsPage(lines, previousWasContents = false) {
+  function isContentsPage(lines, previousWasContents = false, pageCount = 0) {
     const texts = (lines || []).map(line => plain(line.text)).filter(Boolean);
     if (!texts.length) return false;
     const titled = texts.slice(0, 4).some(text => CONTENTS_TITLE.test(text));
-    const entries = texts.filter(text => entryOf(text)).length;
+    const entries = texts.filter(text => entryOf(text, pageCount)).length;
     if (titled) return entries >= 2 || (texts.length >= 4 && contentsLines(texts.slice(1)) >= (texts.length - 1) * 0.8);
     if (entries >= 4 && entries >= texts.length * (previousWasContents ? 0.35 : 0.5)) return true;
     // An ebook's contents often print no page numbers: a second page of short
@@ -212,12 +231,15 @@
   // or a script with no case such as Hebrew) and does not run on (a comma or
   // hyphen at the end): short lines of prose start in lower case.
   const titleLike = text => text.length <= 48 && /^[\p{Lu}\p{N}\p{Lo}"“‘'(]/u.test(text) && !/[,;\-–]$/.test(text);
-  const contentsLines = texts => texts.filter(text => entryOf(text) || CHAPTER_START.test(text) || titleLike(text)).length;
+  // A row of a table of figures ("Total revenue 77,673 65,585", "Basic $ 3.73")
+  // is short and starts with a capital, but it is no contents line.
+  const TABLE_ROW = /[$€£¥₪]\s?\(?\d|\d,\d{3}|\(\d[\d,.]*\)%?$|\d\.\d+%?\s+\d+\.\d+%?$/u;
+  const contentsLines = texts => texts.filter(text => !TABLE_ROW.test(text) && (entryOf(text) || CHAPTER_START.test(text) || titleLike(text))).length;
 
   // Entries of a contents page: [{ title, page, level }]. A title that wraps
   // onto two lines is joined with the line that carries its number.
-  function parseContents(lines) {
-    const numbered = parseNumberedContents(lines);
+  function parseContents(lines, pageCount = 0) {
+    const numbered = parseNumberedContents(lines, pageCount);
     return numbered.length >= 2 ? numbered : parseUnnumberedContents(lines);
   }
 
@@ -241,15 +263,58 @@
     return entries;
   }
 
-  function parseNumberedContents(lines) {
+  // Page numbers run up a contents list. Of the lines that end in a number,
+  // keep the longest run that never goes down (front-matter roman numbers
+  // aside). Another line is a title that ends in a number and joins the line
+  // below when that one carries it on (starts in lower case); otherwise it is
+  // an entry whose number was misprinted, found by its title instead. A list
+  // that mostly does not run up (a back-of-book index, in order of its
+  // words) is left as it is.
+  function orderedEntries(found, texts) {
+    const arabic = found.map((entry, index) => ({ entry, index }))
+      .filter(item => item.entry && parsePageNumber(item.entry.page).kind === "arabic");
+    const best = arabic.map(() => 1);
+    const back = arabic.map(() => -1);
+    arabic.forEach((item, i) => {
+      for (let j = 0; j < i; j++) {
+        if (parsePageNumber(arabic[j].entry.page).value <= parsePageNumber(item.entry.page).value && best[j] + 1 > best[i]) {
+          best[i] = best[j] + 1;
+          back[i] = j;
+        }
+      }
+    });
+    const longest = Math.max(0, ...best);
+    if (longest < arabic.length * 0.75) return found;
+    const keep = new Set();
+    let at = best.indexOf(longest);
+    while (at >= 0) { keep.add(arabic[at].index); at = back[at]; }
+    return found.map((entry, index) => {
+      if (!entry || parsePageNumber(entry.page).kind !== "arabic" || keep.has(index)) return entry;
+      return /^\p{Ll}/u.test(texts[index + 1] || "") ? null : { ...entry, page: null };
+    });
+  }
+
+  function parseNumberedContents(lines, pageCount = 0) {
     const entries = [];
     let pending = [];
     const usable = (lines || []).filter(line => plain(line.text));
     const left = Math.min(...usable.map(line => line.x));
-    for (const line of usable) {
-      const text = plain(line.text);
+    const texts = usable.map(line => plain(line.text));
+    let found = texts.map(text => CONTENTS_TITLE.test(text) ? null : entryOf(text, pageCount));
+    // "Chapter 3" over "The Title …… 45" heads that entry. When every numbered
+    // line is like "Chapter 3", the list has no page numbers at all.
+    const numberedTitle = found.map((entry, index) => Boolean(entry) && NUMBERED_TITLE.test(texts[index]));
+    const allNumberedTitles = found.every((entry, index) => !entry || numberedTitle[index]);
+    found = found.map((entry, index) => {
+      if (!entry || !numberedTitle[index]) return entry;
+      const next = found.slice(index + 1).findIndex(Boolean);
+      return allNumberedTitles || (next >= 0 && !numberedTitle[index + 1 + next]) ? null : entry;
+    });
+    found = orderedEntries(found, texts);
+    for (const [position, line] of usable.entries()) {
+      const text = texts[position];
       if (CONTENTS_TITLE.test(text)) { pending = []; continue; }
-      const entry = entryOf(text);
+      const entry = found[position];
       if (entry) {
         const title = [...pending.map(part => plain(part.text)), entry.title].join(" ")
           .replace(/-\s(?=\p{Ll})/gu, "").replace(CONTENTS_PREFIX, "");
@@ -267,6 +332,12 @@
         pending.push(line);
         if (pending.length > 3) pending.shift();
       }
+    }
+    // The last entry's number runs past the end of the file: keep the entry,
+    // found by its title.
+    const last = pending[pending.length - 1];
+    if (last && entryOf(last.text)) {
+      entries.push({ title: pending.map(part => entryOf(part.text)?.title || plain(part.text)).join(" ").replace(CONTENTS_PREFIX, ""), page: null, level: Math.max(0, pending[0].x - left) > (last.height || 10) * 1.2 ? 1 : 0 });
     }
     return entries;
   }
@@ -305,6 +376,12 @@
 
   /* ---------- Footnotes ---------- */
 
+  // Note labels: a number, or a symbol (* † ‡ § ¶, sometimes doubled).
+  const SYMBOL_LABEL = /^[*†‡§¶]{1,3}$/u;
+  // Marker brackets (private-use characters) opened up into plain text.
+  const unwrap = text => String(text || "").replace(/\uE000([^\uE001]*)\uE001/gu, " $1 ").replace(/\s+/g, " ").trim();
+  const NOTE_LINE = /^\uE000|^(?:\d{1,3}[.)]?\s+|[*†‡§¶]{1,3}[.)]?\s*)\S/u;
+
   // The notes at the foot of a page: smaller lines at the bottom, the first
   // starting with a marker. Returns the index of the first note line, or -1.
   function footnoteStart(lines, body, pageHeight) {
@@ -313,24 +390,127 @@
     for (let index = lines.length - 1; index >= 1; index--) {
       const line = lines[index];
       if (line.height >= body * 0.93 || line.y > pageHeight * 0.6) break;
-      if (/^|^(?:\d{1,3}|[*†‡])[.)]?\s+\S/u.test(line.text)) start = index;
+      if (NOTE_LINE.test(line.text)) start = index;
     }
     // Body text has to sit above the notes.
     if (start > 0 && !lines.slice(0, start).some(line => line.height >= body * 0.93)) return -1;
     return start;
   }
 
-  // Note lines → [{ label, text }].
+  // A key of symbol notes ("* deceased; † Nobel Laureate"): a small line in
+  // the lower half of the page that starts with a symbol, with nothing set
+  // larger below it. PDFs often list it first, so its place in the text
+  // order says nothing. → indexes of the key lines.
+  function symbolKeyLines(lines, body, pageHeight) {
+    if (!body || !lines?.length) return [];
+    const keys = [];
+    lines.forEach((line, index) => {
+      const text = unwrap(line.text);
+      if (text.length > 160 || line.height >= body * 0.93 || (pageHeight && line.y > pageHeight * 0.5)) return;
+      if (!/^[*†‡§¶]{1,3}\s*\p{L}/u.test(text)) return;
+      if (lines.some(other => other.y < line.y - 1 && other.height > line.height * 1.05)) return;
+      keys.push(index);
+    });
+    return keys;
+  }
+
+  // Note lines → [{ label, text }]. A line that holds several symbol notes
+  // ("* deceased; † Nobel Laureate") gives one note each. A note whose label
+  // was lost (scans read by OCR) starts after a wider line gap or with an
+  // indented first line.
   function splitNotes(lines) {
     const notes = [];
-    for (const line of lines || []) {
-      const text = String(line.text || "").trim();
-      const match = text.match(/^([^]*)\s*(.*)$/u) || text.match(/^(\d{1,3}|[*†‡]+)[.)]?\s+(\S.*)$/u);
-      if (match) notes.push({ label: match[1], text: plain(match[2]) });
-      else if (notes.length) notes[notes.length - 1].text = joinLine(notes[notes.length - 1].text, plain(text));
-      else notes.push({ label: "", text: plain(text) });
+    const usable = (lines || []).filter(line => String(line.text || "").trim());
+    const gaps = [];
+    for (let index = 1; index < usable.length; index++) {
+      const gap = (usable[index - 1].y ?? 0) - (usable[index].y ?? 0);
+      if (gap > 0) gaps.push(gap);
     }
+    gaps.sort((a, b) => a - b);
+    const usual = gaps.length >= 2 ? gaps[Math.floor((gaps.length - 1) / 2)] : 0;
+    // A note's first line is indented; the lines that carry it on are not.
+    const left = Math.min(...usable.map(line => line.x ?? 0));
+    usable.forEach((line, index) => {
+      const text = String(line.text || "").trim();
+      const symbolKey = unwrap(text);
+      if (/^[*†‡§¶]{1,3}\s*\p{L}/u.test(symbolKey)) {
+        for (const part of symbolKey.split(/[;,]\s*(?=[*†‡§¶]{1,3}\s*\p{L})|\s{2,}(?=[*†‡§¶])/u)) {
+          const match = part.match(/^([*†‡§¶]{1,3})\s*(\S.*)$/u);
+          if (match) notes.push({ label: match[1], text: plain(match[2]).replace(/[;,]$/, "") });
+        }
+        return;
+      }
+      const match = text.match(/^\uE000([^\uE001]*)\uE001\s*(.*)$/u) || text.match(/^(\d{1,3}|[*†‡§¶]{1,3})[.)]?\s+(\S.*)$/u);
+      const gap = index > 0 ? (usable[index - 1].y ?? 0) - (line.y ?? 0) : 0;
+      const indent = (line.x ?? left) - left;
+      const newNote = usable.length >= 3 && /^[\p{Lu}\p{N}"“‘'(]/u.test(plain(text)) &&
+        ((usual > 0 && gap > usual * 1.25) || indent >= Math.max(4, (line.height || 10) * 0.6));
+      if (match) notes.push({ label: match[1], text: plain(match[2]) });
+      else if (notes.length && !newNote) notes[notes.length - 1].text = joinLine(notes[notes.length - 1].text, plain(text));
+      else notes.push({ label: "", text: plain(text) });
+    });
     return notes;
+  }
+
+  // Which note on the page each marker points to: by label first; then a
+  // marker whose label no note carries takes the one unclaimed note between
+  // its neighbours' notes (OCR misreads a "6" as "8", or loses it). → note
+  // index per marker, -1 when there is none.
+  function matchNotes(markerLabels, notes) {
+    const labels = markerLabels || [];
+    const claimed = new Set();
+    const match = labels.map(label => {
+      // A symbol note ("* deceased") serves every marker with its symbol.
+      const symbol = SYMBOL_LABEL.test(String(label));
+      const index = (notes || []).findIndex((note, position) => (symbol || !claimed.has(position)) && note.label === String(label));
+      if (index >= 0 && !symbol) claimed.add(index);
+      return index;
+    });
+    let position = 0;
+    while (position < labels.length) {
+      if (match[position] >= 0) { position++; continue; }
+      let end = position;
+      while (end < labels.length && match[end] < 0) end++;
+      const low = position > 0 ? match[position - 1] : -1;
+      const high = end < labels.length ? match[end] : (notes || []).length;
+      const free = [];
+      for (let index = low + 1; index < high; index++) if (!claimed.has(index)) free.push(index);
+      if (free.length === end - position) free.forEach((index, offset) => { match[position + offset] = index; claimed.add(index); });
+      position = end;
+    }
+    return match;
+  }
+
+  // On a page with symbol notes, a symbol printed right after a word
+  // ("Hayek* †") is a marker even when it is not raised.
+  function markSymbolRefs(text, labels) {
+    const wanted = new Set(labels || []);
+    if (!wanted.size) return text;
+    // "Name*†" is two markers when the key has "*" and "†" but not "*†".
+    const longest = [...wanted].sort((a, b) => b.length - a.length);
+    const split = run => {
+      const parts = [];
+      for (let at = 0; at < run.length;) {
+        const label = longest.find(item => run.startsWith(item, at));
+        if (!label) return null;
+        parts.push(label);
+        at += label.length;
+      }
+      return parts;
+    };
+    text = String(text).replace(/([\p{L}\p{N}.,;:)\]”’"\uE001])(\s?)([*†‡§¶]{1,3})(?=$|[\s,.;:)\]])/gu, (all, before, space, symbol) => {
+      const parts = split(symbol);
+      if (!parts || (space && before !== "\uE001")) return all;
+      return `${before}${space}${parts.map(part => `\uE000${part}\uE001`).join("")}`;
+    });
+    // "Hayek* †": a second symbol after a marker and a space.
+    let previous;
+    do {
+      previous = text;
+      text = text.replace(/(\uE001)(\s?)([*†‡§¶]{1,3})(?=$|[\s,.;:)\]])/u, (all, close, space, symbol) =>
+        wanted.has(symbol) ? `${close}${space}\uE000${symbol}\uE001` : all);
+    } while (text !== previous);
+    return text;
   }
 
   function joinLine(before, after) {
@@ -353,9 +533,19 @@
     const groups = [];
     let note = null, pendingHeading = "";
     const add = text => { if (note && text.trim()) note.text = joinLine(note.text, text.trim()); };
-    (blocks || []).forEach((block, blockIndex) => {
+    const list = blocks || [];
+    list.forEach((block, blockIndex) => {
       const text = plain(block.text);
       if (!text) return;
+      // A chapter heading in the notes ("1. The First Chapter"): set as a
+      // heading, or a short title line with the next block starting at "1.".
+      const next = plain(list[blockIndex + 1]?.text);
+      if ((block.heading && text.length <= 120) ||
+          (/^\d{1,3}[.:]?\s+\p{Lu}/u.test(text) && looksLikeHeading(text) && /^1\.\s/.test(next))) {
+        if (pendingHeading) add(pendingHeading);
+        pendingHeading = text;
+        return;
+      }
       let last = 0;
       for (const match of text.matchAll(NOTE_START)) {
         const at = match.index;
@@ -373,8 +563,10 @@
             if (tail) heading = tail[1].trim();
           }
         }
+        // The next number after a sentence end, or after a citation that
+        // ends in a page number ("p. 489 11. Havel, ...").
         const continues = note && number === Number(note.label) + 1 &&
-          (atStart || ENDS_SENTENCE.test(prefix));
+          (atStart || ENDS_SENTENCE.test(prefix) || (/\d\s+$/.test(prefix) && /^\p{Lu}/u.test(text.slice(at + match[0].length))));
         if (heading === null && !continues && !(number === 1 && !note && atStart)) continue;
         if (heading !== null) {
           add(trimmed && trimmed !== heading ? prefix.slice(0, prefix.lastIndexOf(heading)) : "");
@@ -411,6 +603,18 @@
     const hn = h.match(/^(?:chapter|ch\.?|part|פרק|capítulo|cap\.?)\s*(\d{1,3}|[ivxlc]{1,7})\b/u) || h.match(/^(\d{1,3})\.?$/);
     const tn = t.match(/^(?:(?:chapter|ch\.?|part|פרק|capítulo|cap\.?)\s*)?(\d{1,3}|[ivxlc]{1,7})(?:[.:]|\s|$)/u);
     if (hn) return !!tn && number(hn[1]) !== null && number(hn[1]) === number(tn[1]);
+    // "1. The First Chapter" names "1: The First Chapter" or "Chapter 1",
+    // but not "1. Another Title".
+    const hw = h.match(/^(\d{1,3})[.:]\s+(\p{L}.*)$/u);
+    if (hw) {
+      if (!tn || Number(hw[1]) !== number(tn[1])) return false;
+      const key = value => value.replace(/[^\p{L}\p{N}]+/gu, "");
+      const words = key(t.slice(tn[0].length)).replace(/^(?:chapter|ch|part)\d+/u, "");
+      const want = key(hw[2]);
+      if (!words) return true;
+      const length = Math.min(words.length, want.length, 12);
+      return words.slice(0, length) === want.slice(0, length);
+    }
     return t === h || t.startsWith(`${h} `) || t.startsWith(`${h}:`) || h.startsWith(`${t} `) || h.startsWith(`${t}:`);
   }
 
@@ -429,10 +633,13 @@
 
   // The endnote a marker points to: by the section it sits in (named in the
   // notes), else by its run of numbers. → { group, note } or null.
+  // section may be a list, most specific first ("1: A Chapter", then the
+  // "Part One" it sits in): the first one the notes name decides.
   function resolveEndnote(label, section, run, groups) {
     const find = group => group?.notes.find(note => note.label === String(label));
-    if (section) {
-      const named = groups.find(group => sameSection(group.heading, section));
+    for (const title of [].concat(section || [])) {
+      if (!title) continue;
+      const named = groups.find(group => sameSection(group.heading, title));
       if (named) {
         const note = find(named);
         return note ? { group: named, note } : null;
@@ -489,15 +696,31 @@
 
   // How wide to show a picture, in CSS: its printed width (points to CSS
   // pixels), never less than a readable minimum, never past the column.
-  function figureWidth(widthPoints) {
+  // A picture fills the text column, as in a printed book, but a tall one
+  // is no taller than 80% of the window (its width follows from its shape)
+  // and a small ornament (under 60 px as printed) keeps its own size.
+  const FIGURE_SMALL = 60;
+  const FIGURE_TALL = 0.8;
+  function figureWidth(widthPoints, heightPoints) {
     const natural = Math.round(Math.max(0, widthPoints) * 96 / 72);
-    return `clamp(min(100%, 300px), ${natural}px, 100%)`;
+    if (natural < FIGURE_SMALL) return `${natural}px`;
+    if (!(heightPoints > 0)) return "100%";
+    const tallest = Math.round(FIGURE_TALL * 100 * (widthPoints / heightPoints) * 100) / 100;
+    return `min(100%, ${tallest}vh)`;
+  }
+
+  // The width in CSS pixels that figureWidth comes to in this column and window.
+  function figurePixels(widthPoints, heightPoints, column, windowHeight) {
+    const natural = Math.round(Math.max(0, widthPoints) * 96 / 72);
+    if (natural < FIGURE_SMALL) return natural;
+    if (!(heightPoints > 0)) return column;
+    return Math.min(column, FIGURE_TALL * windowHeight * (widthPoints / heightPoints));
   }
 
   return {
-    isCaption, isCaptionLabel, figureWidth,
+    isCaption, isCaptionLabel, figureWidth, figurePixels,
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
-    isContentsPage, parseContents, footnoteStart, splitNotes, parseEndnotes, sameSection, markerRuns, resolveEndnote,
+    isContentsPage, parseContents, footnoteStart, splitNotes, symbolKeyLines, matchNotes, markSymbolRefs, SYMBOL_LABEL, parseEndnotes, sameSection, markerRuns, resolveEndnote,
     pageKind, blockKind, plain, isFinePrint, finePrintScore, repeatsTitle, parseUnnumberedContents
   };
 });

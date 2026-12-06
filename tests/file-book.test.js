@@ -230,7 +230,16 @@ test("PDF pictures: captions stay with them and widths follow the printed size",
   assert.equal(PdfBook.isCaption("Table IV: Rainfall by month", { gap: 8, size: 11, body: 11 }), true, "roman numbers count as labels");
   for (const label of ["2.", "Fig. 3", "Table IV:", "XII"]) assert.equal(PdfBook.isCaptionLabel(label), true, label);
   for (const text of ["Figure 2 The map", "21 is the answer", "Chapter"]) assert.equal(PdfBook.isCaptionLabel(text), false, text);
-  assert.equal(PdfBook.figureWidth(150), "clamp(min(100%, 300px), 200px, 100%)");
+  // Pictures fill the column; a tall one stops at 80% of the window, keeping its shape; an ornament stays small.
+  assert.equal(PdfBook.figureWidth(300, 200), "min(100%, 120vh)");
+  assert.equal(PdfBook.figureWidth(150, 600), "min(100%, 20vh)");
+  assert.equal(PdfBook.figureWidth(30, 30), "40px");
+  assert.equal(PdfBook.figureWidth(300), "100%");
+  assert.equal(PdfBook.figurePixels(300, 200, 640, 900), 640, "a wide picture is drawn at the column's width");
+  assert.equal(PdfBook.figurePixels(150, 600, 640, 900), 180, "a tall one at the width its 80% height gives");
+  assert.equal(PdfBook.figurePixels(30, 30, 640, 900), 40);
+  assert.match(read("pdf-viewer.js"), /transform: \[1, 0, 0, 1, -x, -y\]/, "only the picture's part of the page is drawn, at the shown size");
+  assert.match(read("reader-book.js"), /rect\.bottom < toolbarHeight\(\) \|\| rect\.top > window\.innerHeight\) hide\(\);\s*else place\(current\);/, "a note stays with its marker while the page moves, and closes once it leaves the view");
   const viewer = read("pdf-viewer.js");
   assert.match(viewer, /const frame = ignored\(create\("div", "pdf-figure-image"\)\)/, "only the picture is skipped by the reader");
   assert.match(viewer, /if \(!whole && addCaption\(figure, box\)\) textChanged\(\);/);

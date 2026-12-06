@@ -314,6 +314,13 @@ body {
   vertical-align: super;
   cursor: pointer;
 }
+/* A raised mark with no note behind it: as printed, not a link. */
+.pdf-book .pdf-note-mark {
+  margin-inline: .05em;
+  color: var(--reader-muted);
+  font: .62em/0 var(--reader-ui);
+  vertical-align: super;
+}
 .pdf-book .pdf-note-ref:hover,
 .pdf-book .pdf-note-ref:focus-visible { background: var(--book-soft); outline: none; }
 .pdf-book .pdf-notes {

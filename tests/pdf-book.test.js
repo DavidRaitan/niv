@@ -195,3 +195,130 @@ test("markers map to the note of their own chapter, by name or by run of numbers
   assert.equal(B.resolveEndnote("3", "", runs[4], groups).note.text, "One-three.");
   assert.equal(B.resolveEndnote("1", "Part Two", runs[5], groups).note.text, "Two-one.");
 });
+
+const raised = label => `${label}`;
+
+test("a symbol key in the lower page becomes notes, even when listed first, and symbols glued to names become markers", () => {
+  const lines = [
+    line(`* retired; ${raised("†")}Prize winner`, 90, 8),
+    line("Board of Advisers", 670, 14),
+    line("Ann Example*, Ben Sample†, Cora Test*†", 640),
+    line("Body text with enough words to be prose on this page.", 626)
+  ];
+  const keys = B.symbolKeyLines(lines, 11, 792);
+  assert.deepEqual(keys, [0]);
+  assert.deepEqual(B.splitNotes(keys.map(index => lines[index])), [
+    { label: "*", text: "retired" },
+    { label: "†", text: "Prize winner" }
+  ]);
+  const marked = B.markSymbolRefs(lines[2].text, ["*", "†"]);
+  assert.equal(marked, `Ann Example${raised("*")}, Ben Sample${raised("†")}, Cora Test${raised("*")}${raised("†")}`);
+  assert.equal(B.markSymbolRefs("5 * 3 = 15 and a * b", ["*"]), "5 * 3 = 15 and a * b", "a free-standing symbol is not a marker");
+  // A small line in the upper page, or one with bigger text under it, is not a key.
+  assert.deepEqual(B.symbolKeyLines([line("* a small line near the top", 700, 8), line("Body", 600)], 11, 792), []);
+  assert.deepEqual(B.symbolKeyLines([line("* Caption over a title", 300, 8), line("Big Title", 280, 20)], 11, 792), []);
+});
+
+test("a scanned page's notes whose numbers were lost start on an indented line or after a wider gap", () => {
+  const at = (text, y, x) => line(text, y, 9, x);
+  const notes = B.splitNotes([
+    at(`${raised("4")}Example, A Made-Up Book (Nowhere, 1900), p. 12; and`, 130, 44),
+    at("see further the second volume.", 120, 35),
+    at("\"Sample Minutes, Vol. 2, p. 7.", 110, 44),
+    at(`${raised("6")}Ibid., p. 9.`, 100, 44),
+    at("Test, op. cit., p. 3.", 85, 35)
+  ]);
+  assert.deepEqual(notes.map(note => note.label), ["4", "", "6", ""]);
+  assert.equal(notes[0].text, "Example, A Made-Up Book (Nowhere, 1900), p. 12; and see further the second volume.");
+  assert.equal(notes[1].text, "\"Sample Minutes, Vol. 2, p. 7.");
+  // Markers pair with those unlabelled notes in order, between the notes they do match.
+  assert.deepEqual(B.matchNotes(["4", "5", "6", "7"], notes), [0, 1, 2, 3]);
+  assert.deepEqual(B.matchNotes(["4", "x", "y", "6"], notes), [0, -1, -1, 2], "two markers for one unlabelled note stay unmatched");
+  // A symbol note serves every marker with that symbol.
+  assert.deepEqual(B.matchNotes(["*", "*"], [{ label: "*", text: "retired" }]), [0, 0]);
+});
+
+test("numbered chapter headings in a notes section start groups, not note 1", () => {
+  const groups = B.parseEndnotes([
+    { text: "Notes", heading: true },
+    { text: "1. The First Chapter", heading: true },
+    { text: "1. Example, A Book, 12." },
+    { text: "2. Sample, Another Book, p. 489" },
+    { text: "3. Test, Third Book, 5." },
+    { text: "2. The Second Chapter", heading: true },
+    { text: "1. Second chapter's first note." }
+  ]);
+  assert.deepEqual(groups.map(group => group.heading), ["1. The First Chapter", "2. The Second Chapter"]);
+  assert.deepEqual(groups[0].notes.map(note => note.label), ["1", "2", "3"]);
+  assert.equal(groups[0].notes[1].text, "Sample, Another Book, p. 489", "a note ending in a page number is not glued to the next");
+  // "p. 489 3. Name" inside one block still starts note 3.
+  const glued = B.parseEndnotes([{ text: "1. The First Chapter", heading: true }, { text: "1. One. 2. Sample, Book, p. 489 3. Test, Book, 5." }]);
+  assert.deepEqual(glued[0].notes.map(note => note.text), ["One.", "Sample, Book, p. 489", "Test, Book, 5."]);
+  // The chapter's notes heading matches its "1: The First Chapter" in the contents, not another chapter.
+  assert.equal(B.sameSection("1. The First Chapter", "1: The First Chapter"), true);
+  assert.equal(B.sameSection("1. The First Chapter", "Chapter 1: The First Chapter"), true);
+  assert.equal(B.sameSection("1. The First Chapter", "1: Something Else"), false);
+  assert.equal(B.sameSection("1. The First Chapter", "2: The Second Chapter"), false);
+  assert.equal(B.sameSection("1. The First Chapter", "Part One: The Beginning"), false);
+  // The chapter title wins over the part it sits in.
+  assert.equal(B.resolveEndnote("1", ["2: The Second Chapter", "Part One: The Beginning"], 0, groups).note.text, "Second chapter's first note.");
+});
+
+test("contents page numbers fit the file and run up the list; numbered titles stay whole", () => {
+  // A report's index: a title that wraps after a year, and the page on the next line.
+  const merged = [
+    line("Item 1. Summary of the Year 3", 680),
+    line("a) Statements for the Year Ended June 30, 2024", 660),
+    line("and 2023 4", 648),
+    line("b) Notes to the Statements 9", 630),
+    line("Item 2. Risk Factors 21", 610)
+  ];
+  assert.equal(B.isContentsPage(merged, false, 40), true);
+  assert.deepEqual(B.parseContents(merged, 40).map(entry => [entry.title, entry.page]), [
+    ["Item 1. Summary of the Year", "3"],
+    ["a) Statements for the Year Ended June 30, 2024 and 2023", "4"],
+    ["b) Notes to the Statements", "9"],
+    ["Item 2. Risk Factors", "21"]
+  ]);
+  // Without the page count, the order of numbers alone still drops "2024".
+  assert.deepEqual(B.parseContents(merged).map(entry => entry.page), ["3", "4", "9", "21"]);
+
+  // "Chapter 3" over its title line heads that entry; a list of only "Psalm N" has no page numbers.
+  const chapters = [
+    line("Contents", 700, 16),
+    line("Chapter 1", 680), line("The Beginning 1", 668),
+    line("Chapter 2", 650), line("The Middle Part 17", 638),
+    line("Chapter 3", 620), line("The End 40", 608)
+  ];
+  assert.deepEqual(B.parseContents(chapters, 60).map(entry => [entry.title, entry.page]), [
+    ["Chapter 1 The Beginning", "1"], ["Chapter 2 The Middle Part", "17"], ["Chapter 3 The End", "40"]
+  ]);
+  const psalms = [line("Contents", 700, 16), line("Psalm 1", 680), line("Psalm 23", 660), line("Psalm 90", 640), line("Psalm 121", 620)];
+  assert.deepEqual(B.parseContents(psalms, 30).map(entry => [entry.title, entry.page]), [
+    ["Psalm 1", null], ["Psalm 23", null], ["Psalm 90", null], ["Psalm 121", null]
+  ]);
+
+  // A back-of-book index runs in order of its words, not its pages: every entry stays.
+  const index = [line("Index", 700, 16), line("Abbey 40", 680), line("Bread 12", 668), line("Cities 33", 656), line("Desert 5", 644), line("Exile 51", 632)];
+  assert.deepEqual(B.parseContents(index, 60).map(entry => entry.page), ["40", "12", "33", "5", "51"]);
+
+  // A page of figures after the contents page is not more contents.
+  const table = [
+    line("Revenue:", 700), line("Product $ 1,234 $ 1,100", 688), line("Service 2,345 2,001", 676),
+    line("Total 3,579 3,101", 664), line("Net change (3) (10)", 652), line("Basic $ 0.42 $ 0.39", 640)
+  ];
+  assert.equal(B.isContentsPage(table, true, 40), false);
+});
+
+test("the page number is the one that changes, wherever the PDF lists it", () => {
+  // A report: two running heads with fixed numbers ("Part I", "Item 1") and the
+  // page number listed third, before the body text above it.
+  const pages = [7, 8, 9, 10].map(number => {
+    const body = page({ body: 6 }).lines;
+    return { lines: [line("PART I", 760, 8), line("Item 1", 750, 8), line(String(number), 30, 10), ...body], width: 612, height: 792 };
+  });
+  const found = B.findFurniture(pages, 11);
+  assert.deepEqual(found.map(result => result.printed?.value), [7, 8, 9, 10]);
+  for (const result of found) assert.ok(result.furniture.has(2), "the page number is furniture");
+  assert.deepEqual(B.bookPageLabels(null, found.map(result => result.printed)), ["7", "8", "9", "10"]);
+});

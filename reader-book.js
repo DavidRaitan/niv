@@ -370,7 +370,9 @@
     function show(marker, pinned = false) {
       current = marker;
       if (pinned) popover.dataset.pinned = ""; else delete popover.dataset.pinned;
-      const note = resolve(marker) || {};
+      const note = resolve(marker);
+      // null: not a note after all (the marker stops being a link).
+      if (!note) { hide(); return; }
       popover.replaceChildren(create("span", "pdf-note-label", note.label || marker.dataset.note || ""));
       if (note.text) {
         popover.append(create("span", "", note.text));
@@ -406,6 +408,10 @@
         }
       }
       popover.hidden = false;
+      place(marker);
+    }
+
+    function place(marker) {
       const rect = marker.getBoundingClientRect();
       const width = Math.min(400, window.innerWidth - 24);
       popover.style.width = `${width}px`;
@@ -462,7 +468,19 @@
       if (!popover.hidden && !popover.contains(event.target) && !event.target.closest?.(".pdf-note-ref")) hide();
     });
     document.addEventListener("keydown", event => { if (event.key === "Escape") hide(); });
-    window.addEventListener("scroll", () => { if (!popover.hidden) hide(); }, { passive: true });
+    // The note follows its marker while the page moves under it (a picture
+    // loading above, a small scroll) and closes once the marker leaves the view.
+    let scrollFrame = 0;
+    window.addEventListener("scroll", () => {
+      if (popover.hidden || scrollFrame) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        if (popover.hidden) return;
+        const rect = current?.isConnected ? current.getBoundingClientRect() : null;
+        if (!rect || rect.bottom < toolbarHeight() || rect.top > window.innerHeight) hide();
+        else place(current);
+      });
+    }, { passive: true });
 
     return { popover, show, hide, rememberBack };
   }
