@@ -147,3 +147,51 @@ test("block kinds: chapter and section headings by size, never sentences", () =>
   assert.equal(B.blockKind({ text: "Body text", size: 11 }, 11), "text");
   assert.equal(B.bodySize([line("short", 1, 22), line("a much longer line of body text here", 1, 11)]), 11);
 });
+
+test("back-of-book notes split into chapter groups that each start again at 1", () => {
+  const groups = B.parseEndnotes([
+    { text: "Notes" },
+    { text: "Introduction 1. Ralph Waldo Emerson, “Worship,” 215." },
+    { text: "2. Pew Research Center, report, 2013." },
+    { text: "3. See vol. 2. And compare note 4. there." },
+    { text: "Chapter 1" },
+    { text: "1. “A classic mitnagged” are the words he used for" },
+    { text: "invitations for personal conversations." },
+    { text: "2. Later published. 3. Greenberg’s first pulpit." },
+    { text: "Ibid., 12. Chapter 2 1. Hartman, A Living Covenant, 8." }
+  ]);
+  assert.deepEqual(groups.map(group => group.heading), ["Introduction", "Chapter 1", "Chapter 2"]);
+  assert.deepEqual(groups[0].notes.map(note => note.label), ["1", "2", "3"]);
+  assert.equal(groups[0].notes[2].text, "See vol. 2. And compare note 4. there.", "numbers inside a note do not start notes");
+  assert.equal(groups[1].notes[0].text, "“A classic mitnagged” are the words he used for invitations for personal conversations.");
+  assert.equal(groups[1].notes[0].block, 5);
+  assert.deepEqual(groups[1].notes.map(note => note.label), ["1", "2", "3"]);
+  assert.equal(groups[1].notes[2].text, "Greenberg’s first pulpit. Ibid., 12.");
+  assert.equal(groups[2].notes[0].text, "Hartman, A Living Covenant, 8.");
+});
+
+test("a notes heading names its chapter", () => {
+  assert.equal(B.sameSection("Chapter 1", "1. Greenberg, Hartman, Sacks"), true);
+  assert.equal(B.sameSection("Chapter 2", "1. Greenberg, Hartman, Sacks"), false);
+  assert.equal(B.sameSection("Chapter IV", "4. Post-Holocaust Theology"), true);
+  assert.equal(B.sameSection("Introduction", "Introduction"), true);
+  assert.equal(B.sameSection("Conclusion", "Conclusion: Soloveitchik’s Children and the Future"), true);
+  assert.equal(B.sameSection("Introduction", "Preface"), false);
+});
+
+test("markers map to the note of their own chapter, by name or by run of numbers", () => {
+  const groups = B.parseEndnotes([
+    { text: "Introduction 1. Intro one. 2. Intro two." },
+    { text: "Chapter 1 1. One-one. 2. One-two. 3. One-three." },
+    { text: "Chapter 2 1. Two-one." }
+  ]);
+  assert.equal(B.resolveEndnote("2", "Introduction", 0, groups).note.text, "Intro two.");
+  assert.equal(B.resolveEndnote("2", "1. Greenberg, Hartman, Sacks", 1, groups).note.text, "One-two.");
+  assert.equal(B.resolveEndnote("1", "2. The Influence of Soloveitchik", 2, groups).note.text, "Two-one.");
+  assert.equal(B.resolveEndnote("3", "Introduction", 0, groups), null, "the right chapter has no note 3");
+  // No name to go by: the k-th run of markers is the k-th group.
+  const runs = B.markerRuns(["1", "2", "1", "2", "3", "1"]);
+  assert.deepEqual(runs, [0, 0, 1, 1, 1, 2]);
+  assert.equal(B.resolveEndnote("3", "", runs[4], groups).note.text, "One-three.");
+  assert.equal(B.resolveEndnote("1", "Part Two", runs[5], groups).note.text, "Two-one.");
+});

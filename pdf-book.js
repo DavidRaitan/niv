@@ -269,6 +269,111 @@
     return `${before} ${after}`.trim();
   }
 
+  /* ---------- Endnotes ---------- */
+
+  // The back-of-book notes section, as blocks of text in reading order
+  // ([{ text }]), → [{ heading, notes: [{ label, text, block }] }]. Numbering
+  // usually restarts at 1 under each chapter's heading ("Introduction",
+  // "Chapter 1"); a heading may share its block with the first note.
+  const NOTE_START = /(\d{1,3})\.\s+(?=\S)/g;
+  const ENDS_SENTENCE = /[.)\]”"’]\s*$/u;
+  const HEADING_TAIL = /[.)\]”"’]\s+(\p{Lu}[^.]{0,58}?|\d{1,2}\.?\s+\p{Lu}[^.]{0,50}?)\s*$/u;
+  const looksLikeHeading = text => text.length > 0 && text.length <= 60 && !/[.,;:]$/.test(text) && /^[\p{Lu}\p{N}\p{Lo}]/u.test(text);
+
+  function parseEndnotes(blocks) {
+    const groups = [];
+    let note = null, pendingHeading = "";
+    const add = text => { if (note && text.trim()) note.text = joinLine(note.text, text.trim()); };
+    (blocks || []).forEach((block, blockIndex) => {
+      const text = plain(block.text);
+      if (!text) return;
+      let last = 0;
+      for (const match of text.matchAll(NOTE_START)) {
+        const at = match.index;
+        if (at > 0 && !/\s/.test(text[at - 1])) continue;
+        const number = Number(match[1]);
+        const prefix = text.slice(last, at);
+        const trimmed = prefix.trim();
+        const atStart = last === 0 && !trimmed;
+        let heading = null;
+        if (number === 1) {
+          if (atStart) heading = pendingHeading;
+          else if (last === 0 && looksLikeHeading(trimmed) && !/[.!?”]\s/u.test(trimmed)) heading = trimmed;
+          else {
+            const tail = prefix.match(HEADING_TAIL);
+            if (tail) heading = tail[1].trim();
+          }
+        }
+        const continues = note && number === Number(note.label) + 1 &&
+          (atStart || ENDS_SENTENCE.test(prefix));
+        if (heading === null && !continues && !(number === 1 && !note && atStart)) continue;
+        if (heading !== null) {
+          add(trimmed && trimmed !== heading ? prefix.slice(0, prefix.lastIndexOf(heading)) : "");
+          groups.push({ heading: heading || "", notes: [] });
+        } else {
+          if (pendingHeading) add(pendingHeading);
+          add(prefix);
+          if (!groups.length) groups.push({ heading: "", notes: [] });
+        }
+        pendingHeading = "";
+        note = { label: String(number), text: "", block: blockIndex };
+        groups[groups.length - 1].notes.push(note);
+        last = at + match[0].length;
+      }
+      const rest = text.slice(last);
+      if (last === 0 && looksLikeHeading(rest.trim())) {
+        if (pendingHeading) add(pendingHeading);
+        pendingHeading = rest.trim();
+      } else {
+        if (last === 0 && pendingHeading) { add(pendingHeading); pendingHeading = ""; }
+        add(rest);
+      }
+    });
+    return groups.filter(group => group.notes.length);
+  }
+
+  // Does a notes heading ("Chapter 1", "Introduction") name this section
+  // ("1. Greenberg, Hartman, Sacks", "Introduction")?
+  function sameSection(heading, title) {
+    const clean = value => plain(value).toLowerCase().replace(/[“”"'’]/g, "");
+    const h = clean(heading), t = clean(title);
+    if (!h || !t) return false;
+    const number = value => /^\d+$/.test(value) ? Number(value) : fromRoman(value);
+    const hn = h.match(/^(?:chapter|ch\.?|part|פרק|capítulo|cap\.?)\s*(\d{1,3}|[ivxlc]{1,7})\b/u) || h.match(/^(\d{1,3})\.?$/);
+    const tn = t.match(/^(?:(?:chapter|ch\.?|part|פרק|capítulo|cap\.?)\s*)?(\d{1,3}|[ivxlc]{1,7})(?:[.:]|\s|$)/u);
+    if (hn) return !!tn && number(hn[1]) !== null && number(hn[1]) === number(tn[1]);
+    return t === h || t.startsWith(`${h} `) || t.startsWith(`${h}:`) || h.startsWith(`${t} `) || h.startsWith(`${t}:`);
+  }
+
+  // Which run of note numbers each marker belongs to: a new run starts when
+  // the numbering goes back (each chapter starts again at 1).
+  function markerRuns(labels) {
+    let run = -1, previous = Infinity;
+    return (labels || []).map(label => {
+      const number = Number(label);
+      if (!Number.isFinite(number)) return Math.max(run, 0);
+      if (number <= previous) run++;
+      previous = number;
+      return run;
+    });
+  }
+
+  // The endnote a marker points to: by the section it sits in (named in the
+  // notes), else by its run of numbers. → { group, note } or null.
+  function resolveEndnote(label, section, run, groups) {
+    const find = group => group?.notes.find(note => note.label === String(label));
+    if (section) {
+      const named = groups.find(group => sameSection(group.heading, section));
+      if (named) {
+        const note = find(named);
+        return note ? { group: named, note } : null;
+      }
+    }
+    const byRun = groups[run];
+    const note = find(byRun);
+    return note ? { group: byRun, note } : null;
+  }
+
   /* ---------- Page kinds ---------- */
 
   // "blank": nothing to read; "title": a few short lines, set large or
@@ -298,6 +403,7 @@
 
   return {
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
-    isContentsPage, parseContents, footnoteStart, splitNotes, pageKind, blockKind, plain
+    isContentsPage, parseContents, footnoteStart, splitNotes, parseEndnotes, sameSection, markerRuns, resolveEndnote,
+    pageKind, blockKind, plain
   };
 });

@@ -32,6 +32,7 @@ const book = {
   printed: [],        // page number printed on each page, if any
   sections: [],       // section.pdf-page per PDF page
   anchors: [],        // where each page starts in the text (a mark)
+  titleStarts: new Map(), // contents page index → its title on the page before (found on click)
   pdfLabels: null,
   labels: [],
   body: 0,
@@ -42,6 +43,7 @@ const book = {
   contents: [],
   contentsIndex: -1,
   chapters: [],
+  headings: [],       // section headings inside chapters, for the rail
   wasContents: false,
   lastParagraph: null,
   pendingJump: -1,
@@ -193,6 +195,7 @@ function renderBody(section, lines, page, index) {
     if (isMostlyRtl(block.text)) element.dir = "rtl";
     section.append(element);
     if (kind === "chapter") addChapter(element, index);
+    else if (kind === "heading") book.headings.push({ title: Book.plain(block.text), index, element });
     book.lastParagraph = kind === "text" ? element : null;
   });
 
@@ -249,7 +252,8 @@ function renderContents(section, lines, index) {
     link.append(create("span", "pdf-toc-title", entry.title), create("span", "pdf-toc-leader"), create("span", "pdf-toc-page", entry.page));
     link.addEventListener("click", event => {
       event.preventDefault();
-      goToBookPage(entry.page);
+      const index = Book.findBookPage(entry.page, book.labels);
+      if (index >= 0) goToTitle(entry.title, index);
     });
     if (isMostlyRtl(entry.title)) item.dir = "rtl";
     item.append(link);
@@ -407,10 +411,14 @@ function addChapter(element, index) {
 
 // What the rail and the page menu list.
 function sectionEntries() {
-  if (book.outline.length >= 2) return book.outline.map((entry, order) => ({ ...entry, order })).sort((a, b) => a.index - b.index || a.order - b.order);
   const resolved = book.contents
     .map(entry => ({ title: entry.title, level: entry.level, index: Book.findBookPage(entry.page, book.labels) }))
     .filter(entry => entry.index >= 0);
+  // The PDF's own outline, unless it is a stub next to a full contents page.
+  const outlineChapters = book.outline.filter(entry => !entry.level).length;
+  if (book.outline.length >= 2 && !(outlineChapters < 6 && resolved.length >= 3 * Math.max(outlineChapters, 1))) {
+    return book.outline.map((entry, order) => ({ ...entry, order })).sort((a, b) => a.index - b.index || a.order - b.order);
+  }
   if (resolved.length >= 2) return resolved;
   return book.chapters.map(entry => ({ title: entry.title, index: entry.index, level: 0 }));
 }
@@ -430,24 +438,68 @@ rail.setAttribute("aria-label", "Sections");
 document.body.append(rail);
 let railEntries = [];
 
-function renderRail() {
+// Chapters, and once the whole book is in, the headings inside each
+// chapter as sub-lines (shown for the chapter being read).
+const MAX_SUBS = 14;
+function railItems() {
+  // Sub-lines stay folded except under the chapter being read, so only a
+  // very long list of chapters needs thinning.
   let entries = sectionEntries();
-  if (entries.length > 36) entries = entries.filter(entry => !entry.level);
-  if (entries.length > 60) entries = entries.filter((_, index) => index % Math.ceil(entries.length / 60) === 0);
+  const chapterCount = entries.filter(entry => !entry.level).length;
+  if (chapterCount > 60) {
+    entries = entries.filter(entry => !entry.level);
+    entries = entries.filter((_, index) => index % Math.ceil(entries.length / 60) === 0);
+  }
+  const items = [];
+  let parent = null;
+  entries.forEach(entry => {
+    // A sub-entry with no chapter above it stands as a chapter.
+    const level = entry.level && parent ? entry.level : 0;
+    if (!level) parent = entry;
+    items.push({ ...entry, level, parent: level ? parent : null });
+  });
+  if (!book.done || items.some(item => item.level)) return items;
+  const out = [];
+  items.forEach((item, position) => {
+    out.push(item);
+    const end = items[position + 1]?.index ?? Infinity;
+    const seen = new Set([item.title.toLowerCase()]);
+    let count = 0;
+    for (const heading of book.headings) {
+      if (heading.index < item.index || heading.index >= end) continue;
+      const key = heading.title.toLowerCase();
+      if (count >= MAX_SUBS || heading.title.length > 90 || heading.title.length < 2 || seen.has(key)) continue;
+      seen.add(key);
+      count++;
+      out.push({ title: heading.title, index: heading.index, element: heading.element, level: 1, heading: true, parent: item });
+    }
+  });
+  return out;
+}
+
+function renderRail() {
+  const entries = railItems();
   const signature = entries.map(entry => `${entry.index}:${entry.title}`).join("|");
   if (rail.dataset.signature === signature) return;
   rail.dataset.signature = signature;
   railEntries = entries;
+  let parentPosition = -1;
   rail.replaceChildren(...entries.map((entry, position) => {
+    if (!entry.level) parentPosition = position;
     const button = create("button", entry.level ? "pdf-rail-item pdf-rail-sub" : "pdf-rail-item");
     button.type = "button";
     button.dataset.position = String(position);
-    button.append(create("span", "pdf-rail-line"), create("span", "pdf-rail-label", entry.title));
-    button.setAttribute("aria-label", entry.title);
-    button.addEventListener("click", () => goToPage(entry.index));
+    if (entry.level) button.dataset.parent = String(parentPosition);
+    const label = entry.parent ? `${entry.parent.title} → ${entry.title}` : entry.title;
+    // Keep the section name readable: shorten the chapter part, not the end.
+    const parentTitle = entry.parent?.title || "";
+    const shown = entry.parent && parentTitle.length > 32 ? `${parentTitle.slice(0, 30).trimEnd()}… → ${entry.title}` : label;
+    button.append(create("span", "pdf-rail-line"), create("span", "pdf-rail-label", shown));
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", () => entry.element ? goToElement(entry.element, entry.index) : goToTitle(entry.title, entry.index));
     return button;
   }));
-  rail.hidden = entries.length < 2;
+  rail.hidden = entries.filter(entry => !entry.level).length < 2;
   renderMenuSections();
   trackPosition();
 }
@@ -467,8 +519,51 @@ function goToPage(index) {
     return;
   }
   book.pendingJump = -1;
-  const top = target.getBoundingClientRect().top + window.scrollY - toolbarHeight() - 16;
-  window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  goToElement(target, index);
+}
+
+// Pages off screen are laid out only when reached, so the first scroll can
+// land a little off: measure again once and correct.
+function goToElement(element, index = -1, offset = 0) {
+  if (!element?.isConnected) { if (index >= 0) goToPage(index); return; }
+  const place = () => {
+    const top = element.getBoundingClientRect().top + window.scrollY - toolbarHeight() - 16 - window.innerHeight * offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  };
+  place();
+  requestAnimationFrame(() => {
+    const top = element.getBoundingClientRect().top - toolbarHeight() - 16 - window.innerHeight * offset;
+    if (Math.abs(top) > 4) place();
+  });
+}
+
+// A contents or outline entry names a page, but the chapter's title can sit
+// above where that page's text starts (or on the page before). Land on the
+// title itself when it is close by; looked up only on click.
+const titleKey = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase().slice(0, 24);
+function findTitle(title, index) {
+  const want = titleKey(title);
+  if (want.length < 2) return null;
+  for (const at of [index, index - 1, index + 1]) {
+    const section = book.sections[at];
+    if (!section) continue;
+    const found = [...section.querySelectorAll("h2, h3, .pdf-title-line")].find(element => {
+      const have = titleKey(element.textContent);
+      return have && (have.startsWith(want) || (have.length >= 6 && want.startsWith(have)));
+    });
+    if (found) {
+      // The chapter really begins on the earlier page: count it as reached there.
+      if (at < index) book.titleStarts.set(index, found);
+      return found;
+    }
+  }
+  return null;
+}
+
+function goToTitle(title, index) {
+  const element = findTitle(title, index);
+  if (element) goToElement(element, index);
+  else goToPage(index);
 }
 
 function goToBookPage(label) {
@@ -567,13 +662,13 @@ beginningButton.addEventListener("click", () => { setMenu(false); goToPage(begin
 contentsButton.addEventListener("click", () => { setMenu(false); goToPage(contentsIndex()); });
 
 function renderMenuSections() {
-  menuSections.replaceChildren(...railEntries.map(entry => {
+  menuSections.replaceChildren(...railEntries.filter(entry => !entry.heading).map(entry => {
     const item = create("li", entry.level ? "pdf-goto-sub" : "");
     const button = create("button");
     button.type = "button";
     button.append(create("span", "", entry.title), create("span", "pdf-goto-page", labelFor(entry.index) || String(entry.index + 1)));
     if (isMostlyRtl(entry.title)) button.dir = "rtl";
-    button.addEventListener("click", () => { setMenu(false); goToPage(entry.index); });
+    button.addEventListener("click", () => { setMenu(false); goToTitle(entry.title, entry.index); });
     item.append(button);
     return item;
   }));
@@ -598,9 +693,22 @@ function trackPosition() {
     if (!book.rendered) return;
     const label = labelFor(current);
     pill.textContent = label ? `p. ${label}` : `Page ${current + 1}`;
-    let active = -1;
-    railEntries.forEach((entry, position) => { if (entry.index <= current) active = position; });
-    for (const button of rail.children) button.classList.toggle("is-current", Number(button.dataset.position) === active);
+    let active = -1, chapter = -1;
+    railEntries.forEach((entry, position) => {
+      if (entry.index > current) {
+        const start = book.titleStarts.get(entry.index);
+        if (!start?.isConnected || start.getBoundingClientRect().top > line) return;
+      }
+      if (entry.heading && entry.element?.isConnected && entry.index === current &&
+          entry.element.getBoundingClientRect().top > line) return;
+      active = position;
+      if (!entry.level) chapter = position;
+    });
+    for (const button of rail.children) {
+      const position = Number(button.dataset.position);
+      button.classList.toggle("is-current", position === active);
+      if (button.dataset.parent) button.classList.toggle("is-open", Number(button.dataset.parent) === chapter);
+    }
   });
 }
 window.addEventListener("scroll", trackPosition, { passive: true });
@@ -612,6 +720,7 @@ const popover = ignored(create("div", "pdf-note-popover"));
 popover.hidden = true;
 popover.setAttribute("role", "dialog");
 document.body.append(popover);
+let popoverMarker = null;
 
 function findNote(pageIndex, label) {
   for (const index of [pageIndex, pageIndex + 1, pageIndex - 1]) {
@@ -621,50 +730,198 @@ function findNote(pageIndex, label) {
   return null;
 }
 
-function showNote(marker) {
+// Back-of-book notes, read once the whole book is in, the first time a
+// marker is hovered, focused or clicked (or when the page is idle).
+const NOTES_TITLE = /^(?:notes|endnotes|notes to the text|הערות|מקורות והערות|notas)$/iu;
+const NOT_A_CHAPTER = /^(?:figures|illustrations|plates|maps|photographs|photos|tables|gallery)$/iu;
+let endnotes = null;
+
+function chapterEntries() {
+  return sectionEntries().filter(entry => !entry.level);
+}
+
+function buildEndnotes() {
+  if (endnotes) return endnotes;
+  if (!book.done) return null;
+  const chapters = chapterEntries();
+  const at = chapters.findIndex(entry => NOTES_TITLE.test(entry.title));
+  if (at < 0) return (endnotes = { groups: [], blocks: [], runs: new WeakMap(), start: -1, end: -1 });
+  const start = chapters[at].index;
+  const end = chapters.slice(at + 1).find(entry => entry.index > start)?.index ?? book.sections.length;
+  const blocks = [];
+  for (let index = start; index < end; index++) {
+    const section = book.sections[index];
+    if (!section) continue;
+    for (const child of section.children) {
+      if (child.matches("h2, h3, p") && !("nivIgnore" in child.dataset)) {
+        blocks.push({ text: child.nivText ?? child.textContent, element: child });
+      } else if (child.matches("aside.pdf-notes")) {
+        const items = child.querySelectorAll("li");
+        (section.nivNotes || []).forEach((note, position) => {
+          blocks.push({ text: note.label ? `${note.label}. ${note.text}` : note.text, element: items[position] });
+        });
+      }
+    }
+  }
+  const groups = Book.parseEndnotes(blocks);
+  const markers = [...documentRoot.querySelectorAll(".pdf-note-ref")].filter(marker => {
+    const page = Number(marker.dataset.page);
+    return page >= 0 && (page < start || page >= end);
+  });
+  const runs = new WeakMap();
+  Book.markerRuns(markers.map(marker => marker.dataset.note)).forEach((run, position) => runs.set(markers[position], run));
+  return (endnotes = { groups, blocks, runs, start, end });
+}
+
+function findEndnote(marker) {
+  const index = buildEndnotes();
+  if (!index?.groups.length) return null;
+  const page = Number(marker.dataset.page);
+  if (page >= index.start && page < index.end) return null;
+  let chapter = null;
+  for (const entry of chapterEntries()) {
+    if (entry.index > page) break;
+    if (!NOT_A_CHAPTER.test(entry.title)) chapter = entry;
+  }
+  const hit = Book.resolveEndnote(marker.dataset.note, chapter?.title || "", index.runs.get(marker) ?? -1, index.groups);
+  return hit ? { ...hit, element: index.blocks[hit.note.block]?.element } : null;
+}
+
+if ("requestIdleCallback" in window) {
+  document.addEventListener("niv:document-ready", () => {
+    if (book.done) requestIdleCallback(() => buildEndnotes(), { timeout: 5000 });
+  });
+}
+
+const backButton = ignored(create("button", "pdf-note-back", "↩ Back to the text"));
+backButton.type = "button";
+backButton.hidden = true;
+document.body.append(backButton);
+let backTo = null;
+backButton.addEventListener("click", () => {
+  backButton.hidden = true;
+  if (backTo?.isConnected) {
+    goToElement(backTo, Number(backTo.dataset.page), 0.4);
+    flash(backTo);
+  }
+  backTo = null;
+});
+
+function flash(element) {
+  element.classList.remove("pdf-flash");
+  void element.offsetWidth;
+  element.classList.add("pdf-flash");
+  setTimeout(() => element.classList.remove("pdf-flash"), 1800);
+}
+
+function showNote(marker, pinned = false) {
   const label = marker.dataset.note;
-  const note = findNote(Number(marker.dataset.page), label);
-  popover.replaceChildren();
-  popover.append(create("span", "pdf-note-label", label));
-  if (note) {
-    const text = create("span", "", note.text);
-    if (isMostlyRtl(note.text)) popover.dir = "rtl"; else popover.removeAttribute("dir");
-    popover.append(text);
+  popoverMarker = marker;
+  if (pinned) popover.dataset.pinned = ""; else delete popover.dataset.pinned;
+  const local = findNote(Number(marker.dataset.page), label);
+  const end = local ? null : findEndnote(marker);
+  const text = local?.text || end?.note.text || "";
+  popover.replaceChildren(create("span", "pdf-note-label", label));
+  if (text) {
+    popover.append(create("span", "", text));
+    if (isMostlyRtl(text)) popover.dir = "rtl"; else popover.removeAttribute("dir");
+    if (end) {
+      const row = create("div", "pdf-note-actions");
+      if (end.group.heading) row.append(create("span", "pdf-note-source", `Notes · ${end.group.heading}`));
+      if (end.element) {
+        const go = create("button", "", "Go to note");
+        go.type = "button";
+        go.addEventListener("click", () => {
+          hideNote();
+          backTo = marker;
+          backButton.hidden = false;
+          goToElement(end.element, -1, 0.3);
+          flash(end.element);
+        });
+        row.append(go);
+      }
+      popover.append(row);
+    }
   } else {
     popover.removeAttribute("dir");
     popover.append(create("span", "", "This note is in the notes section of the book."));
-    const notes = sectionEntries().find(entry => /^(?:notes|endnotes|הערות|notas)$/iu.test(entry.title));
+    const notes = chapterEntries().find(entry => NOTES_TITLE.test(entry.title));
     if (notes) {
       const go = create("button", "", "Go to Notes");
       go.type = "button";
-      go.addEventListener("click", () => { popover.hidden = true; goToPage(notes.index); });
+      go.addEventListener("click", () => {
+        hideNote();
+        backTo = marker;
+        backButton.hidden = false;
+        goToPage(notes.index);
+      });
       popover.append(go);
     }
   }
   popover.hidden = false;
   const rect = marker.getBoundingClientRect();
-  const width = Math.min(380, window.innerWidth - 24);
+  const width = Math.min(400, window.innerWidth - 24);
   popover.style.width = `${width}px`;
   popover.style.left = `${Math.round(Math.min(Math.max(12, rect.left - width / 2), window.innerWidth - width - 12))}px`;
-  const below = rect.bottom + 10;
-  popover.style.top = `${Math.round(below + popover.offsetHeight > window.innerHeight ? Math.max(12, rect.top - popover.offsetHeight - 10) : below)}px`;
+  const below = rect.bottom + 8;
+  popover.style.top = `${Math.round(below + popover.offsetHeight > window.innerHeight ? Math.max(12, rect.top - popover.offsetHeight - 8) : below)}px`;
 }
+
+function hideNote() {
+  popover.hidden = true;
+  delete popover.dataset.pinned;
+  popoverMarker = null;
+}
+
+// Hover: a short wait before showing; it stays while the pointer is on the
+// marker or the note.
+let hoverTimer = 0, hideTimer = 0;
+function scheduleHide() {
+  clearTimeout(hideTimer);
+  if ("pinned" in popover.dataset) return;
+  hideTimer = setTimeout(hideNote, 300);
+}
+documentRoot.addEventListener("pointerover", event => {
+  const marker = event.target.closest?.(".pdf-note-ref");
+  if (!marker || event.pointerType === "touch") return;
+  clearTimeout(hideTimer);
+  clearTimeout(hoverTimer);
+  if (popoverMarker === marker && !popover.hidden) return;
+  hoverTimer = setTimeout(() => showNote(marker), 200);
+});
+documentRoot.addEventListener("pointerout", event => {
+  const marker = event.target.closest?.(".pdf-note-ref");
+  if (!marker || marker.contains(event.relatedTarget)) return;
+  clearTimeout(hoverTimer);
+  if (!popover.contains(event.relatedTarget)) scheduleHide();
+});
+popover.addEventListener("pointerenter", () => clearTimeout(hideTimer));
+popover.addEventListener("pointerleave", scheduleHide);
+documentRoot.addEventListener("focusin", event => {
+  const marker = event.target.closest?.(".pdf-note-ref");
+  if (marker) { clearTimeout(hideTimer); showNote(marker); }
+});
+documentRoot.addEventListener("focusout", event => {
+  if (event.target.closest?.(".pdf-note-ref") && !popover.contains(event.relatedTarget)) scheduleHide();
+});
 
 documentRoot.addEventListener("click", event => {
   const marker = event.target.closest?.(".pdf-note-ref");
   if (!marker) return;
   event.preventDefault();
-  showNote(marker);
+  clearTimeout(hoverTimer);
+  clearTimeout(hideTimer);
+  showNote(marker, true);
 });
 documentRoot.addEventListener("keydown", event => {
   const marker = event.target.closest?.(".pdf-note-ref");
-  if (marker && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); showNote(marker); }
+  if (marker && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); showNote(marker, true); }
 });
 document.addEventListener("click", event => {
-  if (!popover.hidden && !popover.contains(event.target) && !event.target.closest?.(".pdf-note-ref")) popover.hidden = true;
+  if (!popover.hidden && !popover.contains(event.target) && !event.target.closest?.(".pdf-note-ref")) hideNote();
 });
-document.addEventListener("keydown", event => { if (event.key === "Escape") popover.hidden = true; });
-window.addEventListener("scroll", () => { popover.hidden = true; }, { passive: true });
+document.addEventListener("keydown", event => { if (event.key === "Escape") hideNote(); });
+window.addEventListener("scroll", () => { if (!popover.hidden) hideNote(); }, { passive: true });
 
 /* ---------- Loading ---------- */
 
@@ -762,6 +1019,7 @@ async function loadPdf() {
 
     await renderDocument(pdf);
     book.done = true;
+    updateSections();
     statusElement.textContent = `PDF · ${pdf.numPages} page${pdf.numPages === 1 ? "" : "s"}`;
     setDocumentState("ready");
   } catch (error) {

@@ -523,3 +523,36 @@ body {
 html:has(.pdf-book) { scroll-padding-top: 76px; }
 
 .pdf-page-pill[hidden] { display: none; }
+
+/* Rail sub-lines: the headings of the chapter being read. */
+.pdf-rail-sub { padding-left: 9px; flex-basis: 9px; height: 9px; }
+.pdf-rail-sub:not(.is-open) { display: none; }
+.pdf-rail-sub .pdf-rail-label { left: 27px; font-size: 12px; font-weight: 450; }
+.pdf-rail-sub.is-current .pdf-rail-line { width: 12px; }
+
+/* Note popover: source, "Go to note", and the way back. */
+.pdf-note-actions { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+.pdf-note-actions button { margin-top: 0; margin-inline-start: auto; }
+.pdf-note-source { color: var(--reader-muted); font: 500 12px/1.3 var(--reader-ui); }
+.pdf-note-back {
+  position: fixed;
+  z-index: 35;
+  bottom: 22px;
+  left: 50%;
+  padding: 8px 16px;
+  border: 1px solid var(--reader-line);
+  border-radius: 999px;
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+  box-shadow: var(--reader-shadow);
+  font: 500 13px/1.2 var(--reader-ui);
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+.pdf-note-back[hidden] { display: none; }
+.pdf-flash { animation: pdf-flash 1.8s ease-out; border-radius: 4px; }
+@keyframes pdf-flash {
+  0%, 30% { background: color-mix(in srgb, var(--reader-accent) 22%, transparent); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .pdf-flash { animation-duration: .01s; } }
