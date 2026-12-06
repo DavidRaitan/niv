@@ -67,7 +67,7 @@ test("player speed and voice are real buttons with spoken names and a focus ring
   assert.match(source, /#niv-tts-speed-label:focus-visible/);
 });
 
-test("read-from-here ▶ keeps today's faded look by default; strength and Settings color only change it when set", () => {
+test("read-from-here ▶: Graphite + Subtle keeps the original faded look; Strength and Color change it", () => {
   const context = vm.createContext({});
   vm.runInContext(declaration("hoverLookCss"), context);
   assert.equal(vm.runInContext(`hoverLookCss("subtle", "70, 70, 70")`, context), "");
@@ -79,7 +79,11 @@ test("read-from-here ▶ keeps today's faded look by default; strength and Setti
   const accent = require("../accent.js");
   assert.equal(accent.look("graphite").hoverRgb, "70, 70, 70");
   assert.equal(accent.look("plum").hoverRgb, "107, 63, 160");
-  assert.match(source, /hoverLookCss\(await storage\.get\("nivHoverStrength", "subtle"\), accentLook\.hoverRgb\)/);
+  // One Strength setting drives the ▶ and the highlight; Plum is the default color.
+  assert.match(source, /const strength = await storage\.get\("nivHoverStrength", "subtle"\)/);
+  assert.match(source, /storage\.get\("nivAccent", window\.NivAccent\?\.DEFAULT_ID \|\| "plum"\)/);
+  assert.match(source, /playerCss\(accent, strength\)/);
+  assert.match(source, /hoverLookCss\(strength, accentLook\.hoverRgb\)/);
   assert.doesNotMatch(source, /nivHoverColor/);
   assert.doesNotMatch(fs.readFileSync(require.resolve("../options.js"), "utf8"), /nivHoverColor|HOVER_COLORS/);
 });

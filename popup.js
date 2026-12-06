@@ -3,6 +3,8 @@
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
+  // Backup for the toolbar icon's light/dark switch (offscreen.js does it too).
+  chrome.runtime.sendMessage({ type: "NIV_THEME", dark: matchMedia("(prefers-color-scheme: dark)").matches })?.catch?.(() => {});
   const enabled = $("enabled"), autoRead = $("auto-read"), state = $("state"), openReader = $("open-reader");
 
   const showState = on => { state.textContent = on ? "On: the player shows on pages" : "Off"; };

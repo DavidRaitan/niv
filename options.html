@@ -4,14 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Niv settings</title>
-  <link rel="icon" href="icons/icon32.png">
+  <link rel="icon" href="icons/icon32.png" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="icons/icon32-dark.png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="options.css">
   <script src="accent.js"></script>
 </head>
 <body>
   <main class="settings">
     <header class="masthead">
-      <img src="icons/icon128.png" alt="" width="56" height="56">
+      <picture><source srcset="icons/icon128-dark.png" media="(prefers-color-scheme: dark)"><img src="icons/icon128.png" alt="" width="56" height="56"></picture>
       <h1>Niv</h1>
       <p>Settings save as you change them.</p>
     </header>
@@ -43,16 +44,17 @@
         <div class="row">
           <span class="text">
             <span class="name">Color</span>
-            <span class="hint">Player, highlight and buttons · <span id="accent-name">Graphite</span></span>
+            <span class="hint">Player, highlight and buttons · <span id="accent-name">Plum</span>
+              <button type="button" class="reset" id="look-reset" hidden>Reset to default</button></span>
           </span>
           <span class="swatches" role="radiogroup" aria-label="Color" id="accent-colors"></span>
         </div>
         <div class="row">
           <span class="text">
-            <span class="name">Read-from-here button <span class="look-sample" id="look-sample" aria-hidden="true">▶</span></span>
-            <span class="hint">Shows beside a paragraph when you point at it.</span>
+            <span class="name">Strength <span class="look-sample" id="look-sample" aria-hidden="true">▶</span></span>
+            <span class="hint">How strong the <span class="look-chunk" id="look-chunk">reading <span class="look-word" id="look-word">highlight</span></span> and the ▶ beside a paragraph look.</span>
           </span>
-          <span class="segmented" role="radiogroup" aria-label="How strong it looks">
+          <span class="segmented" role="radiogroup" aria-label="Strength">
             <label><input type="radio" name="hover-strength" value="subtle"><span>Subtle</span></label>
             <label><input type="radio" name="hover-strength" value="medium"><span>Medium</span></label>
             <label><input type="radio" name="hover-strength" value="strong"><span>Strong</span></label>

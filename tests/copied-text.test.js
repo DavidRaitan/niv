@@ -85,7 +85,7 @@ test("the shortcut reads copied text in the background with no content script", 
   const f = fixture({ clipboard: "Gemini says hello." });
   await f.press(undefined);
   assert.equal(f.offscreenCreated.length, 1);
-  assert.deepEqual([...f.offscreenCreated[0].reasons], ["CLIPBOARD"]);
+  assert.deepEqual([...f.offscreenCreated[0].reasons], ["CLIPBOARD", "MATCH_MEDIA"]);
   assert.equal(f.speaks.length, 1);
   assert.equal(f.speaks[0].text, "Gemini says hello.");
   assert.equal(f.tabMessages.length, 0);

@@ -725,23 +725,24 @@
   host.appendChild(hoverBtn);
 
   // Settings → Color (nivAccent, see accent.js) colors the player, the page
-  // highlight and the ▶; Settings → "Read-from-here button" sets how strong the
-  // ▶ looks (nivHoverStrength). Graphite + Subtle is the original look and adds
-  // no rules.
+  // highlight and the ▶; Settings → Strength (nivHoverStrength) sets how strong
+  // the highlight and the ▶ look. Plum is the default; Graphite + Subtle is the
+  // original look and adds no rules.
   const lookStyle = document.createElement("style");
   host.appendChild(lookStyle);
-  let accentLook = accentValues("graphite");
+  let accentLook = accentValues(window.NivAccent?.DEFAULT_ID);
 
-  function accentValues(id) {
-    return window.NivAccent?.look(id) || { id: "graphite", chunk: "rgba(156, 163, 175, 0.35)",
+  function accentValues(id, strength) {
+    return window.NivAccent?.look(id, strength) || { id: "graphite", chunk: "rgba(156, 163, 175, 0.35)",
       word: "rgba(55, 65, 81, 0.92)", wordInk: "#fff", hoverRgb: "70, 70, 70" };
   }
 
   async function loadHoverLook() {
-    const accent = await storage.get("nivAccent", "graphite");
-    accentLook = accentValues(accent);
-    lookStyle.textContent = (window.NivAccent?.playerCss(accent) || "") + "\n" +
-      hoverLookCss(await storage.get("nivHoverStrength", "subtle"), accentLook.hoverRgb);
+    const accent = await storage.get("nivAccent", window.NivAccent?.DEFAULT_ID || "plum");
+    const strength = await storage.get("nivHoverStrength", "subtle");
+    accentLook = accentValues(accent, strength);
+    lookStyle.textContent = (window.NivAccent?.playerCss(accent, strength) || "") + "\n" +
+      hoverLookCss(strength, accentLook.hoverRgb);
     docsReader?.setLook?.(accentLook);
   }
   applyUiScale();

@@ -391,13 +391,36 @@ async function ensureOffscreenDocument() {
   });
   if (contexts.length) return;
   if (!creatingOffscreenDocument) {
+    // One offscreen page does both jobs (only one may be open): reading the
+    // clipboard, and telling the worker when Chrome turns light or dark.
     creatingOffscreenDocument = chrome.offscreen.createDocument({
       url: "offscreen.html",
-      reasons: ["CLIPBOARD"],
-      justification: "Read text explicitly copied by the user for text-to-speech playback."
+      reasons: ["CLIPBOARD", "MATCH_MEDIA"],
+      justification: "Read text explicitly copied by the user for text-to-speech playback, and follow Chrome's light or dark mode for the toolbar icon."
     }).finally(() => { creatingOffscreenDocument = null; });
   }
   await creatingOffscreenDocument;
+}
+
+// Toolbar icon: the manifest's light set by default, the white-fill set on a
+// dark toolbar. The worker has no matchMedia, so offscreen.js (and the popup,
+// as a backup) send NIV_THEME. setIcon does not last past a browser restart,
+// so the offscreen page is opened again on startup and install.
+const TOOLBAR_ICONS = {
+  light: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
+  dark: { 16: "icons/icon16-dark.png", 32: "icons/icon32-dark.png", 48: "icons/icon48-dark.png", 128: "icons/icon128-dark.png" }
+};
+
+function toolbarIconPaths(dark) {
+  return dark ? TOOLBAR_ICONS.dark : TOOLBAR_ICONS.light;
+}
+
+async function setToolbarTheme(dark) {
+  await chrome.action.setIcon({ path: toolbarIconPaths(!!dark) });
+}
+
+function watchToolbarTheme() {
+  return ensureOffscreenDocument().catch(error => console.warn("Niv could not follow light/dark mode", error));
 }
 
 async function readCopiedText() {
@@ -619,8 +642,12 @@ async function syncReadableBadge(tabId, url) {
   if (readable) await chrome.action.setBadgeBackgroundColor?.({ tabId, color: "#1d1d1f" })?.catch?.(() => {});
 }
 
-chrome.runtime.onInstalled.addListener(installContextMenus);
-chrome.runtime.onStartup.addListener(installContextMenus);
+function onNivStart() {
+  installContextMenus();
+  watchToolbarTheme();
+}
+chrome.runtime.onInstalled.addListener(onNivStart);
+chrome.runtime.onStartup.addListener(onNivStart);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === READ_SELECTION_MENU && info.selectionText) {
@@ -899,6 +926,13 @@ async function askAboutDocument({ question, context, title, history }) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Chrome's light/dark mode, from offscreen.js or the popup (never a web page).
+  if (message?.type === "NIV_THEME") {
+    if (sender.url?.startsWith(chrome.runtime.getURL(""))) {
+      setToolbarTheme(message.dark).catch(error => console.warn("Niv could not set the toolbar icon", error));
+    }
+    return;
+  }
   // Messages from Niv's toolbar panel (popup.html).
   if (message?.type?.startsWith("NIV_POPUP_") && sender.url?.startsWith(chrome.runtime.getURL("popup.html"))) {
     (async () => {

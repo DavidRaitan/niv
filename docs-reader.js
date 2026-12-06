@@ -485,7 +485,8 @@
       },
       setFollowing(value) { following = !!value; },
       setLook(look) {
-        lookStyle.textContent = !look || look.id === "graphite" ? "" :
+        // Graphite at Subtle keeps the stylesheet's original colors.
+        lookStyle.textContent = !look || (look.id === "graphite" && (look.strength || "subtle") === "subtle") ? "" :
           `.sentence{background:${look.docsChunk}}.word{background:${look.docsWord};box-shadow:0 0 0 1px ${look.docsWordEdge}}`;
       },
       returnToReading(offset = currentFollowOffset) {

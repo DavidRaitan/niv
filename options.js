@@ -94,10 +94,12 @@
     showSpeed(speed.value);
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
   };
-  // Settings → Color (nivAccent, accent.js) and the read-from-here ▶ strength.
-  // The ▶ takes the same color as the rest of Niv.
+  // Settings → Color (nivAccent, accent.js) and Strength (nivHoverStrength):
+  // how strong the reading highlight, the ▶ and tinted rows look. Plum +
+  // Subtle is the default; "Reset to default" shows only when they differ.
   const HOVER_ALPHA = { subtle: 0.30, medium: 0.60, strong: 0.88 };
   const accentColors = $("accent-colors"), accentName = $("accent-name"), lookSample = $("look-sample");
+  const lookChunk = $("look-chunk"), lookWord = $("look-word"), lookReset = $("look-reset");
   for (const color of NivAccent.ACCENTS) {
     const swatch = document.createElement("label");
     swatch.className = "swatch";
@@ -113,21 +115,31 @@
     accentColors.append(swatch);
   }
   const radios = name => [...document.querySelectorAll(`input[name="${name}"]`)];
-  function showLook({ nivHoverStrength = "subtle", nivAccent }) {
-    const strength = HOVER_ALPHA[nivHoverStrength] ? nivHoverStrength : "subtle";
-    const color = NivAccent.find(nivAccent);
+  function showLook({ nivHoverStrength, nivAccent }) {
+    const strength = NivAccent.strength(nivHoverStrength);
+    const color = NivAccent.find(nivAccent), look = NivAccent.look(color.id, strength);
     radios("hover-strength").forEach(input => { input.checked = input.value === strength; });
     radios("accent").forEach(input => { input.checked = input.value === color.id; });
     accentName.textContent = color.label;
-    lookSample.style.background = `rgba(${NivAccent.rgb(color.light)}, ${HOVER_ALPHA[strength]})`;
+    lookSample.style.background = `rgba(${look.hoverRgb}, ${HOVER_ALPHA[strength]})`;
+    lookChunk.style.background = look.chunk;
+    lookWord.style.background = look.word;
+    lookWord.style.color = look.wordInk;
+    lookReset.hidden = NivAccent.isDefault(color.id, strength);
   }
-  chrome.storage.local.get(["nivHoverStrength", "nivAccent"]).then(showLook);
+  const loadLook = async () => showLook(await chrome.storage.local.get(NivAccent.KEYS));
+  loadLook();
   for (const [name, key] of [["hover-strength", "nivHoverStrength"], ["accent", "nivAccent"]]) {
     radios(name).forEach(input => input.addEventListener("change", async () => {
       await chrome.storage.local.set({ [key]: input.value });
-      showLook(await chrome.storage.local.get(["nivHoverStrength", "nivAccent"]));
+      await loadLook();
     }));
   }
+  lookReset.addEventListener("click", async () => {
+    await chrome.storage.local.remove(NivAccent.KEYS);
+    await loadLook();
+    radios("accent").find(input => input.checked)?.focus();
+  });
 
   // "Use your own API key" for Ask (optional): Cloudflare (nivCloudflare) or a
   // key for OpenAI / Anthropic / OpenRouter (nivAskKeys). Keys stay in

@@ -16,11 +16,12 @@ body { margin: 0; color: var(--ink);
 
 .masthead { display: grid; justify-items: center; gap: 6px; margin-bottom: 28px; text-align: center; }
 .masthead img { border-radius: 13px; }
+picture { display: contents; } /* light/dark app icon: the img lays out as before */
 .masthead h1 { margin: 6px 0 0; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; }
 .masthead p { margin: 0; color: var(--muted); }
 
 section { margin-top: 26px; }
-h2 { display: flex; align-items: center; gap: 8px; margin: 0 16px 7px; color: var(--muted);
+h2 { display: flex; align-items: center; gap: 8px; margin: 0 16px 7px; color: var(--niv-accent, var(--muted));
   font-size: 12px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase; }
 .tag { padding: 1px 7px; border-radius: 999px; background: var(--line); font-size: 10.5px; text-transform: none; letter-spacing: 0; }
 .footnote { margin: 7px 16px 0; color: var(--muted); font-size: 12.5px; }
@@ -74,7 +75,12 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--field); box-shadow
 .link:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--niv-accent, #0a84ff); outline-offset: 2px; }
 
-/* Color swatches (accent.js; each shows its dark-mode tint in dark mode) and the read-from-here ▶: a live sample, Subtle / Medium / Strong. */
+/* Color swatches (accent.js; each shows its dark-mode tint in dark mode) and Strength: live samples of the ▶ and the reading highlight. */
+.look-chunk { padding: 1px 0; border-radius: 3px; color: var(--ink); }
+.look-word { padding: 1px 2px; border-radius: 3px; }
+.reset { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
+.reset:hover { text-decoration: underline; }
+.reset[hidden] { display: none; }
 .look-sample { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 6px;
   vertical-align: -5px; border-radius: 50%; border: 1px solid rgb(255 255 255 / .25); background: rgba(70, 70, 70, .3);
   color: rgb(255 255 255 / .85); font-size: 9px; box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
@@ -82,7 +88,7 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--field); box-shadow
 .segmented label { position: relative; }
 .segmented input, .swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .segmented span { display: block; padding: 5px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
-.segmented input:checked + span { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12), 0 0 0 .5px var(--line); }
+.segmented input:checked + span { background: var(--card); color: var(--niv-accent, var(--ink)); box-shadow: 0 1px 3px rgb(0 0 0 / .12), 0 0 0 .5px var(--line); }
 .segmented input:focus-visible + span { outline: 2px solid var(--niv-accent, #0a84ff); outline-offset: 1px; }
 .swatches { display: inline-flex; gap: 10px; }
 .swatch { --swatch: var(--swatch-light); position: relative; width: 24px; height: 24px; border-radius: 50%; background: var(--swatch); cursor: pointer; }
