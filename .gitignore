@@ -1,3 +1,6 @@
 .DS_Store
 node_modules/
 *.zip
+
+# Screenshots from tests/chrome/open.mjs
+tests/chrome/out/

@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// Opens a file in Niv's reader inside a real, headless Google Chrome and
+// measures it: time to ready, the longest main-thread task, and anything a
+// script asks for. Optionally saves a screenshot.
+//
+//   node tests/chrome/open.mjs <file> [options]
+//
+//   --shot <name.png>   save a screenshot (in tests/chrome/out/ unless a path is given)
+//   --eval "<js>"       run in the reader once it's ready; may be async; its value is printed
+//   --wait <ms>         wait after --eval before the screenshot (default 600)
+//   --width/--height    window size (default 1280 x 900), --dpr <n> pixel ratio (default 2)
+//   --dark              dark color scheme (default light)
+//   --timeout <ms>      give up waiting for ready (default 60000)
+//
+// Prints one JSON line: { file, kind, readyMs, state, longestTaskMs, pages, value }.
+// Needs Google Chrome in /Applications (or CHROME=/path/to/chrome). Nothing is
+// written outside tests/chrome/out/ and a temporary Chrome profile.
+// Branded Chrome ignores --load-extension, so the extension is loaded over the
+// DevTools pipe with Extensions.loadUnpacked.
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { createReadStream, mkdtempSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const extensionDir = resolve(here, "..", "..");
+const outDir = join(here, "out");
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : fallback;
+};
+const flag = name => args.includes(`--${name}`);
+const VALUED = new Set(["shot", "eval", "wait", "width", "height", "dpr", "timeout"]);
+const file = args.find((arg, i) => !arg.startsWith("--") && !VALUED.has(args[i - 1]?.slice(2)));
+if (!file) {
+  console.error("Usage: node tests/chrome/open.mjs <file> [--shot name.png] [--eval js] [--dark]");
+  process.exit(2);
+}
+const filePath = resolve(file);
+statSync(filePath);
+
+const width = Number(option("width", 1280)), height = Number(option("height", 900));
+const dpr = Number(option("dpr", 2)), timeout = Number(option("timeout", 60000));
+const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+const ext = extname(filePath).toLowerCase();
+const isPdf = ext === ".pdf";
+const TYPES = { ".pdf": "application/pdf", ".epub": "application/epub+zip",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+
+// Serve only this one file, on a free port.
+const server = createServer((req, res) => {
+  res.writeHead(200, { "content-type": TYPES[ext] || "text/plain; charset=utf-8", "access-control-allow-origin": "*" });
+  createReadStream(filePath).pipe(res);
+});
+await new Promise(done => server.listen(0, "127.0.0.1", done));
+const fileUrl = `http://127.0.0.1:${server.address().port}/${encodeURIComponent(basename(filePath))}`;
+
+const profile = mkdtempSync(join(tmpdir(), "niv-chrome-"));
+const browser = spawn(chrome, [
+  "--headless=new", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging",
+  `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
+  "--disable-background-networking", `--window-size=${width},${height}`
+], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+
+// DevTools protocol over the pipe: JSON messages ending in \0.
+let nextId = 1, buffer = "";
+const pending = new Map(), listeners = [];
+browser.stdio[4].on("data", chunk => {
+  buffer += chunk.toString("utf8");
+  let end;
+  while ((end = buffer.indexOf("\0")) >= 0) {
+    const message = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    if (message.id && pending.has(message.id)) {
+      const { resolve: ok, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      message.error ? reject(new Error(`${message.error.message} ${message.error.data || ""}`)) : ok(message.result);
+    } else listeners.forEach(listener => listener(message));
+  }
+});
+function send(method, params = {}, sessionId) {
+  const id = nextId++;
+  browser.stdio[3].write(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }) + "\0");
+  return new Promise((ok, reject) => pending.set(id, { resolve: ok, reject }));
+}
+
+let finished = false;
+async function finish(code) {
+  if (finished) return;
+  finished = true;
+  try { await Promise.race([send("Browser.close"), new Promise(r => setTimeout(r, 2000))]); } catch {}
+  const exited = new Promise(done => browser.once("exit", done));
+  browser.kill();
+  await Promise.race([exited, new Promise(r => setTimeout(r, 3000))]);
+  server.close();
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch {}
+  process.exit(code);
+}
+const killer = setTimeout(() => { console.error("Timed out"); finish(1); }, timeout + 30000);
+
+try {
+  const { id } = await send("Extensions.loadUnpacked", { path: extensionDir });
+  const reader = isPdf
+    ? `chrome-extension://${id}/pdf-viewer.html?url=${encodeURIComponent(fileUrl)}`
+    : `chrome-extension://${id}/file-viewer.html?url=${encodeURIComponent(fileUrl)}`;
+
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const page = (method, params) => send(method, params, sessionId);
+  await page("Page.enable");
+  await page("Runtime.enable");
+  await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: dpr, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: flag("dark") ? "dark" : "light" }] });
+  // Record long tasks from the very start of the page.
+  await page("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__nivLongest = 0;
+    try { new PerformanceObserver(list => { for (const e of list.getEntries())
+      window.__nivLongest = Math.max(window.__nivLongest, e.duration); }).observe({ type: "longtask", buffered: true }); } catch {}` });
+
+  const started = Date.now();
+  await page("Page.navigate", { url: reader });
+  const evaluate = async (expression, awaitPromise = true) => {
+    const { result, exceptionDetails } = await page("Runtime.evaluate", { expression, awaitPromise, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+    return result.value;
+  };
+
+  let state = "", readyMs = null;
+  while (Date.now() - started < timeout) {
+    state = await evaluate("document.documentElement.dataset.nivDocumentState || ''").catch(() => "");
+    if (state === "ready" || state === "error") { readyMs = Date.now() - started; break; }
+    await new Promise(r => setTimeout(r, 50));
+  }
+
+  let value;
+  const script = option("eval");
+  if (script) value = await evaluate(`(async () => { ${script.includes("return") ? script : `return (${script})`} })()`);
+
+  const shot = option("shot");
+  if (shot) {
+    await new Promise(r => setTimeout(r, Number(option("wait", 600))));
+    const { data } = await page("Page.captureScreenshot", { format: "png" });
+    const target = isAbsolute(shot) ? shot : join(outDir, shot);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, Buffer.from(data, "base64"));
+  }
+
+  const longestTaskMs = Math.round(await evaluate("window.__nivLongest || 0"));
+  const pages = await evaluate("document.querySelectorAll('.pdf-page, .file-sheet, section[data-page-number]').length");
+  console.log(JSON.stringify({ file: basename(filePath), kind: isPdf ? "pdf" : ext.slice(1), readyMs, state, longestTaskMs, pages, value }));
+  clearTimeout(killer);
+  await finish(state === "ready" ? 0 : 1);
+} catch (error) {
+  console.error(error.message);
+  clearTimeout(killer);
+  await finish(1);
+}

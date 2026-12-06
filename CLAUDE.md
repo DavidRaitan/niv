@@ -4,6 +4,7 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 
 ## Run / test
 - Tests: `node --test tests/*.test.js` (346 passed on main on 2026-12-06, v1.12.1). Use the glob: `node --test tests/` fails.
+- Real-Chrome check of the readers: `node tests/chrome/open.mjs <file> [--shot name.png] [--eval "js"] [--dark]` opens any PDF/DOCX/EPUB/MD/TXT in headless Google Chrome with Niv loaded, prints ready time and longest task, saves shots to tests/chrome/out/ (gitignored). Keep test tools in the repo, never in temp folders (the scratchpad copy was wiped on 2026-12-06).
 - Try a change in real Chrome: open `chrome://extensions` in the Main profile, click reload on the Niv card, then reload the page.
 - Real-Chrome checks use claude-in-chrome on the Main profile (deviceId 867349e7-…), which has Niv installed.
 
