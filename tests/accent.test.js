@@ -9,7 +9,8 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 // Niv's surfaces: light cards/backgrounds and dark cards/backgrounds, incl. the reader's paper.
 const LIGHT_SURFACES = ["#FFFFFF", "#F5F5F7", "#FFFDF9"];
-const DARK_SURFACES = ["#2C2C2E", "#1C1C1E", "#1F1F1F", "#161616", "#000000"];
+// Dark: the panel and reader (#161616 page, #1F1F1F card/player), the player's raised #2C2C2C.
+const DARK_SURFACES = ["#2C2C2E", "#1C1C1E", "#1F1F1F", "#161616", "#2C2C2C", "#000000"];
 
 test("six colors in one row; Plum + Subtle is the default (1.9)", () => {
   assert.deepEqual(accent.ACCENTS.map(item => [item.label, item.light]), [
@@ -29,7 +30,7 @@ test("six colors in one row; Plum + Subtle is the default (1.9)", () => {
   assert.equal(accent.isDefault("plum", "strong"), false);
   // Users with nothing stored get Plum everywhere.
   assert.match(accent.pageCss(undefined), /--niv-accent: #6B3FA0/);
-  assert.match(accent.playerCss(undefined), /#niv-tts-play-button \{ background: #6B3FA0/);
+  assert.match(accent.playerCss(undefined), /#niv-tts-player \{ --niv-p-accent: #6B3FA0;/);
 });
 
 test("every color keeps WCAG AA (4.5:1) for text and buttons in light and dark mode", () => {
@@ -40,8 +41,10 @@ test("every color keeps WCAG AA (4.5:1) for text and buttons in light and dark m
     // Dark mode: the lighter tint as text on dark surfaces, and dark text on the tint.
     for (const bg of DARK_SURFACES) assert.ok(accent.contrast(item.dark, bg) >= 4.5, `${item.label} tint on ${bg}`);
     assert.ok(accent.contrast(accent.ON_DARK, item.dark) >= 4.5, `${item.label} dark text on tint`);
-    // The floating player is always dark (#222): the play button's white ▶ and the slider tint.
-    assert.ok(accent.contrast("#222222", item.dark) >= 4.5, `${item.label} slider on player`);
+    // The floating player follows the system: the color (slider, focus ring) on its
+    // white surface (light), the tint on #1F1F1F and raised #2C2C2C (dark).
+    for (const bg of ["#FFFFFF"]) assert.ok(accent.contrast(item.light, bg) >= 4.5, `${item.label} on light player ${bg}`);
+    for (const bg of ["#1F1F1F", "#2C2C2C"]) assert.ok(accent.contrast(item.dark, bg) >= 4.5, `${item.label} on dark player ${bg}`);
   }
 });
 
@@ -79,7 +82,7 @@ test("Strength makes the soft uses stronger for every color, Graphite included",
     }
     assert.notEqual(looks[0].word, looks[2].word, `${item.label} word`);
     // Solid colors (buttons, text) do not change with strength.
-    assert.equal(accent.playerCss(item.id, "strong").includes(`#niv-tts-play-button { background: ${item.light}`), item.id !== "graphite");
+    assert.equal(accent.playerCss(item.id, "strong").includes(`#niv-tts-player { --niv-p-accent: ${item.light};`), item.id !== "graphite");
   }
   assert.match(accent.pageCss("graphite", "strong"), /^:root \{ --niv-soft: 24%; --niv-soft-edge: 48%;/);
   assert.doesNotMatch(accent.pageCss("graphite", "strong"), /--niv-accent/);
@@ -111,8 +114,8 @@ test("page text stays readable on the highlight, and white on the word, at every
       // Tinted rows in the panel: text and secondary text on the strongest tint.
       const soft = Number(accent.pageCss(item.id, level).match(/--niv-soft: (\d+)%/)?.[1] ?? 10) / 100;
       const lightRow = over(`rgba(${accent.rgb(item.id === "graphite" ? "#0A84FF" : item.light)}, ${soft})`, "#FFFFFF");
-      const darkRow = over(`rgba(${accent.rgb(item.id === "graphite" ? "#0A84FF" : item.dark)}, ${soft})`, "#2C2C2E");
-      assert.ok(accent.contrast("#1D1D1F", lightRow) >= 4.5 && accent.contrast("#F5F5F7", darkRow) >= 4.5, `${name}: row text`);
+      const darkRow = over(`rgba(${accent.rgb(item.id === "graphite" ? "#0A84FF" : item.dark)}, ${soft})`, "#1F1F1F");
+      assert.ok(accent.contrast("#1D1D1F", lightRow) >= 4.5 && accent.contrast("#ECE9E4", darkRow) >= 4.5, `${name}: row text`);
       if (!(item.id === "graphite" && level === "subtle")) {
         assert.ok(accent.contrast("#4F4F55", lightRow) >= 4.5 && accent.contrast("#BCBCC1", darkRow) >= 4.5, `${name}: row secondary text`);
       }
@@ -122,8 +125,9 @@ test("page text stays readable on the highlight, and white on the word, at every
 
 test("a chosen color reaches the player, the highlight and the ▶", () => {
   const css = accent.playerCss("teal", "subtle");
-  assert.match(css, /#niv-tts-play-button \{ background: #0F766E !important/);
-  assert.match(css, /#niv-tts-speed-slider \{ accent-color: #55ADA4 !important/);
+  // Light: the color with white text; dark: the tint with dark text.
+  assert.match(css, /^#niv-tts-player \{ --niv-p-accent: #0F766E; --niv-p-on-accent: #FFFFFF; \}/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{ #niv-tts-player \{ --niv-p-accent: #55ADA4; --niv-p-on-accent: #1C1C1E; \} \}/);
   assert.match(css, /::highlight\(niv-chunk\) \{ background-color: rgba\(85, 173, 164, 0\.32\)/);
   assert.match(css, /::highlight\(niv-word\) \{ background-color: #0F766E; color: #fff/);
   assert.equal(accent.look("teal").hoverRgb, "15, 118, 110");

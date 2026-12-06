@@ -119,17 +119,18 @@
       docsWordEdge: `rgba(${rgb(accent.light)}, 0.75)`, hoverRgb: rgb(accent.light) };
   }
 
-  // Extra rules for the floating player and page highlight. The player is dark
-  // in every mode: the play button takes the color, the speed slider the tint.
+  // Extra rules for the floating player and page highlight. The player follows
+  // the system theme (tts-player.js --niv-p-* tokens): on light it uses the
+  // color with white text, on dark the tint with dark text, the same pairs as
+  // Niv's pages. The play button, speed slider and focus ring read the token.
   function playerCss(id, value) {
     const accent = find(id);
     const { chunk, word, wordInk } = look(id, value);
     const highlight = `::highlight(niv-chunk) { background-color: ${chunk}; color: inherit; }
     ::highlight(niv-word) { background-color: ${word}; color: ${wordInk}; text-shadow: none; }`;
     if (accent.id === CLASSIC_ID) return strength(value) === DEFAULT_STRENGTH ? "" : highlight;
-    return `#niv-tts-play-button { background: ${accent.light} !important; color: #fff !important; }
-    #niv-tts-return-button { background: color-mix(in srgb, ${accent.light} 70%, #222) !important; }
-    #niv-tts-speed-slider { accent-color: ${accent.dark} !important; }
+    return `#niv-tts-player { --niv-p-accent: ${accent.light}; --niv-p-on-accent: ${ON_LIGHT}; }
+    @media (prefers-color-scheme: dark) { #niv-tts-player { --niv-p-accent: ${accent.dark}; --niv-p-on-accent: ${ON_DARK}; } }
     ${highlight}`;
   }
 

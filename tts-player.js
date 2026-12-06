@@ -334,8 +334,8 @@
     top: "0",
     left: "0",
     width: "54px",
-    background: "#222",
-    color: "#fff",
+    background: "#1F1F1F",
+    color: "#ECE9E4",
     borderRadius: "27px",
     display: "none",            // hidden until enabled
     flexDirection: "column",
@@ -345,7 +345,7 @@
     zIndex: "2147483646",
     fontFamily: "sans-serif",
     userSelect: "none",
-    boxShadow: "0 4px 16px rgba(0,0,0,.35)"
+    boxShadow: "0 0 0 1px rgba(255,255,255,.10)"
   });
   setDisplay(player, "none");
 
@@ -440,8 +440,20 @@
   const host = document.body || document.documentElement;
 
   const uiStyle = document.createElement("style");
+  // Player look: light on a light system, near-black on a dark one (same family
+  // as reader-theme.css). Colors are --niv-p-* tokens so accent.js can swap the
+  // accent per mode and the theme follows prefers-color-scheme live.
   uiStyle.textContent = `
     #niv-tts-player {
+      --niv-p-bg: #FFFFFF;
+      --niv-p-raised: #F0F0F2;
+      --niv-p-ink: #1D1D1F;
+      --niv-p-line: rgb(0 0 0 / .10);
+      --niv-p-hover: rgb(0 0 0 / .06);
+      --niv-p-faint: rgb(0 0 0 / .28);
+      --niv-p-accent: #464646;
+      --niv-p-on-accent: #FFFFFF;
+      --niv-p-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 6px 20px rgb(0 0 0 / .12);
       box-sizing: border-box !important;
       position: fixed !important;
       top: 0 !important;
@@ -454,15 +466,16 @@
       gap: 4px !important;
       flex-direction: column !important;
       align-items: center !important;
-      background: #222 !important;
-      color: #fff !important;
+      background: var(--niv-p-bg) !important;
+      color: var(--niv-p-ink) !important;
       border: 0 !important;
       border-radius: 27px !important;
       font: 500 12px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
       text-align: center !important;
       text-transform: none !important;
       letter-spacing: normal !important;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, .35) !important;
+      box-shadow: 0 0 0 1px var(--niv-p-line), var(--niv-p-shadow) !important;
+      color-scheme: light dark !important;
       isolation: isolate !important;
       z-index: 2147483646 !important;
     }
@@ -506,8 +519,8 @@
       max-height: 34px !important;
       border: 0 !important;
       border-radius: 50% !important;
-      background: #444 !important;
-      color: #fff !important;
+      background: var(--niv-p-accent) !important;
+      color: var(--niv-p-on-accent) !important;
       font: normal 16px/1 Arial, sans-serif !important;
       box-shadow: none !important;
     }
@@ -519,12 +532,12 @@
       height: 30px !important;
       min-height: 30px !important;
       max-height: 30px !important;
-      border: 1px solid rgba(255,255,255,.34) !important;
+      border: 1px solid var(--niv-p-line) !important;
       border-radius: 50% !important;
-      background: #3f5268 !important;
-      color: #fff !important;
+      background: var(--niv-p-raised) !important;
+      color: var(--niv-p-ink) !important;
       font: bold 18px/1 Arial, sans-serif !important;
-      box-shadow: 0 1px 4px rgba(0,0,0,.3) !important;
+      box-shadow: none !important;
     }
     #niv-tts-speed-label,
     #niv-tts-voice-label {
@@ -537,7 +550,7 @@
       margin: 0 !important;
       padding: 3px 0 !important;
       background: transparent !important;
-      color: #fff !important;
+      color: var(--niv-p-ink) !important;
       border: 0 !important;
       border-radius: 12px !important;
       font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
@@ -549,13 +562,14 @@
       box-shadow: none !important;
     }
     #niv-tts-speed-label:hover,
-    #niv-tts-voice-label:hover { background: rgba(255,255,255,.12) !important; }
+    #niv-tts-voice-label:hover { background: var(--niv-p-hover) !important; }
+    #niv-tts-return-button:hover { background: color-mix(in srgb, var(--niv-p-ink) 8%, var(--niv-p-raised)) !important; }
     #niv-tts-play-button:focus-visible,
     #niv-tts-return-button:focus-visible,
     #niv-tts-speed-label:focus-visible,
     #niv-tts-voice-label:focus-visible,
     #niv-tts-speed-slider:focus-visible {
-      outline: 2px solid rgba(255,255,255,.9) !important;
+      outline: 2px solid var(--niv-p-accent) !important;
       outline-offset: 2px !important;
     }
     #niv-tts-speed-slider {
@@ -566,7 +580,7 @@
       padding: 0 !important;
       border: 0 !important;
       background: transparent !important;
-      accent-color: #4c9aff !important;
+      accent-color: var(--niv-p-accent) !important;
       transform: rotate(-90deg) !important;
     }
     #niv-tts-grip,
@@ -577,6 +591,30 @@
       text-decoration: none !important;
       text-transform: none !important;
       letter-spacing: normal !important;
+    }
+    #niv-tts-grip span { color: var(--niv-p-faint) !important; }
+    @media (prefers-color-scheme: dark) {
+      #niv-tts-player {
+        --niv-p-bg: #1F1F1F;
+        --niv-p-raised: #2C2C2C;
+        --niv-p-ink: #ECE9E4;
+        --niv-p-line: rgb(255 255 255 / .10);
+        --niv-p-hover: rgb(255 255 255 / .08);
+        --niv-p-faint: rgb(255 255 255 / .26);
+        --niv-p-accent: #9E9E9E;
+        --niv-p-on-accent: #1C1C1E;
+        --niv-p-shadow: 0 2px 8px rgb(0 0 0 / .28);
+      }
+    }
+    @media (prefers-contrast: more) {
+      #niv-tts-player {
+        --niv-p-line: var(--niv-p-ink);
+        --niv-p-hover: color-mix(in srgb, var(--niv-p-ink) 16%, transparent);
+        --niv-p-faint: color-mix(in srgb, var(--niv-p-ink) 60%, transparent);
+      }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      #niv-tts-hover-button { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
     }
     #niv-tts-hover-button {
       position: fixed !important;
