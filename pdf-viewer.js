@@ -72,7 +72,12 @@ function appendText(element, text, pageIndex) {
   let last = 0;
   for (const match of text.matchAll(MARKERS)) {
     if (match.index > last) element.append(text.slice(last, match.index));
-    element.append(UI.noteMarker(match[1], { page: String(pageIndex) }));
+    const marker = UI.noteMarker(match[1], { page: String(pageIndex) });
+    // A raised letter on a page whose notes carry no such label is a speck
+    // the scan picked up, not a link.
+    const notes = book.sections[pageIndex]?.nivNotes;
+    if (notes?.length && /^\p{L}{1,3}$/u.test(match[1]) && !notes.some(note => note.label === match[1])) demoteMarker(marker);
+    element.append(marker);
     last = match.index + match[0].length;
   }
   if (last < text.length) element.append(text.slice(last));

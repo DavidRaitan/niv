@@ -63,7 +63,16 @@
 
   const NUMBER_AT_EDGE = /^(\d{1,4}|[ivxlcdm]{1,8})(?:\s*[|·•–—-]\s*|\s+)(\S.{0,110})$|^(.{0,110}\S)(?:\s*[|·•–—-]\s*|\s+)(\d{1,4}|[ivxlcdm]{1,8})$/iu;
   const PAGE_WORDS = /^(?:(?:page|p\.|pág\.?|página|עמוד|עמ['׳]?)\s*)?[-–—|]?\s*(\d{1,4}|[ivxlcdm]{1,8})\s*[-–—|]?(?:\s*(?:of|\/|de|מתוך)\s*\d{1,4})?$/iu;
-  const runningKey = text => plain(text).toLowerCase().replace(/\d+/g, "#").replace(/\b[ivxlcdm]{1,8}\b/g, "#");
+  // A head at the top of the page is matched on its letters alone: OCR
+  // spaces and splits it differently from page to page ("YEAR BOOK, 1 9 7 3"
+  // against "YEARBOOK, 1973"). Lines at the foot keep their shape, so notes
+  // ("48 Hacker, op. cit.") never pass for a running foot; so do lines of
+  // numbers alone, so table rows never pair up.
+  const runningKey = (text, top = false) => {
+    const key = plain(text).toLowerCase().replace(/\d+/g, "#").replace(/\b[ivxlcdm]{1,8}\b/g, "#");
+    const letters = key.replace(/[^\p{L}]+/gu, "");
+    return top && letters.length >= 4 ? `^${letters}` : key;
+  };
 
   // The page number a furniture line prints, if any.
   function printedNumber(text) {
@@ -96,7 +105,11 @@
       }
       return indexes;
     });
-    const keyed = candidates.map((indexes, page) => new Set(indexes.map(index => runningKey(pages[page].lines[index].text))));
+    const atTop = (line, page) => (line.y ?? 0) > page.height / 2;
+    const keyed = candidates.map((indexes, page) => new Set(indexes.map(index => {
+      const line = pages[page].lines[index];
+      return runningKey(line.text, atTop(line, pages[page]));
+    })));
     const exact = candidates.map((indexes, page) => new Set(indexes.map(index => plain(pages[page].lines[index].text))));
     return pages.map((page, pageIndex) => {
       const furniture = new Set();
@@ -104,10 +117,11 @@
       for (const index of candidates[pageIndex]) {
         const line = page.lines[index];
         const text = plain(line.text);
-        const number = printedNumber(text);
+        // A page number OCR read as raised ("⁸⁶ / YEAR BOOK") still counts.
+        const number = printedNumber(String(line.text || "").replace(/\uE000([^\uE001]*)\uE001/gu, " $1 "));
         const small = !body || line.height <= body * 1.2;
         let repeats = 0;
-        const key = runningKey(text);
+        const key = runningKey(line.text, atTop(line, page));
         for (let other = Math.max(0, pageIndex - 4); other <= Math.min(pages.length - 1, pageIndex + 4); other++) {
           if (other !== pageIndex && keyed[other].has(key)) repeats++;
         }
@@ -117,7 +131,11 @@
         const neighbour = page.lines[top ? index + 1 : index - 1];
         const gap = neighbour ? (top ? line.y - neighbour.y : neighbour.y - line.y) : Infinity;
         const apart = gap >= Math.max(line.height, neighbour?.height || 0) * 1.45;
-        if ((numberOnly && (!body || line.height <= body * 1.6)) || (repeats >= 1 && small && apart && text.length <= 80)) {
+        // A foot line with text set close below it is part of the notes
+        // ("24 Ibid." on page after page), not a running foot.
+        const below = top ? null : page.lines[index + 1];
+        const inBlock = below && (line.y ?? 0) - (below.y ?? 0) < Math.max(line.height, below.height || 0) * 1.45 && !PAGE_WORDS.test(plain(below.text));
+        if ((numberOnly && (!body || line.height <= body * 1.6)) || (repeats >= 1 && small && apart && !inBlock && text.length <= 80)) {
           furniture.add(index);
           // A running head that carries the same number page after page
           // ("Item 1", "Part I") names a section, not the page.
@@ -463,6 +481,16 @@
     }
     // Body text has to sit above the notes.
     if (start > 0 && !lines.slice(0, start).some(line => line.height >= body * 0.93)) return -1;
+    // Small lines right above the first labelled note, the topmost starting
+    // where that note starts: a note whose label OCR lost ("™Barocas").
+    if (start > 0) {
+      let top = start;
+      for (let index = start - 1; index >= 1 && start - index <= 6; index--) {
+        if (lines[index].height >= body * 0.93 || lines[index].y > pageHeight * 0.6) break;
+        top = index;
+      }
+      if (top < start && Math.abs((lines[top].x ?? 0) - (lines[start].x ?? 0)) <= 3) start = top;
+    }
     return start;
   }
 
@@ -487,9 +515,31 @@
   // ("* deceased; † Nobel Laureate") gives one note each. A note whose label
   // was lost (scans read by OCR) starts after a wider line gap or with an
   // indented first line.
+  // A note label OCR misread ("2s", "S4"): read as digits when every letter
+  // is one that looks like a digit; "" when it cannot be read.
+  const DIGIT_LOOK = { S: "5", s: "5", O: "0", o: "0", I: "1", l: "1", B: "8" };
+  function readLabel(token) {
+    if (/^\d+$/.test(token)) return token;
+    if (!/\d/.test(token)) return "";
+    const digits = [...token].map(char => /\d/.test(char) ? char : DIGIT_LOOK[char] || "?").join("");
+    return /^\d+$/.test(digits) ? digits : "";
+  }
+
   function splitNotes(lines) {
     const notes = [];
-    const usable = (lines || []).filter(line => String(line.text || "").trim());
+    let usable = (lines || []).filter(line => String(line.text || "").trim());
+    const ownLabel = new Map();
+    // A label set apart on its own small raised line ("2s" over "Minutes of
+    // …") belongs to the line it sits on.
+    usable = usable.flatMap((line, index) => {
+      const next = usable[index + 1];
+      const token = unwrap(line.text);
+      if (!next || !/^\S{1,3}$/u.test(token) || !(line.height <= (next.height || 0) * 0.8)) return [line];
+      const rise = (line.y ?? 0) - (next.y ?? 0);
+      if (!(rise > 0 && rise < (next.height || 10) * 1.2 && (line.x ?? 0) <= (next.x ?? 0) + 1 && (line.xEnd ?? line.x ?? 0) <= (next.x ?? 0) + 3)) return [line];
+      ownLabel.set(next, readLabel(token));
+      return [];
+    });
     const gaps = [];
     for (let index = 1; index < usable.length; index++) {
       const gap = (usable[index - 1].y ?? 0) - (usable[index].y ?? 0);
@@ -509,16 +559,27 @@
         }
         return;
       }
-      const match = text.match(/^\uE000([^\uE001]*)\uE001\s*(.*)$/u) || text.match(/^(\d{1,3}|[*†‡§¶]{1,3})[.)]?\s+(\S.*)$/u);
+      const raised = text.match(/^\uE000([^\uE001]*)\uE001\s*(.*)$/u);
+      let match = raised || text.match(/^(\d{1,3}|[*†‡§¶]{1,3})[.)]?\s+(\S.*)$/u);
       const gap = index > 0 ? (usable[index - 1].y ?? 0) - (line.y ?? 0) : 0;
       const indent = (line.x ?? left) - left;
+      const indented = indent >= Math.max(4, (line.height || 10) * 0.6);
       const newNote = usable.length >= 3 && /^[\p{Lu}\p{N}"“‘'(]/u.test(plain(text)) &&
-        ((usual > 0 && gap > usual * 1.25) || indent >= Math.max(4, (line.height || 10) * 0.6));
-      if (match) notes.push({ label: match[1], text: plain(match[2]) });
+        ((usual > 0 && gap > usual * 1.25) || indented);
+      // "188) and 25, 1921" or "310. For later …": a number that starts a
+      // line carried on (not indented, out of the run of labels) is text.
+      const last = [...notes].reverse().find(note => /^\d+$/.test(note.label));
+      if (match && !raised && last && !indented && !(usual > 0 && gap > usual * 1.25) && /^\d+$/.test(match[1])) {
+        const number = Number(match[1]);
+        if (number <= Number(last.label) || number > Number(last.label) + 20) match = null;
+      }
+      if (ownLabel.has(line)) notes.push({ label: ownLabel.get(line), text: plain(text) });
+      else if (match) notes.push({ label: match[1], text: plain(match[2]) });
       else if (notes.length && !newNote) notes[notes.length - 1].text = joinLine(notes[notes.length - 1].text, plain(text));
       else notes.push({ label: "", text: plain(text) });
     });
-    return notes;
+    // A label with no words after it is not a note.
+    return notes.filter(note => note.text);
   }
 
   // Which note on the page each marker points to: by label first; then a
@@ -535,16 +596,24 @@
       if (index >= 0 && !symbol) claimed.add(index);
       return index;
     });
+    // Only a number or a symbol takes a note by its place: a lone raised
+    // letter in a page of numbered notes is a speck the scan picked up.
+    const byPlace = label => /\d/.test(label) || SYMBOL_LABEL.test(label);
     let position = 0;
     while (position < labels.length) {
-      if (match[position] >= 0) { position++; continue; }
+      if (match[position] >= 0 || !byPlace(String(labels[position]))) { position++; continue; }
       let end = position;
-      while (end < labels.length && match[end] < 0) end++;
-      const low = position > 0 ? match[position - 1] : -1;
+      const run = [];
+      while (end < labels.length && match[end] < 0) {
+        if (byPlace(String(labels[end]))) run.push(end);
+        end++;
+      }
+      let low = -1;
+      for (let back = position - 1; back >= 0; back--) if (match[back] >= 0) { low = match[back]; break; }
       const high = end < labels.length ? match[end] : (notes || []).length;
       const free = [];
       for (let index = low + 1; index < high; index++) if (!claimed.has(index)) free.push(index);
-      if (free.length === end - position) free.forEach((index, offset) => { match[position + offset] = index; claimed.add(index); });
+      if (free.length === run.length) free.forEach((index, offset) => { match[run[offset]] = index; claimed.add(index); });
       position = end;
     }
     return match;

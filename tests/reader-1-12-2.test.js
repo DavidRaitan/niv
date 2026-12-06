@@ -151,3 +151,62 @@ test("right-to-left lines: words keep their spaces and mirrored brackets turn ba
   const fine = T.textItemsToLines([item("ספר (חלק) טוב", 400, 90)], { markers: true });
   assert.equal(fine[0].text, "ספר (חלק) טוב");
 });
+
+test("scanned notes: misread labels, lost labels and specks pair by order and place, never wrongly", () => {
+  // Why: on OCR pages a label read "2s" sat on its own small line, a
+  // carried-on line "188) and 25" passed for note 188, a note whose label
+  // came out as a quote mark was left out of the notes, and a raised speck
+  // "o" in a table opened an empty note.
+  const note = (text, y, { x = 44, height = 10, xEnd = 360 } = {}) => ({ text, y, x, height, xEnd });
+  const notes = B.splitNotes([
+    note("31 Hill Papers, box 2.", 140),
+    note("2s", 128, { x: 42, xEnd: 48, height: 6.5 }), note("Minutes of the Garden Club, March 3, 1911, p.", 124, { x: 48 }),
+    note("188) and 25, 1912, p. 190.", 114, { x: 33 }),
+    note("“Rowe, op. cit., p. 12.", 102),
+    note("34 Lane, ibid.", 90)
+  ]);
+  assert.deepEqual(notes.map(item => [item.label, item.text]), [
+    ["31", "Hill Papers, box 2."],
+    ["25", "Minutes of the Garden Club, March 3, 1911, p. 188) and 25, 1912, p. 190."],
+    ["", "“Rowe, op. cit., p. 12."],
+    ["34", "Lane, ibid."]
+  ]);
+  // Markers 31…34 with a speck "o" among them: 32 has no note on this page
+  // (a label misread as "2s" is 25, not 32), 33 takes the one note with no label.
+  assert.deepEqual(B.matchNotes(["31", "o", "32", "33", "34"], [
+    { label: "31", text: "a" }, { label: "", text: "b" }, { label: "34", text: "c" }
+  ]), [0, -1, -1, -1, 2], "two markers for one free note: neither is paired");
+  assert.deepEqual(B.matchNotes(["31", "o", "33", "34"], [
+    { label: "31", text: "a" }, { label: "", text: "b" }, { label: "34", text: "c" }
+  ]), [0, -1, 1, 2], "the speck never takes a note by its place");
+  // A label with nothing after it is not a note.
+  assert.deepEqual(B.splitNotes([note("o", 60), note("100. oo otal", 50)]).map(item => item.label), ["100"]);
+
+  // A note whose label OCR lost, right above the first labelled note and
+  // starting where it starts, belongs to the notes.
+  const body = (text, y) => ({ text, y, x: 32, height: 12, xEnd: 368 });
+  const page = [body("Body text of the page that runs on and on.", 400), body("More body text, the last line.", 300),
+    note("\"Pool, The Old Streets, p. 4.", 106, { x: 42 }), note("24 Ibid.", 92, { x: 42 })];
+  assert.equal(B.footnoteStart(page, 12, 792), 2);
+});
+
+test("running heads that OCR spaced differently on each page are still heads", () => {
+  // Why: "86 / CITY YEAR BOOK, 1 9 7 3" and "88 / CITY YEARBOOK, 1973" did
+  // not match, so the head stayed in the text and its page number became a
+  // note marker.
+  const pageOf = (head, n) => ({ width: 612, height: 792, lines: [
+    { text: head, y: 760, x: 40, height: 10, xEnd: 300 },
+    { text: `Body line one of page ${n}, long enough to be text.`, y: 700, x: 40, height: 12, xEnd: 560 },
+    { text: "Body line two, also long enough to be the text.", y: 686, x: 40, height: 12, xEnd: 560 },
+    { text: "24 Ibid., p. 3.", y: 60, x: 50, height: 10, xEnd: 200 },
+    { text: "25 Ibid., p. 3.", y: 48, x: 50, height: 10, xEnd: 200 }
+  ] });
+  const found = B.findFurniture([
+    pageOf("86 / CITY YEARBOOK, 1973", 1), pageOf("CITY HISTORY 87", 2),
+    pageOf("88 / CITY YEAR BOOK, 1 9 7 3", 3), pageOf("CITY HISTORY 89", 4)
+  ], 12);
+  assert.deepEqual(found.map(result => result.furniture.has(0)), [true, true, true, true]);
+  assert.equal(found[0].printed?.value, 86);
+  // Notes at the foot that read alike are never taken for a running foot.
+  assert.ok(found.every(result => !result.furniture.has(3) && !result.furniture.has(4)));
+});
