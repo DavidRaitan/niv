@@ -211,6 +211,22 @@ test("running heads that OCR spaced differently on each page are still heads", (
   assert.ok(found.every(result => !result.furniture.has(3) && !result.furniture.has(4)));
 });
 
+test("a page number set on its own line wins over a running head that ends in a number", () => {
+  // Why: a report's top line names the section ("Item 2, 5", then "Item 6");
+  // read as a running head, its last digit was taken for the page number and
+  // pages 56 and 57 were labelled 5 and 6. The bare number at the foot is it.
+  const sheet = (head, n) => ({ width: 612, height: 792, lines: [
+    { text: head, y: 760, x: 40, height: 10, xEnd: 200 },
+    { text: `Body line one of sheet ${n}, long enough to be text.`, y: 700, x: 40, height: 12, xEnd: 560 },
+    { text: "Body line two, also long enough to be the text.", y: 686, x: 40, height: 12, xEnd: 560 },
+    { text: String(n), y: 40, x: 300, height: 10, xEnd: 312 }
+  ] });
+  const found = B.findFurniture([
+    sheet("Item 1A", 54), sheet("Item 1A", 55), sheet("Item 2, 5", 56), sheet("Item 6", 57)
+  ], 12);
+  assert.deepEqual(found.map(result => result.printed?.value), [54, 55, 56, 57]);
+});
+
 test("a preface set before the contents is its own rail item and holds no chapters", () => {
   // Why: the preface before the contents page was missing from the rail; once
   // added, the first listed entry (set indented like the chapters) hung under it.
@@ -230,4 +246,28 @@ test("two pages side by side: the pill names the left page of the row being read
   const js = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "pdf-viewer.js"), "utf8");
   assert.match(js, /classList\.contains\("niv-spread"\)\) \{\s*const right = sections\[current\]/);
   assert.match(js, /Math\.abs\(right\.top - left\.top\) < 2 && left\.left < right\.left\) current -= 1/);
+});
+
+test("a right-to-left note's short last line carries the note on, even when it opens a bracket", () => {
+  // Why: once brackets were mirrored, a note's last line starting with "("
+  // and ending short of the left edge read as a new indented note, which threw
+  // the pairing of markers off for the rest of the page. RTL notes indent
+  // from the right edge. Made-up lines.
+  const notes = B.splitNotes([
+    { text: "20 שורה ראשונה של הערה מומצאת ארוכה", x: 40, xEnd: 550, y: 100, height: 10 },
+    { text: "המשך ההערה בשורה מלאה עד הקצה השמאלי", x: 40, xEnd: 560, y: 88, height: 10 },
+    { text: "(מקור מומצא, עמ' 5)", x: 300, xEnd: 560, y: 76, height: 10 },
+    { text: "21 הערה שנייה קצרה ומומצאת", x: 200, xEnd: 550, y: 64, height: 10 }
+  ]);
+  assert.deepEqual(notes.map(note => note.label), ["20", "21"]);
+  assert.match(notes[0].text, /\(מקור מומצא/u);
+});
+
+test("margin numbers: the PDF count fills pages with no printed number only when every printed number read is the PDF count", () => {
+  // Why: a scan whose opening pages print their numbers (equal to the PDF
+  // count) and whose body numbers cannot be read lost every margin number
+  // after the opening. A book with its own numbering still leaves them blank.
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "pdf-viewer.js"), "utf8");
+  assert.match(source, /labelsOwnCount = !read\.length \|\| read\.every\(\(\[value, at\]\) => value === String\(at \+ 1\)\)/);
+  assert.match(source, /return labelsOwnCount \? String\(index \+ 1\) : "";/);
 });

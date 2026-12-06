@@ -89,9 +89,20 @@ function labelFor(index) {
   return book.labels[index] || "";
 }
 
+// Pages with no printed number read stay blank once the book has printed
+// numbers, so a PDF count never sits beside them as if printed. When every
+// printed number read is the PDF page number itself (a book read only in its
+// opening pages), the PDF count is the book's own and fills the rest.
+let labelsSeen = null, labelsOwnCount = false;
 function pageMarkText(index) {
   const label = labelFor(index);
-  return label || (book.labels.some(Boolean) ? "" : String(index + 1));
+  if (label) return label;
+  if (labelsSeen !== book.labels) {
+    labelsSeen = book.labels;
+    const read = book.labels.map((value, at) => [value, at]).filter(([value]) => value);
+    labelsOwnCount = !read.length || read.every(([value, at]) => value === String(at + 1));
+  }
+  return labelsOwnCount ? String(index + 1) : "";
 }
 
 function refreshLabels(final = false) {

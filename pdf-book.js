@@ -114,6 +114,7 @@
     return pages.map((page, pageIndex) => {
       const furniture = new Set();
       let printed = null;
+      let bare = null, leads = false;
       for (const index of candidates[pageIndex]) {
         const line = page.lines[index];
         const text = plain(line.text);
@@ -143,10 +144,17 @@
           for (let other = Math.max(0, pageIndex - 2); other <= Math.min(pages.length - 1, pageIndex + 2); other++) {
             if (other !== pageIndex && exact[other].has(text)) same = true;
           }
-          if (number && !same && !printed) printed = number;
+          if (number && !same && !printed) {
+            printed = number;
+            leads = !numberOnly && /^\d/.test(text) && parseInt(text, 10) === number.value;
+          }
+          // A line that is only a number is the page number. A head that only
+          // ends in one may be naming its section ("Item 2, 5" then "Item 6");
+          // one that starts with it ("14 Introduction") is the page number.
+          if (number && numberOnly && !bare) bare = number;
         }
       }
-      return { furniture, printed };
+      return { furniture, printed: leads ? printed : bare || printed };
     });
   }
 
@@ -548,7 +556,15 @@
     gaps.sort((a, b) => a - b);
     const usual = gaps.length >= 2 ? gaps[Math.floor((gaps.length - 1) / 2)] : 0;
     // A note's first line is indented; the lines that carry it on are not.
+    // Right-to-left notes indent from the right edge, and their short last
+    // line ends short on the left, which is not an indent.
     const left = Math.min(...usable.map(line => line.x ?? 0));
+    const right = Math.max(...usable.map(line => line.xEnd ?? -Infinity));
+    const rightToLeft = line => {
+      const text = String(line.text || "");
+      return Number.isFinite(right) && line.xEnd != null &&
+        (text.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/gu) || []).length > (text.match(/[A-Za-z]/g) || []).length;
+    };
     usable.forEach((line, index) => {
       const text = String(line.text || "").trim();
       const symbolKey = unwrap(text);
@@ -562,7 +578,7 @@
       const raised = text.match(/^\uE000([^\uE001]*)\uE001\s*(.*)$/u);
       let match = raised || text.match(/^(\d{1,3}|[*†‡§¶]{1,3})[.)]?\s+(\S.*)$/u);
       const gap = index > 0 ? (usable[index - 1].y ?? 0) - (line.y ?? 0) : 0;
-      const indent = (line.x ?? left) - left;
+      const indent = rightToLeft(line) ? right - line.xEnd : (line.x ?? left) - left;
       const indented = indent >= Math.max(4, (line.height || 10) * 0.6);
       const newNote = usable.length >= 3 && /^[\p{Lu}\p{N}"“‘'(]/u.test(plain(text)) &&
         ((usual > 0 && gap > usual * 1.25) || indented);
