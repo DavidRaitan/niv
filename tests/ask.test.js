@@ -133,3 +133,100 @@ test("with an access code and no key, Ask goes through Niv's shared Worker", asy
     script = source;
   }
 });
+
+const reader = { url: "chrome-extension://niv/file-viewer.html" };
+const json = body => ({ ok: true, status: 200, json: async () => body });
+
+test("Ask with an OpenAI key sends Niv's messages to OpenAI only, with GPT-6 Luna and no reasoning", async () => {
+  const calls = [];
+  const { ask } = load({ nivAskProvider: "openai", nivAskKeys: { openai: "sk-test" }, nivCloudflare: { accountId: "a", token: "t" } },
+    async (url, init) => { calls.push({ url, init }); return json({ choices: [{ message: { content: " Pigeons. " } }] }); });
+  const reply = await ask({ question: "Who carries packets?", context: "Avian carriers carry IP.", title: "rfc",
+    history: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }] }, reader);
+  assert.equal(reply.answer, "Pigeons.");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.openai.com/v1/chat/completions");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer sk-test");
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.model, "gpt-6-luna");
+  assert.equal(body.reasoning_effort, "none");
+  assert.equal(body.max_completion_tokens, 700);
+  assert.deepEqual(body.messages.map(m => m.role), ["system", "user", "assistant", "user"]);
+  assert.match(body.messages[0].content, /Avian carriers carry IP/);
+});
+
+test("Ask with a Claude key uses the Messages API: system field, browser header, text blocks only", async () => {
+  let request;
+  const { ask } = load({ nivAskProvider: "anthropic", nivAskKeys: { anthropic: "sk-ant-test" } }, async (url, init) => {
+    request = { url, init };
+    return json({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: "Pigeons." }] });
+  });
+  const reply = await ask({ question: "Who?", context: "Avian carriers carry IP.", title: "rfc",
+    history: [{ role: "assistant", content: "Earlier answer" }, { role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }] }, reader);
+  assert.equal(reply.answer, "Pigeons.");
+  assert.equal(request.url, "https://api.anthropic.com/v1/messages");
+  assert.equal(request.init.headers["x-api-key"], "sk-ant-test");
+  assert.equal(request.init.headers["anthropic-dangerous-direct-browser-access"], "true");
+  assert.ok(request.init.headers["anthropic-version"]);
+  assert.equal(request.init.headers.Authorization, undefined);
+  const body = JSON.parse(request.init.body);
+  assert.equal(body.model, "claude-sonnet-5-5");
+  assert.match(body.system, /Avian carriers carry IP/);
+  // No system role inside messages, and the conversation starts with the reader.
+  assert.deepEqual(body.messages.map(m => m.role), ["user", "assistant", "user"]);
+});
+
+test("a Claude refusal is a plain error, not an empty answer", async () => {
+  const { ask } = load({ nivAskProvider: "anthropic", nivAskKeys: { anthropic: "k" } },
+    async () => json({ stop_reason: "refusal", content: [] }));
+  const reply = await ask({ question: "q", context: "doc" }, reader);
+  assert.match(reply.error, /declined/);
+});
+
+test("OpenRouter uses the model the reader chose, or GPT-6 Luna, and keeps the SEARCH flow and footnotes", async () => {
+  const calls = [];
+  let turn = 0;
+  const { ask } = load({ nivAskProvider: "openrouter", nivAskKeys: { openrouter: "or-key" }, nivOpenRouterModel: "" }, async (url, init) => {
+    calls.push({ url, init });
+    if (url.startsWith("https://html.duckduckgo.com/")) {
+      return { ok: true, status: 200, text: async () => '<a class="result__a" href="https://example.com/q">QoS</a><a class="result__snippet">Quality of service</a>' };
+    }
+    turn += 1;
+    return json({ choices: [{ message: { content: turn === 1 ? "SEARCH: what is QoS" : "It means quality of service [1]." } }] });
+  });
+  const reply = await ask({ question: "What is QoS?", context: "QoS matters." }, reader);
+  assert.equal(reply.answer, "It means quality of service [1].");
+  assert.equal(reply.sources[0].url, "https://example.com/q");
+  const ai = calls.filter(c => c.url === "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(ai.length, 2);
+  assert.equal(ai[0].init.headers.Authorization, "Bearer or-key");
+  assert.equal(JSON.parse(ai[0].init.body).model, "openai/gpt-6-luna");
+  assert.match(JSON.parse(ai[1].init.body).messages[0].content, /\[1\] QoS \(https:\/\/example\.com\/q\)/);
+
+  const chosen = load({ nivAskProvider: "openrouter", nivAskKeys: { openrouter: "k" }, nivOpenRouterModel: " anthropic/claude-sonnet-5.5 " },
+    async (url, init) => { chosen.body = JSON.parse(init.body); return json({ choices: [{ message: { content: "ok" } }] }); });
+  await chosen.ask({ question: "q", context: "doc" }, reader);
+  assert.equal(chosen.body.model, "anthropic/claude-sonnet-5.5");
+});
+
+test("a refused key says which provider refused it; a provider with no key falls back to Cloudflare", async () => {
+  const refused = load({ nivAskProvider: "openai", nivAskKeys: { openai: "bad" } },
+    async () => ({ ok: false, status: 401, json: async () => ({ error: { message: "Incorrect API key" } }) }));
+  assert.match((await refused.ask({ question: "q", context: "d" }, reader)).error, /OpenAI refused the key/);
+
+  let url;
+  const fallback = load({ nivAskProvider: "anthropic", nivAskKeys: { anthropic: "  " }, nivCloudflare: { accountId: "acc", token: "tok" } },
+    async u => { url = u; return json({ success: true, result: { response: "ok" } }); });
+  assert.equal((await fallback.ask({ question: "q", context: "d" }, reader)).answer, "ok");
+  assert.match(url, /api\.cloudflare\.com/);
+});
+
+test("Settings keep provider keys in local storage only, and show only the chosen provider's fields", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "options.html"), "utf8");
+  const options = fs.readFileSync(path.join(__dirname, "..", "options.js"), "utf8");
+  assert.match(html, /<details class="more">\s*<summary[^>]*><span class="name">Use your own API key<\/span>/);
+  for (const provider of ["cloudflare", "openai", "anthropic", "openrouter"]) assert.match(html, new RegExp(`<option value="${provider}"`));
+  assert.match(html, /id="ask-key" type="password"/);
+  assert.doesNotMatch(options, /storage\.sync/);
+  assert.match(options, /row\.hidden = !row\.dataset\.for\.split\(" "\)\.includes\(provider\)/);
+});

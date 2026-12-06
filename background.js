@@ -711,6 +711,15 @@ const ASK_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const ASK_FALLBACK_MODEL = "@cf/zai-org/glm-4.7-flash";
 const ASK_SHARED_URL = "https://niv-ask.workpages.workers.dev";
 
+// "Use your own API key" (David, 2026-12-06): OpenAI, Anthropic or OpenRouter.
+// The key lives only in chrome.storage.local (nivAskKeys) and goes only to that
+// provider. Models checked against each provider's docs on 2026-12-06.
+const ASK_PROVIDERS = {
+  openai: { name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-6-luna" },
+  anthropic: { name: "Claude", url: "https://api.anthropic.com/v1/messages", model: "claude-sonnet-5-5" },
+  openrouter: { name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "openai/gpt-6-luna" }
+};
+
 function decodeHtml(text) {
   return String(text || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
@@ -771,6 +780,59 @@ async function runShared(code, messages) {
   return answerText(data.response);
 }
 
+function providerError(provider, response, reason) {
+  const name = ASK_PROVIDERS[provider].name;
+  const refused = response.status === 401 || response.status === 403;
+  const error = new Error(refused ? `${name} refused the key. Check it in Niv's settings.`
+    : response.status === 402 ? `${name} says the account is out of credit.`
+    : response.status === 429 ? `${name} is busy or the account has reached its limit. Try again soon.`
+    : `${name} could not answer (${reason || `HTTP ${response.status}`}).`);
+  error.refused = refused;
+  return error;
+}
+
+// OpenAI and OpenRouter take the same chat messages Niv builds.
+async function runChatCompletions(access, messages) {
+  const provider = ASK_PROVIDERS[access.provider];
+  const body = access.provider === "openai"
+    // GPT-6 Luna is a reasoning model: no reasoning keeps answers fast and cheap.
+    ? { model: provider.model, messages, max_completion_tokens: 700, reasoning_effort: "none" }
+    : { model: access.model || provider.model, messages, max_tokens: 700 };
+  const headers = { Authorization: `Bearer ${access.key}`, "Content-Type": "application/json" };
+  if (access.provider === "openrouter") headers["X-OpenRouter-Title"] = "Niv";
+  const response = await fetch(provider.url, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error) throw providerError(access.provider, response, data.error?.message);
+  return answerText(data.choices?.[0]?.message?.content);
+}
+
+// Anthropic's Messages API: the system prompt is its own field, the conversation
+// must start with the reader, and a browser extension has to say it calls
+// directly (anthropic-dangerous-direct-browser-access).
+async function runAnthropic(access, messages) {
+  const system = messages.filter(m => m.role === "system").map(m => m.content).join("\n\n");
+  const turns = messages.filter(m => m.role !== "system");
+  while (turns.length && turns[0].role !== "user") turns.shift();
+  const response = await fetch(ASK_PROVIDERS.anthropic.url, {
+    method: "POST",
+    headers: {
+      "x-api-key": access.key,
+      "anthropic-version": "2026-10-21",
+      "anthropic-dangerous-direct-browser-access": "true",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+      "content-type": "application/json"
+    },
+    // Low effort keeps thinking short for a quick answer; thinking counts toward
+    // max_tokens, so leave room beyond the ~700-token answer.
+    body: JSON.stringify({ model: ASK_PROVIDERS.anthropic.model, max_tokens: 2000, system, messages: turns,
+      output_config: { effort: "low" }, fallbacks: "default" })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw providerError("anthropic", response, data.error?.message);
+  if (data.stop_reason === "refusal") throw new Error("Claude declined to answer this question.");
+  return answerText((data.content || []).filter(block => block.type === "text").map(block => block.text).join(""));
+}
+
 function answerText(value) {
   if (typeof value === "string") return value.trim();
   if (value && typeof value === "object") return String(value.content ?? value.text ?? JSON.stringify(value)).trim();
@@ -779,6 +841,8 @@ function answerText(value) {
 
 async function runAskModel(access, messages) {
   if (access.code) return runShared(access.code, messages);
+  if (access.provider === "anthropic") return runAnthropic(access, messages);
+  if (access.provider) return runChatCompletions(access, messages);
   try {
     return await runCloudflare(access, ASK_MODEL, messages);
   } catch (error) {
@@ -789,10 +853,19 @@ async function runAskModel(access, messages) {
   }
 }
 
+// Which way Ask answers: the provider picked in Settings when its key is saved,
+// else the user's own Cloudflare key, else the shared access code.
+function askAccess({ nivAskProvider, nivAskKeys, nivOpenRouterModel, nivCloudflare, nivAskCode } = {}) {
+  const key = String(nivAskKeys?.[nivAskProvider] || "").trim();
+  if (ASK_PROVIDERS[nivAskProvider] && key) {
+    return { provider: nivAskProvider, key, model: nivAskProvider === "openrouter" ? String(nivOpenRouterModel || "").trim() : "" };
+  }
+  if (nivCloudflare?.accountId && nivCloudflare?.token) return nivCloudflare;
+  return ASK_SHARED_URL && nivAskCode ? { code: nivAskCode } : null;
+}
+
 async function askAboutDocument({ question, context, title, history }) {
-  const { nivCloudflare = {}, nivAskCode = "" } = await chrome.storage.local.get(["nivCloudflare", "nivAskCode"]);
-  const access = nivCloudflare.accountId && nivCloudflare.token ? nivCloudflare
-    : ASK_SHARED_URL && nivAskCode ? { code: nivAskCode } : null;
+  const access = askAccess(await chrome.storage.local.get(["nivAskProvider", "nivAskKeys", "nivOpenRouterModel", "nivCloudflare", "nivAskCode"]));
   if (!access) return { needsSetup: true };
   const base = [
     "You are Niv's reading assistant. Answer briefly and plainly, in the language of the question.",

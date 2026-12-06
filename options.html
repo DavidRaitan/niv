@@ -73,18 +73,35 @@
       </div>
       <p class="footnote">Most people only need the access code.</p>
       <details class="more">
-        <summary class="group row"><span class="name">Use your own Cloudflare account</span><span class="chev" aria-hidden="true">›</span></summary>
+        <summary class="group row"><span class="name">Use your own API key</span><span class="chev" aria-hidden="true">›</span></summary>
         <div class="group">
           <label class="row field">
+            <span class="name">Provider</span>
+            <select id="ask-provider">
+              <option value="cloudflare">Cloudflare (free)</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="openrouter">OpenRouter (one key, many models)</option>
+            </select>
+          </label>
+          <label class="row field" data-for="cloudflare">
             <span class="name">Account ID</span>
             <input id="cf-account" type="text" placeholder="Paste here" autocomplete="off" spellcheck="false">
           </label>
-          <label class="row field">
+          <label class="row field" data-for="cloudflare">
             <span class="name">API token</span>
             <input id="cf-token" type="password" placeholder="Paste here" autocomplete="off" spellcheck="false">
           </label>
+          <label class="row field" data-for="openai anthropic openrouter">
+            <span class="name">API key</span>
+            <input id="ask-key" type="password" placeholder="Paste here" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="row field" data-for="openrouter">
+            <span class="name">Model</span>
+            <input id="or-model" type="text" placeholder="openai/gpt-6-luna" autocomplete="off" spellcheck="false">
+          </label>
         </div>
-        <p class="footnote"><span class="saved" id="cf-state"></span> Free. In Cloudflare, open AI → Workers AI → “Use REST API” to get both. Your question and the document go to Cloudflare; web searches go to DuckDuckGo.</p>
+        <p class="footnote"><span class="saved" id="cf-state"></span> <span id="ask-provider-note"></span></p>
       </details>
     </section>
 

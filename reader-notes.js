@@ -75,7 +75,7 @@
     </section>
     <section class="side-pane" data-pane="ask" hidden>
       <div class="ask-setup" hidden>
-        <p>Ask questions about this document. Add your access code, or your own free Cloudflare key, in Settings.</p>
+        <p>Ask questions about this document. Add your access code, or your own API key, in Settings.</p>
         <button type="button" class="ask-settings">Open Settings</button>
       </div>
       <div class="ask-log" aria-live="polite"></div>
@@ -459,13 +459,14 @@
   if (title) new MutationObserver(() => loadAsk().catch(() => {})).observe(title, { childList: true, characterData: true, subtree: true });
 
   async function refreshAskSetup() {
-    const { nivCloudflare = {}, nivAskCode = "" } = await chrome.storage.local.get(["nivCloudflare", "nivAskCode"]);
-    const ready = !!((nivCloudflare.accountId && nivCloudflare.token) || nivAskCode);
+    const { nivCloudflare = {}, nivAskCode = "", nivAskProvider = "", nivAskKeys = {} } =
+      await chrome.storage.local.get(["nivCloudflare", "nivAskCode", "nivAskProvider", "nivAskKeys"]);
+    const ready = !!((nivCloudflare.accountId && nivCloudflare.token) || nivAskCode || String(nivAskKeys[nivAskProvider] || "").trim());
     askSetup.hidden = ready;
     askForm.hidden = !ready;
   }
   panel.querySelector(".ask-settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
-  chrome.storage.onChanged?.addListener(changes => { if (changes.nivCloudflare || changes.nivAskCode) refreshAskSetup(); });
+  chrome.storage.onChanged?.addListener(changes => { if (changes.nivCloudflare || changes.nivAskCode || changes.nivAskProvider || changes.nivAskKeys) refreshAskSetup(); });
 
   function addBubble(role, text, sources = []) {
     const bubble = document.createElement("div");

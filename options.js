@@ -133,20 +133,57 @@
     }));
   }
 
-  // Cloudflare Workers AI key for "Ask" in the reader sidebar (optional).
+  // "Use your own API key" for Ask (optional): Cloudflare (nivCloudflare) or a
+  // key for OpenAI / Anthropic / OpenRouter (nivAskKeys). Keys stay in
+  // chrome.storage.local and background.js sends each only to its provider.
   const cfAccount = $("cf-account"), cfToken = $("cf-token"), cfState = $("cf-state");
-  chrome.storage.local.get("nivCloudflare").then(({ nivCloudflare = {} }) => {
+  const askProvider = $("ask-provider"), askKey = $("ask-key"), orModel = $("or-model"), providerNote = $("ask-provider-note");
+  const PRIVACY = name => `The key stays on this computer. Your question and the document go only to ${name}, billed to your account; web searches go to DuckDuckGo.`;
+  const PROVIDER_NOTES = {
+    cloudflare: "Free. In Cloudflare, open AI → Workers AI → “Use REST API” to get both. Your question and the document go to Cloudflare; web searches go to DuckDuckGo.",
+    openai: "Get a key at platform.openai.com → API keys. Niv uses GPT-6 Luna, OpenAI’s low-cost model. " + PRIVACY("OpenAI"),
+    anthropic: "Get a key at console.anthropic.com → API keys. Niv uses Claude Sonnet 5.5. " + PRIVACY("Anthropic"),
+    openrouter: "One key for many models: get it at openrouter.ai → Keys. Leave Model empty for GPT-6 Luna, or paste any model ID from openrouter.ai/models. " + PRIVACY("OpenRouter")
+  };
+  let askSettings = {};
+  const showAskProvider = () => {
+    const provider = askProvider.value;
+    document.querySelectorAll("[data-for]").forEach(row => { row.hidden = !row.dataset.for.split(" ").includes(provider); });
+    const { nivCloudflare = {}, nivAskKeys = {}, nivOpenRouterModel = "" } = askSettings;
     cfAccount.value = nivCloudflare.accountId || "";
     cfToken.value = nivCloudflare.token || "";
-    cfState.textContent = nivCloudflare.accountId && nivCloudflare.token ? "Saved." : "";
-  });
-  const saveCloudflare = () => {
+    askKey.value = nivAskKeys[provider] || "";
+    orModel.value = nivOpenRouterModel;
+    const saved = provider === "cloudflare" ? nivCloudflare.accountId && nivCloudflare.token : nivAskKeys[provider];
+    cfState.textContent = saved ? "Saved." : "";
+    providerNote.textContent = PROVIDER_NOTES[provider] || "";
+  };
+  const loadAsk = async () => {
+    askSettings = await chrome.storage.local.get(["nivAskProvider", "nivCloudflare", "nivAskKeys", "nivOpenRouterModel"]);
+    askProvider.value = PROVIDER_NOTES[askSettings.nivAskProvider] ? askSettings.nivAskProvider : "cloudflare";
+    showAskProvider();
+  };
+  loadAsk();
+  askProvider.onchange = async () => {
+    await chrome.storage.local.set({ nivAskProvider: askProvider.value });
+    await loadAsk();
+  };
+  const saveCloudflare = async () => {
     const accountId = cfAccount.value.trim(), token = cfToken.value.trim();
-    chrome.storage.local.set({ nivCloudflare: { accountId, token } });
-    cfState.textContent = accountId && token ? "Saved." : "";
+    await chrome.storage.local.set({ nivCloudflare: { accountId, token } });
+    await loadAsk();
   };
   cfAccount.onchange = saveCloudflare;
   cfToken.onchange = saveCloudflare;
+  askKey.onchange = async () => {
+    const { nivAskKeys = {} } = await chrome.storage.local.get("nivAskKeys");
+    await chrome.storage.local.set({ nivAskKeys: { ...nivAskKeys, [askProvider.value]: askKey.value.trim() } });
+    await loadAsk();
+  };
+  orModel.onchange = async () => {
+    await chrome.storage.local.set({ nivOpenRouterModel: orModel.value.trim() });
+    await loadAsk();
+  };
   const askCode = $("ask-code");
   chrome.storage.local.get("nivAskCode").then(({ nivAskCode = "" }) => { askCode.value = nivAskCode; });
   askCode.onchange = () => chrome.storage.local.set({ nivAskCode: askCode.value.trim() });
