@@ -5,5 +5,6 @@
   "1.7": "Ask can now use your own OpenAI, Claude or OpenRouter key, and PDFs that won't load show a clear way out.",
   "1.8": "Pick Niv's color in Settings: the player, the reading highlight and the buttons all follow it.",
   "1.9": "Niv is now plum by default, Strength sets how strong the highlight looks in any color, and the toolbar icon turns white on dark toolbars.",
-  "1.9.1": "Choose the toolbar icon in Settings: match Chrome, always black, or always white for dark Chrome themes."
+  "1.9.1": "Choose the toolbar icon in Settings: match Chrome, always black, or always white for dark Chrome themes.",
+  "1.10": "PDFs open fast and read like a book: contents you can click, book page numbers, notes on tap, pictures, and no more freezing. Ask answers in full."
 }

@@ -1,7 +1,7 @@
 ---
 name: architecture
 description: How Niv's files fit together, site detection, the paragraph play buttons, and real-site DOM facts. Read before changing reading, highlighting or site support.
-updated: 2026-12-03
+updated: 2026-12-06
 ---
 
 ## Must know
@@ -35,3 +35,13 @@ updated: 2026-12-03
 - Right-click menus (background.js installContextMenus): page menu shows one item per context so Chrome never nests a "Niv" submenu: selection "Read “%s” aloud", readable-file link "Read this file aloud with Niv", and "Stop reading" only while Niv reads (setStopMenuVisible, driven by publishPagePlaybackState and background reading). Icon menu: "Open a file to read aloud…", separator, checkbox "Read new AI answers aloud", "Voice and speed settings…" (openOptionsPage).
 - Reader look: `reader-theme.css`, loaded last by file-viewer.html and pdf-viewer.html (translucent sticky toolbar, 760px serif reading column, card empty/error states, light/dark, reduced transparency/contrast/motion). Styling only; reading selectors untouched.
 - Test DOM helpers: `tests/helpers/mini-dom.js` (Google) and `tests/helpers/chat-dom.js` (chat sites) have different APIs; both stay.
+
+## PDF book reader (v1.10, 2026-12-06)
+- pdf-viewer renders pages in order as they are extracted: state "loading", then "partial" after page 1, then "ready"; `niv:document-ready` fires for partial and ready. Play works from "partial" and keeps up as pages arrive.
+- tts-player queues ~6,000 characters of sentences at a time and caches the text map per `root.dataset.nivTextVersion`: anything that changes the reader's text must bump it. (The v1.9.1 hang was chunking the whole book on Play: 223 s on a 323-page book; now ~20–40 ms to first speech.)
+- Book structure is in pdf-book.js (`NivPdfBook`, unit-tested): running headers/footers dropped; page labels from PDF labels or printed numbers (Roman too); contents pages (EN/HE/ES/FR/DE); footnotes; blank and title pages. Rail = PDF outline, else contents page, else chapter titles.
+- Not read aloud = `data-niv-ignore`: page marks, note markers (sup.pdf-note-ref), footnotes (aside.pdf-notes), contents lists, figures, the rail.
+- Book pages use `content-visibility: auto`, so off-screen pages have no innerText: read text with textContent/TreeWalker (blockText in reader-notes.js).
+- Sentences split across pages are joined by `NivPdfText.joinAcrossPages` (NivLanguage.continuesSentence + joinWrappedLines). Fonts: system serif only (Iowan, Charter, Palatino; Times New Roman for Hebrew), no webfont.
+- Language (language-utils.js): ~90 words valid in both English and Spanish never switch the voice; a switch in Latin text needs 3+ clear foreign words or a quoted phrase; Hebrew↔Latin always switches; paragraphs keep the previous language unless evidence is clear. Utterances end only where `NivLanguage.isSentenceEnd` says (abbreviations, initials, decimals, ellipsis before lowercase, verse refs, ״/׳, line wraps are not ends).
+- Ask: Workers AI thinking off (`enable_thinking: false`), max_tokens 1200 (256–2000), continue once when cut; Worker answers at once, sends a space every 5 s, then JSON (errors in body); background keeps itself awake while waiting. Prompt: document first, direct answer first, plain text. Local test: `npx wrangler dev --var NIV_CODES:<test code>` in worker/niv-ask.
