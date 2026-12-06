@@ -608,6 +608,10 @@
       box-shadow: 0 1px 3px rgba(0, 0, 0, .15) !important;
       pointer-events: none !important;
     }
+    #niv-tts-hover-button.niv-hover-active .niv-hover-glyph {
+      background: rgba(70, 70, 70, .55) !important;
+      color: rgba(255, 255, 255, .95) !important;
+    }
     .niv-ai-paragraph-button {
       position: fixed !important;
       box-sizing: border-box !important;
@@ -719,6 +723,18 @@
   setDisplay(hoverBtn, "none");
   hoverBtn.title = "Read from here onward";
   host.appendChild(hoverBtn);
+
+  // Settings → "Read-from-here ▶": how strong it looks and its color
+  // (nivHoverStrength, nivHoverColor). Subtle + Graphite is the original faded
+  // look and adds no rules. Colors match the swatches in options.js.
+  const lookStyle = document.createElement("style");
+  host.appendChild(lookStyle);
+
+  async function loadHoverLook() {
+    lookStyle.textContent = hoverLookCss(
+      await storage.get("nivHoverStrength", "subtle"),
+      await storage.get("nivHoverColor", "graphite"));
+  }
   applyUiScale();
 
   let docsReadToken = 0;
@@ -842,6 +858,18 @@
     updateVoiceLabel();
   })().catch(reportPlaybackFailure);
 
+  function hoverLookCss(strength, color) {
+    const COLORS = { graphite: "70, 70, 70", plum: "107, 63, 160", teal: "15, 118, 110", amber: "180, 83, 9", rose: "190, 18, 60" };
+    // [page ▶ at rest, page ▶ under the pointer, AI answer ▶, glyph]
+    const STRENGTHS = { subtle: [0.30, 0.55, 0.58, 0.82], medium: [0.60, 0.78, 0.76, 0.95], strong: [0.88, 0.96, 0.92, 1] };
+    const rgb = COLORS[color] || COLORS.graphite;
+    const [rest, active, ai, ink] = STRENGTHS[strength] || STRENGTHS.subtle;
+    if (rgb === COLORS.graphite && rest === STRENGTHS.subtle[0]) return "";
+    return `#niv-tts-hover-button .niv-hover-glyph { background: rgba(${rgb}, ${rest}) !important; color: rgba(255, 255, 255, ${ink}) !important; }
+    #niv-tts-hover-button.niv-hover-active .niv-hover-glyph { background: rgba(${rgb}, ${active}) !important; color: #fff !important; }
+    .niv-ai-paragraph-button > span { background: rgba(${rgb}, ${ai}) !important; color: rgba(255, 255, 255, ${Math.max(ink, 0.92)}) !important; }`;
+  }
+
   // 1×, 1.25×, 1.7×: no trailing zeros.
   function formatSpeed(value) {
     return String(Number(Number(value).toFixed(2)));
@@ -929,12 +957,14 @@
     setEnabled(enabled);
     watchForFrameEligibility();
     setAutoRead(await storage.get("ttsAutoRead", false));
+    await loadHoverLook();
   })();
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.ttsEnabled) setEnabled(!!changes.ttsEnabled.newValue);
     if (changes.ttsAutoRead) setAutoRead(!!changes.ttsAutoRead.newValue);
+    if (changes.nivHoverStrength || changes.nivHoverColor) loadHoverLook().catch(() => {});
     if (changes.ttsPos) {
       posFrac = changes.ttsPos.newValue || null;
       if (enabled && !dragging) applyPosition();
@@ -2838,12 +2868,10 @@
 
   hoverBtn.addEventListener("mouseenter", () => {
     cancelHide();
-    hoverGlyph.style.setProperty("background", "rgba(70,70,70,0.55)", "important");
-    hoverGlyph.style.setProperty("color", "rgba(255,255,255,0.95)", "important");
+    hoverBtn.classList.add("niv-hover-active");
   });
   hoverBtn.addEventListener("mouseleave", () => {
-    hoverGlyph.style.setProperty("background", "rgba(70,70,70,0.30)", "important");
-    hoverGlyph.style.setProperty("color", "rgba(255,255,255,0.82)", "important");
+    hoverBtn.classList.remove("niv-hover-active");
   });
 
   hoverBtn.addEventListener("pointerdown", (e) => {

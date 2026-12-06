@@ -63,6 +63,21 @@ kbd { padding: 1px 6px; border-radius: 5px; background: var(--field); box-shadow
 .link:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
 
+/* Read-from-here ▶: a live sample, Subtle / Medium / Strong, and color swatches. */
+.look-sample { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 6px;
+  vertical-align: -5px; border-radius: 50%; border: 1px solid rgb(255 255 255 / .25); background: rgba(70, 70, 70, .3);
+  color: rgb(255 255 255 / .85); font-size: 9px; box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+.segmented { flex: none; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--field); }
+.segmented label { position: relative; }
+.segmented input, .swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented span { display: block; padding: 5px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.segmented input:checked + span { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12), 0 0 0 .5px var(--line); }
+.segmented input:focus-visible + span { outline: 2px solid #0a84ff; outline-offset: 1px; }
+.swatches { display: inline-flex; gap: 10px; }
+.swatch { position: relative; width: 24px; height: 24px; border-radius: 50%; background: var(--swatch); cursor: pointer; }
+.swatch:has(input:checked) { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
+.swatch:has(input:focus-visible) { outline: 2px solid #0a84ff; outline-offset: 4px; }
+
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after, .preview { transition: none; } }
 @media (prefers-contrast: more) { .group { box-shadow: 0 0 0 1px currentColor; } select, .field input { box-shadow: inset 0 0 0 1px currentColor; } }
 @media (max-width: 520px) {

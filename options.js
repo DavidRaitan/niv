@@ -94,6 +94,45 @@
     showSpeed(speed.value);
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
   };
+  // Read-from-here ▶: strength and color. Same values as hoverLookCss in tts-player.js.
+  const HOVER_COLORS = [
+    { id: "graphite", label: "Graphite", rgb: "70, 70, 70" },
+    { id: "plum", label: "Plum", rgb: "107, 63, 160" },
+    { id: "teal", label: "Teal", rgb: "15, 118, 110" },
+    { id: "amber", label: "Amber", rgb: "180, 83, 9" },
+    { id: "rose", label: "Rose", rgb: "190, 18, 60" }
+  ];
+  const HOVER_ALPHA = { subtle: 0.30, medium: 0.60, strong: 0.88 };
+  const hoverColors = $("hover-colors"), lookSample = $("look-sample");
+  for (const color of HOVER_COLORS) {
+    const swatch = document.createElement("label");
+    swatch.className = "swatch";
+    swatch.title = color.label;
+    swatch.style.setProperty("--swatch", `rgb(${color.rgb})`);
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "hover-color";
+    input.value = color.id;
+    input.setAttribute("aria-label", color.label);
+    swatch.append(input);
+    hoverColors.append(swatch);
+  }
+  const radios = name => [...document.querySelectorAll(`input[name="${name}"]`)];
+  function showHoverLook({ nivHoverStrength = "subtle", nivHoverColor = "graphite" }) {
+    const strength = HOVER_ALPHA[nivHoverStrength] ? nivHoverStrength : "subtle";
+    const color = HOVER_COLORS.find(item => item.id === nivHoverColor) || HOVER_COLORS[0];
+    radios("hover-strength").forEach(input => { input.checked = input.value === strength; });
+    radios("hover-color").forEach(input => { input.checked = input.value === color.id; });
+    lookSample.style.background = `rgba(${color.rgb}, ${HOVER_ALPHA[strength]})`;
+  }
+  chrome.storage.local.get(["nivHoverStrength", "nivHoverColor"]).then(showHoverLook);
+  for (const [name, key] of [["hover-strength", "nivHoverStrength"], ["hover-color", "nivHoverColor"]]) {
+    radios(name).forEach(input => input.addEventListener("change", async () => {
+      await chrome.storage.local.set({ [key]: input.value });
+      showHoverLook(await chrome.storage.local.get(["nivHoverStrength", "nivHoverColor"]));
+    }));
+  }
+
   // Cloudflare Workers AI key for "Ask" in the reader sidebar (optional).
   const cfAccount = $("cf-account"), cfToken = $("cf-token"), cfState = $("cf-state");
   chrome.storage.local.get("nivCloudflare").then(({ nivCloudflare = {} }) => {
