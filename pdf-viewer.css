@@ -239,7 +239,7 @@ body {
   letter-spacing: .02em;
   text-transform: none;
   text-indent: 0;
-  opacity: .6;
+  opacity: .8; /* .6 left the printed number at 2.4:1 */
   user-select: none;
   pointer-events: none;
 }
