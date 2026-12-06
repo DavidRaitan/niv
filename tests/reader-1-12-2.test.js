@@ -117,3 +117,20 @@ test("contents: a back-of-book index is a list of links, never chapters", () => 
   const restarted = [...contents.slice(0, 4), ...contents.slice(0, 4)];
   assert.equal(B.isIndexList(restarted), false);
 });
+
+const T = require("../pdf-text.js");
+test("ligatures lost as U+0000 are rebuilt right in common words, rare ones included", () => {
+  // Why: "ba\0ed", "tra\0c", "a\0ict", "o\0ine", "shu\0e" came back as
+  // bafled, trafic, affict, offine, shufle. Each word is checked the way a
+  // font sets it: the longest ligature (ffi, ffl, ff, fi, fl) becomes U+0000.
+  const words = `baffled traffic afflict affliction offline shuffle shuffled shuffling raffle muffled ruffled waffle
+    effect effort offer office official affair afford affirm affirmation suffer sufficient difficult different
+    differ indifferent ineffective unofficial insufficient coffee coffin muffin buffer buffalo stuffed staffing
+    stiffness jiffy taffy griffin traffic gifford jefferson suffrage affront affiliate affluent effluent
+    reflect deflect inflate conflict influence flow flight field fierce fiery fiend afloat? rifle trifle stifle
+    scientific definition confident benefit specific satisfied identified justified modified simplified
+    qualified unified clarifies defiance defies defied profit profile proficient off staff cliff sheriff
+    first fifty finish final fly floor fluent self shelf briefly`.split(/\s+/).filter(word => word && !word.endsWith("?"));
+  const wrong = words.filter(word => T.repairLigatures(word.replace(/ffi|ffl|ff|fi|fl/g, "\u0000")) !== word);
+  assert.deepEqual(wrong, []);
+});

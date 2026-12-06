@@ -21,26 +21,43 @@
   // Ligatures. Real ligature characters (ﬁ ﬂ ﬀ ﬃ ﬄ) become plain letters. Fonts
   // with no Unicode map for their ligature glyphs reach pdf.js as U+0000
   // ("Scienti\0c"); which ligature it was is lost, so it is rebuilt from the
-  // spelling around it:
+  // spelling around it (checked against a word list; see tests/reader-1-12-2.test.js):
   //  - at the end of a word it is "ff" (off, staff);
-  //  - after the Latin prefixes that double the f (a-, e-, o-, su-, di-:
-  //    affect, effort, office, sufficient, different) it is "ff", or "ffi"
-  //    before c, r, x, n, d (office, affirm, diffident), or "ffl" before u
-  //    after a-/e- (affluent);
-  //  - otherwise "fl" before a vowel (reflect, influence, conflict) and "fi"
-  //    before a consonant (scientific, definition, confident), with "fi"
-  //    also in field, fierce, fiery.
+  //  - after a doubling prefix (a-, e-, o-, su-, di-: affect, office,
+  //    different) or a short stem of consonants and one vowel (bu-, co-,
+  //    tra-, shu-: buffer, coffee, traffic, shuffle) it is a double f: "ffl"
+  //    before i (affliction, offline), "ffi" before c, n, d, r, t, x, m, g
+  //    (office, traffic, muffin), "ffl" in a few -ffle stems (baffle,
+  //    shuffle), else "ff" (effect, buffalo, stuffed);
+  //  - otherwise "fi" in -ified/-ifies (satisfied), field, fierce, fiery,
+  //    "fl" before a vowel (reflect, influence, conflict) and "fi" before a
+  //    consonant (scientific, definition, confident).
   const LIGATURE_CHARS = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
   const DOUBLING_PREFIX = /^(?:a|e|o|su|di)$/i;
+  const OUTER_PREFIX = /^(?:un|in|non|re|dis|mis|over|under|out|counter|co(?=e))(?=\p{L})/iu;
+  // One syllable that can begin a word: a consonant (or a cluster such as
+  // "st", "shr") and one vowel.
+  const SHORT_STEM = /^(?:[bcdghjklmnpqrstvwz]|bl|br|ch|cl|cr|dr|gl|gr|pl|pr|sc|sh|sk|sl|sm|sn|sp|st|sw|th|tr|wh|wr|scr|shr|spr|str|squ)[aeiou]$/i;
+  const SINGLE_F_STEM = /^(?:re|de|pre|pro|be)$/i;
+  const FFL_STEM = /^(?:ba|ra|wa|sha|shu|mu|ru|scu|snu|tru|whi|pi|sni|snu)$/i;
+  const FL_STEM = /^(?:ri|tri|sti)$/i;
   function guessLigature(before, after) {
     const next = after.charAt(0).toLowerCase();
     if (!next || !/\p{L}/u.test(next)) return "ff";
-    if (DOUBLING_PREFIX.test(before)) {
-      if (/[crxnd]/.test(next)) return "ffi";
-      if (next === "u" && /^[ae]$/i.test(before) && /^u[ex]/i.test(after)) return "ffl";
+    const stem = before.replace(OUTER_PREFIX, "") || before;
+    const double = DOUBLING_PREFIX.test(stem) || (SHORT_STEM.test(stem) && !SINGLE_F_STEM.test(stem));
+    if (double) {
+      if (FL_STEM.test(stem) && /^(?:e|ed|es|er|ers|i)/i.test(after) && !/^en/i.test(after)) return "fl";
+      if (next === "i") return "ffl";
+      if (next === "u" && /^[ae]$/i.test(stem) && /^u[ex]/i.test(after)) return "ffl";
+      if (FFL_STEM.test(stem) && /^(?:e|ed|es|er|ers|ers)$/i.test(after)) return "ffl";
+      // ff never comes before l (that is the ffl glyph); "ffr" is ffi only in affirm.
+      if (/^(?:ness|less|r(?!m))/i.test(after)) return "ff";
+      if (/[crndtxmgl]/.test(next)) return "ffi";
       return "ff";
     }
-    if (/^e(?:ld|nd|rc|ry|f)/i.test(after)) return "fi";
+    if (/^e(?:ld|nd|rc|ry)/i.test(after)) return "fi";
+    if ((before.length >= 3 && /[^aeou]$/i.test(before) || SINGLE_F_STEM.test(before)) && /^(?:e|ed|edly|es|er|ers|able|ably|an(?:ce|t))$/i.test(after)) return "fi";
     return /[aeiouy]/.test(next) ? "fl" : "fi";
   }
   function repairLigatures(text) {
