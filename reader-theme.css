@@ -17,6 +17,10 @@
   --reader-shadow: 0 1px 2px rgb(29 27 24 / .05), 0 8px 28px rgb(29 27 24 / .07);
   --reader-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --reader-text: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, ui-serif, serif;
+  /* Reading text size: 17px at 100%. reader-text-size.js sets the scale on
+     <html> (Aa in the tool column); titles, notes and page numbers follow in em. */
+  --niv-text-scale: 1;
+  --niv-text-size: calc(17px * var(--niv-text-scale));
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -118,7 +122,7 @@ button:focus-visible { outline: 2px solid var(--reader-accent) !important; outli
 }
 .file-sheet {
   padding: 56px clamp(24px, 7vw, 84px) 64px !important;
-  font: 1.125rem/1.7 var(--reader-text) !important;
+  font: var(--niv-text-size)/1.7 var(--reader-text) !important;
 }
 .pdf-page p { font-family: var(--reader-text); line-height: 1.65; }
 .file-sheet h1, .file-sheet h2, .file-sheet h3,
@@ -128,7 +132,7 @@ button:focus-visible { outline: 2px solid var(--reader-accent) !important; outli
   line-height: 1.2 !important;
   letter-spacing: -.015em;
 }
-.file-sheet h1 { font-size: 2rem !important; letter-spacing: -.025em; }
+.file-sheet h1 { font-size: 1.75em !important; letter-spacing: -.025em; }
 .file-sheet a { color: var(--reader-accent) !important; }
 .file-sheet blockquote { border-left-color: var(--reader-line) !important; color: var(--reader-muted); }
 .file-sheet hr { border-color: var(--reader-line) !important; }
@@ -150,7 +154,7 @@ button:focus-visible { outline: 2px solid var(--reader-accent) !important; outli
 
 /* Code, logs, JSON and tables keep a clear, quiet UI font. */
 .code-block, .code-view, .file-table, .table-wrap, .json-line, .file-log .line {
-  font-size: .86rem;
+  font-size: calc(var(--niv-text-size) * .8);
 }
 .code-block pre, .code-view {
   border-radius: 10px !important;
@@ -210,7 +214,7 @@ body.file-drop-active .pdf-document {
 }
 
 @media (max-width: 680px) {
-  .file-sheet { padding: 32px 22px 40px !important; font-size: 1.0625rem !important; }
+  .file-sheet { padding: 32px 22px 40px !important; font-size: calc(var(--niv-text-size) * .95) !important; }
   .pdf-page, .file-sheet { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -541,7 +545,41 @@ body.niv-resizing #niv-notes, body.niv-resizing .pdf-document { transition: none
 body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translateX(12px); transition: opacity 150ms ease, transform 200ms ease, visibility 0s linear 200ms; }
 @media (prefers-reduced-transparency: reduce) { .niv-dock { background: var(--reader-paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .niv-dock, .find-field { transition: none; animation: none; } }
-@media print { .niv-dock, .niv-find { display: none !important; } }
+@media print { .niv-dock, .niv-find, .niv-text-size { display: none !important; } }
+
+/* Text size (reader-text-size.js): "Aa" tops the tool column and opens a
+   small glass pill to its left: A−  100%  A+  Reset. */
+.niv-dock .dock-text-size { color: var(--reader-ink); }
+.niv-dock .dock-text-size.is-on { background: var(--reader-line); }
+.dock-aa { font: 600 16px/1 var(--reader-text); letter-spacing: -.02em; }
+.dock-aa span { font-size: 12.5px; }
+.niv-text-size {
+  position: fixed; z-index: 16; display: flex; align-items: center; gap: 2px; padding: 5px;
+  border-radius: 22px; background: color-mix(in srgb, var(--reader-paper) 86%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .12), inset 0 0 0 .5px var(--reader-line);
+  color: var(--reader-ink); font: 13px var(--reader-ui);
+  animation: niv-ts-in 160ms cubic-bezier(.32,.72,0,1);
+}
+.niv-text-size[hidden] { display: none; }
+@keyframes niv-ts-in { from { opacity: 0; transform: translateX(6px) scale(.98); } }
+.niv-text-size button {
+  height: 34px; min-width: 40px; padding: 0 10px; border: 0; border-radius: 17px; background: none;
+  color: var(--reader-ink); cursor: pointer; font: 500 13px var(--reader-ui);
+  transition: background-color 150ms ease, transform 100ms ease-out;
+}
+.niv-text-size button:hover:not(:disabled) { background: var(--reader-line); }
+.niv-text-size button:active:not(:disabled) { transform: scale(.94); }
+.niv-text-size button:disabled { opacity: .35; cursor: default; }
+.niv-text-size button:focus-visible { outline: 2px solid var(--reader-accent); outline-offset: -2px; }
+.niv-text-size .ts-smaller { font: 500 13px var(--reader-text); }
+.niv-text-size .ts-bigger { font: 500 19px var(--reader-text); }
+.niv-text-size .ts-smaller span, .niv-text-size .ts-bigger span { font: 500 12px var(--reader-ui); margin-left: 1px; }
+.ts-value { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: var(--reader-muted); }
+.niv-text-size .ts-reset { color: var(--reader-accent); border-left: 1px solid var(--reader-line); border-radius: 0 17px 17px 0; }
+.niv-text-size .ts-reset:disabled { color: var(--reader-muted); }
+@media (prefers-reduced-transparency: reduce) { .niv-text-size { background: var(--reader-paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce) { .niv-text-size { animation: none; } }
 
 /* Round 4: every text style in view (like Notes on iPhone), Heading 1–6 behind
    a hold or the small arrow, and more room for labels when the sidebar is wide. */

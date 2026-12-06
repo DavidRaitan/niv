@@ -7,5 +7,6 @@
   "1.9": "Niv is now plum by default, Strength sets how strong the highlight looks in any color, and the toolbar icon turns white on dark toolbars.",
   "1.9.1": "Choose the toolbar icon in Settings: match Chrome, always black, or always white for dark Chrome themes.",
   "1.10": "PDFs open fast and read like a book: contents you can click, book page numbers, notes on tap, pictures, and no more freezing. Ask answers in full.",
-  "1.10.1": "In books, hover a note number to read the note, and the side rail now shows each chapter's sections."
+  "1.10.1": "In books, hover a note number to read the note, and the side rail now shows each chapter's sections.",
+  "1.10.2": "Book text is a calmer size, and you can make it bigger or smaller with Aa in the reader's side tools."
 }

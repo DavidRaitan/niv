@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Niv",
-  "version": "1.10.1",
+  "version": "1.10.2",
   "description": "Niv — pinned text-to-speech reader with smooth sentence-based playback and highlighting",
   "permissions": [
     "activeTab",

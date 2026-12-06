@@ -183,8 +183,11 @@ body {
   --book-hebrew: "Times New Roman", "New Peninim MT", "SF Hebrew", "Arial Hebrew", serif;
   --book-soft: color-mix(in srgb, var(--reader-accent) 14%, transparent);
 }
+/* Text size: everything in the book is sized in em from the page's font,
+   which is --niv-text-size (reader-theme.css, set by reader-text-size.js). */
 .pdf-document.pdf-book > .pdf-page {
-  max-width: 760px !important;
+  /* About 66 characters a line at any text size. */
+  max-width: calc(31.5em + 2 * clamp(28px, 8vw, 92px)) !important;
   min-height: 0;
   margin: 0 auto !important;
   padding: 6px clamp(28px, 8vw, 92px) !important;
@@ -192,7 +195,7 @@ body {
   border-inline: 1px solid var(--reader-line) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  font: 1.1875rem/1.7 var(--book-text);
+  font: var(--niv-text-size, 17px)/1.65 var(--book-text);
   font-feature-settings: "kern", "liga", "onum";
   hyphens: auto;
   text-wrap: pretty;
@@ -213,7 +216,7 @@ body {
 .pdf-book .pdf-page p {
   margin: 0 0 .8em;
   font-family: var(--book-text);
-  line-height: 1.7;
+  line-height: 1.65;
   white-space: normal;
 }
 .pdf-book [dir="rtl"],
@@ -231,7 +234,7 @@ body {
   width: clamp(20px, calc(8vw - 22px), 64px);
   margin-top: .35em;
   color: var(--reader-muted) !important;
-  font: 500 11px/1.4 var(--reader-ui) !important;
+  font: 500 .65em/1.4 var(--reader-ui) !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
   text-transform: none;
@@ -243,20 +246,20 @@ body {
 .pdf-book .pdf-page-number { top: 6px; margin-top: .5em; }
 .pdf-book .pdf-page-break { display: inline-block; }
 @media (max-width: 680px) {
-  .pdf-book .pdf-page-number, .pdf-book .pdf-page-break { inset-inline-start: 4px; font-size: 9px !important; }
+  .pdf-book .pdf-page-number, .pdf-book .pdf-page-break { inset-inline-start: 4px; font-size: .55em !important; }
 }
 
 /* Headings */
 .pdf-book .pdf-chapter {
   margin: 1.6em 0 .9em;
-  font: 600 2rem/1.18 var(--book-text);
+  font: 600 1.75em/1.18 var(--book-text);
   letter-spacing: -.015em;
   color: var(--reader-ink);
   text-wrap: balance;
 }
 .pdf-book .pdf-page .pdf-heading {
   margin: 1.4em 0 .5em;
-  font: 650 1.12rem/1.3 var(--reader-ui);
+  font: 650 1.04em/1.3 var(--reader-ui);
   letter-spacing: -.01em;
   color: var(--reader-ink);
   text-wrap: balance;
@@ -318,7 +321,7 @@ body {
   padding-top: .8em;
   border-top: 1px solid var(--reader-line);
   color: var(--reader-muted);
-  font: .84rem/1.55 var(--book-text);
+  font: .8em/1.55 var(--book-text);
 }
 .pdf-book .pdf-notes ol { margin: 0; padding: 0; list-style: none; }
 .pdf-book .pdf-notes li { margin: 0 0 .35em; }
@@ -340,7 +343,7 @@ body {
   background: var(--reader-paper);
   color: var(--reader-ink);
   box-shadow: var(--reader-shadow);
-  font: .95rem/1.55 "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+  font: calc(var(--niv-text-size, 17px) * .9)/1.55 "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
 }
 .pdf-note-popover[hidden] { display: none; }
 .pdf-note-popover button {
