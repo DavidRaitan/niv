@@ -873,34 +873,52 @@
     addQuote(chosen, button.dataset.act === "comment");
   });
 
-  // Find the quoted words again, on their page first, and mark them.
+  // Find the quoted words again, on their page first, and mark them. Text
+  // is compared with runs of spaces made one and a space between text nodes.
+  // One pass over the nodes and one search: a whole book takes a few ms.
   function findQuote(scope, quote) {
     const want = quote.replace(/\s+/g, " ").trim().slice(0, 80);
     if (!scope || want.length < 2) return null;
-    const nodes = [], starts = [];
-    let flat = "";
+    const nodes = [], starts = [], parts = [];
+    let length = 0;
     const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
       acceptNode: node => node.parentElement?.closest("[data-niv-ignore]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
     });
-    const map = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      nodes.push(node); starts.push(flat.length);
-      const value = node.nodeValue;
-      for (let i = 0; i < value.length; i++) {
-        const space = /\s/.test(value[i]);
-        if (space && (flat.endsWith(" ") || !flat)) continue;
-        flat += space ? " " : value[i];
-        map.push([node, i]);
-      }
-      if (flat && !flat.endsWith(" ")) { flat += " "; map.push([node, value.length]); }
+      let text = node.nodeValue.replace(/\s+/g, " ").replace(/^ /, "");
+      if (!text) continue;
+      if (!text.endsWith(" ")) text += " ";
+      nodes.push(node); starts.push(length); parts.push(text);
+      length += text.length;
     }
-    const at = flat.indexOf(want);
+    const at = parts.join("").indexOf(want);
     if (at < 0) return null;
+    const nodeAt = offset => {
+      let low = 0, high = starts.length - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (starts[middle] <= offset) low = middle; else high = middle - 1;
+      }
+      return low;
+    };
+    // The place in the node's own text of the n-th character as compared.
+    const rawOffset = (node, wanted) => {
+      const value = node.nodeValue;
+      let count = 0, space = true;
+      for (let i = 0; i < value.length; i++) {
+        const isSpace = /\s/.test(value[i]);
+        if (isSpace && space) continue;
+        if (count === wanted) return i;
+        count++;
+        space = isSpace;
+      }
+      return value.length;
+    };
+    const first = nodeAt(at), last = nodeAt(at + want.length - 1);
     const range = document.createRange();
-    const [startNode, startOffset] = map[at];
-    const [endNode, endOffset] = map[at + want.length - 1];
-    range.setStart(startNode, startOffset);
-    range.setEnd(endNode, Math.min(endNode.nodeValue.length, endOffset + 1));
+    range.setStart(nodes[first], rawOffset(nodes[first], at - starts[first]));
+    const endNode = nodes[last];
+    range.setEnd(endNode, Math.min(endNode.nodeValue.length, rawOffset(endNode, at + want.length - 1 - starts[last]) + 1));
     return range;
   }
   let quoteTimer = 0;

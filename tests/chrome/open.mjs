@@ -12,6 +12,8 @@
 //   --dark              dark color scheme (default light)
 //   --timeout <ms>      give up waiting for ready (default 60000)
 //   --early             run --eval once the first pages show, before the book is all in
+// An --eval script can use real mouse input: await nivInput({ drag: [x1, y1, x2, y2] })
+// and await nivInput({ click: [x, y] }) (Input.dispatchMouseEvent).
 //
 // Prints one JSON line: { file, kind, readyMs, state, longestTaskMs, pages, value }.
 // Needs Google Chrome in /Applications (or CHROME=/path/to/chrome). Nothing is
@@ -117,6 +119,37 @@ try {
   await page("Runtime.enable");
   await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: dpr, mobile: false });
   await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: flag("dark") ? "dark" : "light" }] });
+  // Real mouse input for --eval scripts: `await nivInput({ drag: [x1, y1, x2, y2] })`
+  // or `await nivInput({ click: [x, y] })`, in CSS pixels of the page.
+  await page("Runtime.addBinding", { name: "__nivInputCall" });
+  await page("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__nivInputWaits = new Map(); let __nivInputId = 0;
+    window.nivInput = action => new Promise(done => { const id = ++__nivInputId; __nivInputWaits.set(id, done);
+      __nivInputCall(JSON.stringify({ id, action })); });` });
+  const mouse = (type, x, y, extra = {}) => page("Input.dispatchMouseEvent", { type, x, y, button: "left", ...extra });
+  listeners.push(async message => {
+    if (message.method !== "Runtime.bindingCalled" || message.params?.name !== "__nivInputCall") return;
+    const { id, action } = JSON.parse(message.params.payload);
+    try {
+      if (action.drag) {
+        const [x1, y1, x2, y2] = action.drag;
+        await mouse("mouseMoved", x1, y1);
+        await mouse("mousePressed", x1, y1, { clickCount: 1, buttons: 1 });
+        const steps = action.steps || 10;
+        for (let step = 1; step <= steps; step++) {
+          await mouse("mouseMoved", x1 + (x2 - x1) * step / steps, y1 + (y2 - y1) * step / steps, { buttons: 1 });
+        }
+        await mouse("mouseReleased", x2, y2, { clickCount: 1 });
+      } else if (action.click) {
+        const [x, y] = action.click;
+        await mouse("mouseMoved", x, y);
+        await mouse("mousePressed", x, y, { clickCount: 1, buttons: 1 });
+        await mouse("mouseReleased", x, y, { clickCount: 1 });
+      }
+    } finally {
+      await page("Runtime.evaluate", { expression: `window.__nivInputWaits.get(${id})?.(true)` }).catch(() => {});
+    }
+  });
   // Record long tasks from the very start of the page.
   await page("Page.addScriptToEvaluateOnNewDocument", { source: `
     window.__nivLongest = 0;
