@@ -1,4 +1,4 @@
-importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "accent.js", "update-check.js", "ask-passages.js");
+importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "accent.js", "update-check.js", "ask-passages.js", "niv-store.js");
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
@@ -678,6 +678,9 @@ async function syncReadableBadge(tabId, url) {
 function onNivStart() {
   installContextMenus();
   watchToolbarTheme();
+  // Notes, chats and reading spots from before 1.13 move to Niv's store
+  // (niv-store.js); the readers also do this on open, whichever runs first.
+  globalThis.NivStore?.migrate().catch(() => {});
 }
 chrome.runtime.onInstalled.addListener(onNivStart);
 chrome.runtime.onStartup.addListener(onNivStart);

@@ -52,8 +52,8 @@ test("Niv's reader resumes at the start of the saved sentence, but not near eith
   const body = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} of the document.`).join(" ");
   const run = async offset => {
     const context = vm.createContext({ Intl, statuses: [] });
-    vm.runInContext(`const RESUME_STORE = "ttsResumeSpots", RESUME_MARGIN = 200;
-      const storage = { get: async () => ({ doc: { offset: ${offset}, savedAt: 1 } }) };
+    vm.runInContext(`const RESUME_MARGIN = 200;
+      async function readResumeSpot(key) { return key === "doc" ? { id: "doc", offset: ${offset}, updatedAt: 1 } : null; }
       function readerDocumentKey() { return "doc"; }
       function showReaderStatus(m) { statuses.push(m); }
       function normalizeWhitespace(t) { return t.replace(/\\s+/g, " ").trim(); }

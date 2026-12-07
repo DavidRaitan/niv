@@ -256,6 +256,41 @@
     if (unset) list.append(set.length ? ". You can add keys for play/pause and previous/next sentence." : "Add keys for play/pause and previous/next sentence.");
   });
 
+  // Your notes: back up everything in Niv's store (niv-store.js) to one JSON
+  // file, and restore one by merging (the newer version of each note wins).
+  const notesState = $("notes-state");
+  const tell = text => { notesState.textContent = text; };
+  $("notes-backup").onclick = async () => {
+    try {
+      await NivStore.ready();
+      const data = await NivStore.backup();
+      const count = data.stores.notes.filter(note => !note.deleted).length;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+      link.download = `niv-notes-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      tell(`Saved ${count} note${count === 1 ? "" : "s"}.`);
+    } catch (error) {
+      tell(`Could not make the backup: ${error.message || error}`);
+    }
+  };
+  const restoreFile = $("notes-restore-file");
+  $("notes-restore").onclick = () => restoreFile.click();
+  restoreFile.onchange = async () => {
+    const file = restoreFile.files?.[0];
+    restoreFile.value = "";
+    if (!file) return;
+    try {
+      await NivStore.ready();
+      const result = await NivStore.restore(JSON.parse(await file.text()));
+      const changed = result.notes.added + result.notes.updated;
+      tell(changed ? `Restored ${changed} note${changed === 1 ? "" : "s"}.` : "Nothing new: every note in the file is already here.");
+    } catch (error) {
+      tell(error instanceof SyntaxError ? "This is not a Niv backup file." : `Could not restore: ${error.message || error}`);
+    }
+  };
+
   // Keep the page in step when the icon menu or the player changes a setting.
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;

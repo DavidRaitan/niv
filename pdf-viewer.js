@@ -1142,6 +1142,16 @@ window.addEventListener("pagehide", () => {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
 });
 
+// A local PDF (file://) is kept in Niv's store once it is shown, when the
+// page is idle, so the library can open it again. Web PDFs are not kept.
+function keepLocalFile(bytes) {
+  const store = globalThis.NivStore;
+  if (!store || !bytes) return;
+  const id = store.docIdFor(location, document.title);
+  const run = () => store.keepFile(id, new Blob([bytes], { type: "application/pdf" }), "application/pdf").catch(() => {});
+  globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 5000 }) : setTimeout(run, 500);
+}
+
 async function loadPdf() {
   try {
     originalUrl = new URLSearchParams(location.search).get("url") || "";
@@ -1161,6 +1171,9 @@ async function loadPdf() {
     book.pdf = pdf;
     documentRoot.classList.add("pdf-book");
     if (pdf.fingerprints?.[0]) documentRoot.dataset.nivDocumentKey = pdf.fingerprints[0];
+    documentRoot.dataset.nivDocumentKind = "pdf";
+    documentRoot.dataset.nivDocumentSize = String(pdfBytes.length);
+    documentRoot.dataset.nivDocumentUrl = originalUrl;
     const metadata = await pdf.getMetadata().catch(() => null);
     const metadataTitle = normalizeFragment(metadata?.info?.Title || "");
     const urlTitle = decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "");
@@ -1181,6 +1194,7 @@ async function loadPdf() {
     updateSections();
     statusElement.textContent = `PDF · ${pdf.numPages} page${pdf.numPages === 1 ? "" : "s"}`;
     setDocumentState("ready");
+    if (originalUrl.startsWith("file:")) keepLocalFile(pdfBytes);
   } catch (error) {
     console.error("Niv PDF reader failed:", error);
     statusElement.textContent = "Can’t read this PDF";

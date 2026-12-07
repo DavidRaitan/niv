@@ -146,6 +146,28 @@
       <p class="footnote">The mic in Notes and Ask types what you say. Tap EN / עב / ES next to it to switch.</p>
     </section>
 
+    <section aria-labelledby="notes-title">
+      <h2 id="notes-title">Your notes</h2>
+      <div class="group">
+        <div class="row">
+          <span class="text">
+            <span class="name">Back up all notes</span>
+            <span class="hint">One file with your notes, quotes, Ask chats and reading places. Book files are not included.</span>
+          </span>
+          <button type="button" class="link" id="notes-backup">Download</button>
+        </div>
+        <div class="row">
+          <span class="text">
+            <span class="name">Restore from backup</span>
+            <span class="hint">Adds the notes from a backup file. If a note changed here after the backup, the newer one stays.</span>
+          </span>
+          <button type="button" class="link" id="notes-restore">Choose file</button>
+          <input type="file" id="notes-restore-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <p class="footnote"><span class="saved" id="notes-state"></span> Niv keeps notes for every book on this computer, with no limit.</p>
+    </section>
+
     <section aria-labelledby="keys-title">
       <h2 id="keys-title">Keyboard shortcuts</h2>
       <div class="group">
@@ -156,6 +178,7 @@
       </div>
     </section>
   </main>
+  <script src="niv-store.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

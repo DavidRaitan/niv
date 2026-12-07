@@ -17,6 +17,7 @@ test("notes are hidden by default, never read aloud, and saved per document", ()
   assert.match(notes, /panel\.inert = true/);
   assert.match(notes, /actions\.append\(toggle\)/);
   assert.match(notes, /data-niv-ignore/);
-  assert.match(notes, /const STORE = "nivNotes"/);
-  assert.match(notes, /location\.pathname\}\$\{location\.search\}\|\$\{document\.title\}/);
+  assert.match(notes, /store\.put\("notes", \{ id: key, docId: key, html, text \}\)/);
+  assert.match(notes, /store\.docIdFor\(location, document\.title\)/);
+  assert.match(read("niv-store.js"), /location|loc\.pathname\}\$\{loc\.search\}\|\$\{title\}/);
 });

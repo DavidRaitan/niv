@@ -79,7 +79,6 @@
   let highlightedWordMarks = [];
   let activeChunkMatch = null;
   // Resume spot in Niv's PDF/file reader (see RESUME below).
-  const RESUME_STORE = "ttsResumeSpots";
   const RESUME_MARGIN = 200;
   let resumeDocKey = "";
   let resumeSavedAt = 0;
@@ -2494,16 +2493,24 @@
     return `${location.href}|${document.title}|${(root.textContent || "").length}`;
   }
 
+  // Spots live in Niv's store ("positions", one record per document, no
+  // count limit; before 1.13 chrome.storage.local ttsResumeSpots, newest 25).
+  // Only Niv's reader pages load the store; web pages never get a key.
   function writeResumeSpot(key, offset) {
-    if (!key) return resumeWrites;
-    resumeWrites = resumeWrites.then(async () => {
-      const spots = { ...(await storage.get(RESUME_STORE, {})) };
-      if (offset === null) delete spots[key];
-      else spots[key] = { offset, savedAt: Date.now() };
-      const kept = Object.entries(spots).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 25);
-      await storage.set(RESUME_STORE, Object.fromEntries(kept));
-    }).catch(() => {});
+    const store = globalThis.NivStore;
+    if (!key || !store) return resumeWrites;
+    resumeWrites = resumeWrites.then(() => offset === null
+      ? store.remove("positions", key)
+      : store.put("positions", { id: key, docId: store.docIdFor(location, document.title), offset })
+    ).catch(() => {});
     return resumeWrites;
+  }
+
+  async function readResumeSpot(key) {
+    const store = globalThis.NivStore;
+    if (!key || !store) return null;
+    await store.ready();
+    return store.get("positions", key);
   }
 
   function rememberReadingSpot(force = false) {
@@ -2515,7 +2522,7 @@
   async function resumeStartFor(page) {
     const key = readerDocumentKey(page?.root);
     if (!key) return null;
-    const spot = (await storage.get(RESUME_STORE, {}))?.[key];
+    const spot = await readResumeSpot(key).catch(() => null);
     let text = normalizeWhitespace(page.text);
     if (!Number.isInteger(spot?.offset) || spot.offset < RESUME_MARGIN) return null;
     if (spot.offset > text.length - RESUME_MARGIN && globalThis.document?.documentElement.dataset.nivDocumentState === "partial") {

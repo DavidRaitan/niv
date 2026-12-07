@@ -670,8 +670,22 @@
     }
   }
 
+  // A local file (picked, dropped or file://) is kept in Niv's store once it
+  // is shown, when the page is idle, so the library can open it again.
+  function keepLocalFile(bytes, contentType) {
+    const store = globalThis.NivStore;
+    if (!store || (originalUrl && !originalUrl.startsWith("file:"))) return;
+    const id = store.docIdFor(location, document.title);
+    const run = () => store.keepFile(id, new Blob([bytes], { type: contentType || "" }), contentType).catch(() => {});
+    globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 5000 }) : setTimeout(run, 500);
+  }
+
   async function renderBytes(bytes, kind, contentType, name) {
     currentKind = kind;
+    documentRoot.dataset.nivDocumentKind = kind;
+    documentRoot.dataset.nivDocumentSize = String(bytes.length);
+    if (originalUrl) documentRoot.dataset.nivDocumentUrl = originalUrl;
+    else delete documentRoot.dataset.nivDocumentUrl;
     resetBookView();
     documentRoot.replaceChildren();
     bumpTextVersion();
@@ -686,6 +700,7 @@
       if (book.truncated) addNotice(documentRoot.lastElementChild, "This file is very large; only the beginning is shown.");
       statusElement.textContent = `${KIND_LABELS[kind] || "File"} · ${book.words.toLocaleString()} words ready`;
       setDocumentState("ready");
+      keepLocalFile(bytes, contentType);
       return;
     } else {
       let text = F.decodeTextBytes(bytes, contentType);
@@ -697,6 +712,7 @@
     bumpTextVersion();
     statusElement.textContent = `${KIND_LABELS[kind] || "File"} · ${wordCount().toLocaleString()} words ready`;
     setDocumentState("ready");
+    keepLocalFile(bytes, contentType);
   }
 
   function showError(error) {

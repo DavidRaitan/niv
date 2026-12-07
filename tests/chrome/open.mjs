@@ -12,6 +12,10 @@
 //   --dark              dark color scheme (default light)
 //   --timeout <ms>      give up waiting for ready (default 60000)
 //   --early             run --eval once the first pages show, before the book is all in
+//   --seed "<js>"       run first in another Niv page (popup.html), e.g. to put made-up
+//                       data in chrome.storage.local before the reader opens
+//   --reload-eval "<js>" after --eval (and the shot), reload the reader, wait for ready,
+//                       run this and print its value as "reloaded"
 // An --eval script can use real mouse input: await nivInput({ drag: [x1, y1, x2, y2] })
 // and await nivInput({ click: [x, y] }) (Input.dispatchMouseEvent).
 //
@@ -37,7 +41,7 @@ const option = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const flag = name => args.includes(`--${name}`);
-const VALUED = new Set(["shot", "eval", "wait", "width", "height", "dpr", "timeout"]);
+const VALUED = new Set(["shot", "eval", "wait", "width", "height", "dpr", "timeout", "seed", "reload-eval"]);
 const file = args.find((arg, i) => !arg.startsWith("--") && !VALUED.has(args[i - 1]?.slice(2)));
 if (!file) {
   console.error("Usage: node tests/chrome/open.mjs <file> [--shot name.png] [--eval js] [--dark]");
@@ -156,26 +160,39 @@ try {
     try { new PerformanceObserver(list => { for (const e of list.getEntries())
       window.__nivLongest = Math.max(window.__nivLongest, e.duration); }).observe({ type: "longtask", buffered: true }); } catch {}` });
 
-  const started = Date.now();
-  await page("Page.navigate", { url: reader });
   const evaluate = async (expression, awaitPromise = true) => {
     const { result, exceptionDetails } = await page("Runtime.evaluate", { expression, awaitPromise, returnByValue: true });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
     return result.value;
   };
+  const runScript = script => evaluate(`(async () => { ${script.includes("return") ? script : `return (${script})`} })()`);
+
+  const seed = option("seed");
+  if (seed) {
+    await page("Page.navigate", { url: `chrome-extension://${id}/popup.html` });
+    for (let i = 0; i < 100 && await evaluate("document.readyState").catch(() => "") !== "complete"; i++) await new Promise(r => setTimeout(r, 50));
+    await runScript(seed);
+  }
+
+  const started = Date.now();
+  await page("Page.navigate", { url: reader });
 
   // --early: run --eval as soon as the first pages show ("partial").
   const early = flag("early");
   let state = "", readyMs = null;
-  while (Date.now() - started < timeout) {
-    state = await evaluate("document.documentElement.dataset.nivDocumentState || ''").catch(() => "");
-    if (state === "ready" || state === "error" || (early && state === "partial")) { readyMs = Date.now() - started; break; }
-    await new Promise(r => setTimeout(r, 50));
-  }
+  const waitReady = async since => {
+    while (Date.now() - since < timeout) {
+      state = await evaluate("window.__nivOld ? 'old' : document.documentElement.dataset.nivDocumentState || ''").catch(() => "");
+      if (state === "ready" || state === "error" || (early && state === "partial")) return Date.now() - since;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    return null;
+  };
+  readyMs = await waitReady(started);
 
   let value;
   const script = option("eval");
-  if (script) value = await evaluate(`(async () => { ${script.includes("return") ? script : `return (${script})`} })()`);
+  if (script) value = await runScript(script);
 
   const shot = option("shot");
   if (shot) {
@@ -186,9 +203,18 @@ try {
     writeFileSync(target, Buffer.from(data, "base64"));
   }
 
+  let reloaded;
+  const after = option("reload-eval");
+  if (after) {
+    await evaluate("window.__nivOld = 1");
+    await page("Page.reload", { ignoreCache: false });
+    await waitReady(Date.now());
+    reloaded = await runScript(after);
+  }
+
   const longestTaskMs = Math.round(await evaluate("window.__nivLongest || 0"));
   const pages = await evaluate("document.querySelectorAll('.pdf-page, .file-sheet, section[data-page-number]').length");
-  console.log(JSON.stringify({ file: basename(filePath), kind: isPdf ? "pdf" : ext.slice(1), readyMs, state, longestTaskMs, pages, value }));
+  console.log(JSON.stringify({ file: basename(filePath), kind: isPdf ? "pdf" : ext.slice(1), readyMs, state, longestTaskMs, pages, value, ...(after && { reloaded }) }));
   clearTimeout(killer);
   await finish(state === "ready" || (early && state === "partial") ? 0 : 1);
 } catch (error) {

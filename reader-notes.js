@@ -1,12 +1,13 @@
 // Notes for Niv's PDF and file reader: a right sidebar, hidden until the
-// sidebar icon at the right end of the toolbar opens it (same icon closes). Saved per document in storage.local
-// (nivNotes, newest 100). Niv never reads the panel aloud (data-niv-ignore).
+// sidebar icon at the right end of the toolbar opens it (same icon closes). Saved per document in Niv's
+// store (niv-store.js, IndexedDB "notes", no count limit; before 1.13 it was chrome.storage.local nivNotes,
+// moved there once by NivStore.ready()). Niv never reads the panel aloud (data-niv-ignore).
 (function () {
   "use strict";
-  const STORE = "nivNotes";
   const OPEN_KEY = "nivNotesOpen";
   const actions = document.querySelector(".pdf-actions");
-  if (!actions || !globalThis.chrome?.storage?.local) return;
+  const store = globalThis.NivStore;
+  if (!actions || !globalThis.chrome?.storage?.local || !store) return;
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -97,8 +98,10 @@
   // The words still being heard while dictating sit in the note as a soft span;
   // they are never saved or counted.
   const cleanCopy = () => { const copy = area.cloneNode(true); copy.querySelectorAll(".dictation-interim").forEach(node => node.remove()); copy.querySelectorAll(".quote-flash").forEach(node => { node.classList.remove("quote-flash"); if (!node.classList.length) node.removeAttribute("class"); }); return copy; };
+  // innerText is empty while the sidebar is closed (visibility: hidden), and a
+  // quote can be saved then: measure a visible copy instead, never "empty".
   const noteText = () => {
-    if (!area.querySelector(".dictation-interim")) return area.innerText.replace(/\n{3,}/g, "\n\n");
+    if (!area.querySelector(".dictation-interim") && panel.classList.contains("open")) return area.innerText.replace(/\n{3,}/g, "\n\n");
     const copy = cleanCopy();
     copy.style.cssText = "position:fixed;left:-9999px;white-space:pre-wrap";
     document.body.append(copy);
@@ -117,16 +120,24 @@
     noticeTimer = setTimeout(() => { countLine.classList.remove("notice"); countWords(); }, 4000);
   }
 
-  const documentKey = () => `${location.pathname}${location.search}|${document.title}`;
+  // Same id as before 1.13 (reader page + file title), so old notes are found.
+  const documentKey = () => store.docIdFor(location, document.title);
   let loadedKey = "";
   let saveTimer = 0;
+  let savedHtml = "";
 
   async function load() {
     const key = documentKey();
-    const notes = (await chrome.storage.local.get(STORE))[STORE] || {};
+    const { migration } = await store.ready();
+    let saved = await store.get("notes", key);
+    // If the move from chrome.storage.local did not finish, still show the old note.
+    if (!saved && migration?.error) {
+      saved = ((await chrome.storage.local.get(store.LEGACY.notes))[store.LEGACY.notes] || {})[key] || null;
+    }
+    if (documentKey() !== key) return;
     loadedKey = key;
-    const saved = notes[key];
-    area.innerHTML = saved?.html || (saved?.text ? saved.text.split(/\n/).map(line => `<p>${escapeHtml(line) || "<br>"}</p>`).join("") : "");
+    area.innerHTML = saved?.html || (saved?.text ? store.textToHtml(saved.text) : "");
+    savedHtml = saved ? cleanCopy().innerHTML : "";
     toggle.classList.toggle("has-notes", !!noteText().trim());
     countWords();
   }
@@ -138,16 +149,27 @@
       ? `${words.toLocaleString()} word${words === 1 ? "" : "s"}${words >= 200 ? ` · ${Math.round(words / 230)} min read` : ""}` : "";
   }
 
+  // One record per document, written only when the note changed. Clearing a
+  // note leaves a tombstone (deleted + time), so a backup or sync knows.
   async function save() {
     const key = loadedKey || documentKey();
-    const notes = { ...((await chrome.storage.local.get(STORE))[STORE] || {}) };
     const text = noteText();
-    if (text.trim()) notes[key] = { text, html: cleanCopy().innerHTML, savedAt: Date.now() };
-    else delete notes[key];
-    const kept = Object.entries(notes).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 100);
-    await chrome.storage.local.set({ [STORE]: Object.fromEntries(kept) });
-    toggle.classList.toggle("has-notes", !!text.trim());
+    const html = text.trim() ? cleanCopy().innerHTML : "";
+    if (html === savedHtml) return;
+    if (html) await store.put("notes", { id: key, docId: key, html, text });
+    else await store.remove("notes", key);
+    savedHtml = html;
+    toggle.classList.toggle("has-notes", !!html);
   }
+  // Typing is saved 400 ms after the last key; leaving the page saves at once.
+  function flushNotes() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    save().catch(() => {});
+  }
+  addEventListener("pagehide", flushNotes);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNotes(); });
 
   const isOpen = () => panel.classList.contains("open");
   function show(open, remember = true) {
@@ -163,7 +185,7 @@
   area.addEventListener("input", () => {
     countWords();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => save().catch(() => notice("Could not save. Check Chrome storage.")), 400);
+    saveTimer = setTimeout(() => { saveTimer = 0; save().catch(() => notice("Could not save. Check Chrome storage.")); }, 400);
   });
   // Keys typed in the notes must not reach page shortcuts or the player.
   area.addEventListener("keydown", event => event.stopPropagation());
@@ -412,15 +434,15 @@
   const history = [];
   const askClear = panel.querySelector(".ask-clear");
 
-  // The chat is kept per file, like notes (nivAsk: newest 50 files, last 40
-  // messages each), so reopening a document brings its conversation back.
-  const ASK_STORE = "nivAsk";
+  // The chat is kept per file, like notes (Niv's store "chats", every file
+  // and every message), so reopening a document brings its conversation back.
   let askKey = "", askMessages = [];
   async function loadAsk() {
     const key = documentKey();
     if (key === askKey) return;
     askKey = key;
-    const saved = ((await chrome.storage.local.get(ASK_STORE))[ASK_STORE] || {})[key];
+    await store.ready();
+    const saved = await store.get("chats", key);
     if (key !== askKey) return;
     askMessages = saved?.messages || [];
     askLog.replaceChildren();
@@ -432,11 +454,8 @@
     askClear.hidden = !askMessages.length;
   }
   async function saveAsk(key, messages) {
-    const all = { ...((await chrome.storage.local.get(ASK_STORE))[ASK_STORE] || {}) };
-    if (messages.length) all[key] = { messages: messages.slice(-40), savedAt: Date.now() };
-    else delete all[key];
-    const kept = Object.entries(all).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 50);
-    await chrome.storage.local.set({ [ASK_STORE]: Object.fromEntries(kept) });
+    if (messages.length) await store.put("chats", { id: key, docId: key, messages });
+    else await store.remove("chats", key);
   }
   function showAnswer(message) {
     const bubble = addBubble(message.role, message.text, message.sources || []);
@@ -638,7 +657,7 @@
       askMessages.push({ role: "user", text: question }, message);
       askClear.hidden = false;
     }
-    saveAsk(key, key === askKey ? askMessages : [...((await chrome.storage.local.get(ASK_STORE))[ASK_STORE]?.[key]?.messages || []), { role: "user", text: question }, message]).catch(() => {});
+    saveAsk(key, key === askKey ? askMessages : [...((await store.get("chats", key))?.messages || []), { role: "user", text: question }, message]).catch(() => {});
   });
   askInput.addEventListener("keydown", event => {
     event.stopPropagation();
@@ -985,5 +1004,18 @@
   });
 
   load().catch(() => {});
+  // The library card: title, kind, size and the PDF's fingerprint, written
+  // once the document is in (no work before that).
+  let carded = "";
+  document.addEventListener("niv:document-ready", () => {
+    const root = document.getElementById("niv-pdf-document");
+    const id = documentKey();
+    if (!root || id === carded || document.documentElement.dataset.nivDocumentState !== "ready") return;
+    carded = id;
+    store.recordOpen({
+      id, title: store.titleFromDocId(id), kind: root.dataset.nivDocumentKind, url: root.dataset.nivDocumentUrl,
+      size: Number(root.dataset.nivDocumentSize) || undefined, fingerprint: root.dataset.nivDocumentKey
+    }).catch(() => {});
+  });
   chrome.storage.local.get(OPEN_KEY).then(value => { if (value[OPEN_KEY]) show(true, false); }).catch(() => {});
 })();
