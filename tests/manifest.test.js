@@ -25,6 +25,26 @@ test("declares clipboard shortcut and offscreen support", () => {
   assert.ok(fs.existsSync(path.join(root, "offscreen.js")));
 });
 
+test("asks only for the permissions Niv uses", () => {
+  // activeTab adds nothing: host_permissions already cover every page, and
+  // Niv calls no chrome.scripting API.
+  assert.ok(manifest.host_permissions.includes("<all_urls>"));
+  assert.ok(!manifest.permissions.includes("activeTab"));
+  assert.ok(!manifest.permissions.includes("scripting"));
+  // clipboardWrite stays: reading a Google Docs selection copies it inside
+  // Docs (execCommand("copy")) and puts the user's clipboard back, also from
+  // a keyboard shortcut, where the page has no user gesture.
+  const player = fs.readFileSync(path.join(root, "tts-player.js"), "utf8");
+  assert.match(player, /doc\.execCommand\("copy"\)/);
+  assert.match(player, /navigator\.clipboard\.write\(previous\)/);
+  assert.ok(manifest.permissions.includes("clipboardWrite"));
+  // The Edge voice rule stays in every build (decisions.md, 2026-12-07).
+  assert.ok(manifest.permissions.includes("declarativeNetRequestWithHostAccess"));
+  assert.equal(manifest.declarative_net_request.rule_resources[0].path, "edge-voice-rules.json");
+  // Nothing for Chrome under node_modules (dev tools only).
+  assert.doesNotMatch(JSON.stringify(manifest), /node_modules/);
+});
+
 test("keeps the page controls icon-only and does not add a Docs button row", () => {
   const player = fs.readFileSync(path.join(root, "tts-player.js"), "utf8");
   assert.doesNotMatch(player, /niv-docs-actions/);

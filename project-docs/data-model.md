@@ -1,7 +1,7 @@
 # Niv data model and sync protocol (v1.15, format 2.1)
 
 The contract every Niv client must keep (this extension now; the Swift app later). Shared made-up fixtures:
-`tests/fixtures/protocol/*.json`, checked by `tests/niv-sync-format.test.js`. Change this file and the fixtures together.
+`tests/fixtures/protocol/*.json`, checked by `tests/niv-sync-format.test.js`. Record shapes as TypeScript types: `types/records.d.ts` (used by `npm run typecheck`). Change this file, the fixtures and the types together.
 
 ## Stores (IndexedDB `niv`, niv-store.js)
 - One record per document in each store, `id` = the document's id (`fp:<fp>` inside state files).

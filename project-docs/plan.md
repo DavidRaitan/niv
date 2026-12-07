@@ -1,10 +1,11 @@
 ---
 name: plan
 description: Current status of Niv, open bugs from real-Chrome tests, agent branches in flight, and next steps. Read first when resuming work.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 ## Must know: status (2026-12-03, evening)
+- 2026-12-08: v1.15.1 = roadmap step 2, tooling baseline, 438 tests: package.json (dev tools only), `npm run check` (ESLint + tsc on the `// @ts-check` core files + unit tests), `npm run test:chrome` (all 3 headless checks), GitHub Actions CI (blocking: lint, typecheck, tests; non-blocking: Chrome checks on Chrome for Testing), LICENSE (Apache-2.0) + NOTICE, `_metadata/` untracked, activeTab dropped (clipboardWrite kept: Docs selection copy). Next: roadmap step 3 (fixed IDs, Store item, `npm run package`).
 - 2026-12-07: v1.15 = highlights and memory, 437 tests: colour highlights in both readers (Custom Highlight API, anchored, re-found), the why-note card, end-of-chapter summaries, highlights.html (group, filter, search, collections, Markdown), the panel's daily card, sync format 2.1 with protocol fixtures and project-docs/data-model.md. Checked in headless real Chrome (tests/chrome/highlights.mjs); not yet in David's own Chrome.
 - 2026-12-07: v1.14 = Phase 1b library folder, 410 tests: niv-sync.js (sync engine, targets) + niv-library.js (folder target), library.html, Keep in my library, notes/chats/spots in .niv/state/<fp>.json + readable .niv/notes/*.md, Settings section, panel item. Checked in headless real Chrome with an OPFS folder (tests/chrome/library.mjs): 403 files ready in ~120 ms, 1503 in ~640 ms, no task over 50 ms; open, note to .niv, merge on reopen, Keep, PDF all pass. NOT yet tried in David's real Chrome with a real picked folder (the picker and Chrome's permission prompt need a person). Next: Phase 2 Google Drive target (appDataFolder + visible Niv folder).
 - 2026-12-07: v1.13 = next-level Phase 1 (local store) merged and pushed, 385 tests: niv-store.js (IndexedDB, no limits, tombstones + updatedAt), migration from nivNotes/nivAsk/ttsResumeSpots (checked in real Chrome with 150 made-up docs: all kept, old keys removed, second run no-op), backup/restore in Settings, closed-sidebar quote bug fixed. Next: Phase 1b library folder, Phase 2 Google Drive appDataFolder sync (needs David's OAuth client ID), a library page (list/open/remove kept files, "Keep in my library" for web files).

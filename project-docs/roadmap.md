@@ -1,7 +1,7 @@
 ---
 name: roadmap
 description: Target architecture (core / platform / apps), engineering practice, and the staged path from today's flat extension to a Chrome + Safari/iOS product with Niv Plus. Read before restructuring code, adding build tooling, changing IDs/distribution, or starting sign-in, iOS or paid features.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 ## Must know
@@ -55,14 +55,14 @@ updated: 2026-12-07
 
 ## Engineering practice
 - JSDoc with `tsc --checkJs` (no TS rewrite), plus types/records.d.ts.
-- package.json scripts: test, test:chrome, lint (ESLint flat config), typecheck, build:chrome, build:safari, package. Dev dependencies only.
-- CI: GitHub Actions runs the unit tests, the typecheck and the tests/chrome checks on Chrome for Testing, with made-up samples. The Chrome checks stay non-blocking until they are stable.
+- package.json scripts: test, test:chrome, lint (ESLint flat config), typecheck, check (all in 1.15.1); build:chrome, build:safari, package still to come (step 3). Dev dependencies only.
+- CI (built in 1.15.1, .github/workflows/ci.yml): GitHub Actions runs lint, the typecheck and the unit tests (blocking), and the tests/chrome checks on Chrome for Testing with made-up samples. The Chrome checks stay non-blocking until they are stable.
 - Releases:
   - main is the trunk that Niv Dev follows; dev-reload is dev only.
   - A tag `v1.x.y` leads CI to build the zip and upload it through the Web Store API with a staged rollout.
 - Errors: an opt-in `/errors` route on the Worker sends only version, platform, module and stack hash, never URLs or text. Plus a local "Copy diagnostics" button.
 - Before the Store or OAuth:
-  - LICENSE;
+  - LICENSE (done in 1.15.1);
   - privacy policy (GitHub Pages);
   - a justification for each permission;
   - 1280×800 screenshots;
@@ -78,15 +78,15 @@ updated: 2026-12-07
 6. 72 silent `catch(() => {})` sites and no diagnostics.
 7. No IndexedDB migration ladder; about 33 unversioned chrome.storage keys (tts*/niv*).
 8. Permissions:
-   - drop clipboardWrite (unused) and activeTab (redundant);
+   - activeTab dropped in 1.15.1 (redundant with `<all_urls>`). clipboardWrite is NOT unused: Google Docs selection reading copies inside Docs and restores the clipboard (kept, see architecture.md Tooling);
    - make clipboardRead optional;
    - the declarativeNetRequest Edge User-Agent rule is a Microsoft terms and Store review risk. David's decision (2026-12-07): keep it in every build, with a clean fallback to device voices; justify the permission in the listing.
 9. Users' own AI keys sit in chrome.storage.local, which content scripts can read: move them to IndexedDB on the extension origin. reader-notes.js:142 puts synced HTML into innerHTML: sanitize it before Drive or shared notes.
-10. No LICENSE, and `_metadata/` is committed. David's decision (2026-12-07): open source (Apache-2.0 recommended), money from hosted services.
+10. Done in 1.15.1: LICENSE (Apache-2.0) and NOTICE (name and icon stay David's trademarks); `_metadata/` untracked and gitignored. David's decision (2026-12-07): open source, money from hosted services.
 
 ## Staged plan (each step lands whole on main)
 1. Sync forward compatibility, data-model.md and protocol fixtures. Size S. Done in 1.15.
-2. Tooling baseline: package.json, @ts-check on core, ESLint, CI, LICENSE, ignore `_metadata`, drop clipboardWrite and activeTab. Size S.
+2. Tooling baseline: package.json, @ts-check on core, ESLint, CI, LICENSE, ignore `_metadata`, drop activeTab (clipboardWrite is used, kept). Size S. Done in 1.15.1 (architecture.md, Tooling).
 3. Fixed IDs and migration: Store item (private first), prod and dev keys, `npm run package` (Store build without the dev/update scripts), backup format 2, the old-to-new handoff, privacy policy, listing. Size M.
 4. Release pipeline: tag → CI → Web Store upload with staged rollout; retire self-update. Size S–M.
 5. Core extraction, in small PRs:

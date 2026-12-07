@@ -1,7 +1,7 @@
 ---
 name: architecture
 description: How Niv's files fit together, site detection, the paragraph play buttons, and real-site DOM facts. Read before changing reading, highlighting or site support.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 ## Must know
@@ -54,6 +54,13 @@ updated: 2026-12-07
 - Panel card "From your reading" (`popup-recall.js`): `pickCard` picks the most overdue reviewable item; summaries are asked as "What was <chapter> of <book> about?" with the answer on tap; Open, Remembered (one step on), "Show me again soon" (tomorrow). Cards a day: Settings `nivReviewPerDay` (0/1/3), day log `nivReviewToday`.
 - Sync: `records.highlights` in `.niv/state/<fp>.json` (format 2, minor 1), items merged one by one; `.niv/notes/*.md` gets a Highlights section and the summaries.
 - Tests: tests/niv-highlights.test.js, tests/niv-sync-format.test.js (fixtures in tests/fixtures/protocol/), tests/highlights-pages.test.js; real Chrome: tests/chrome/highlights.mjs.
+## Tooling (v1.15.1, 2026-12-08)
+- No build step: Chrome loads the repo folder as it is. package.json has dev dependencies only (eslint, @eslint/js, globals, typescript); node_modules is gitignored and nothing in manifest.json points at it (pinned by tests/manifest.test.js). Chrome loads fine with node_modules in the folder (checked by `npm run test:chrome`).
+- `npm run check` = lint + typecheck + unit tests; CI (.github/workflows/ci.yml, Node 22) blocks on it. A second CI job runs `npm run test:chrome` (tests/chrome/all.mjs) on Chrome for Testing via browser-actions/setup-chrome with `CHROME` set to its path, continue-on-error until stable. The tests/chrome scripts default to /Applications on macOS and `google-chrome` elsewhere.
+- ESLint (`eslint.config.mjs`): recommended rules; extension files are classic scripts sharing `NivX` globals (listed in NIV_GLOBALS there; add a new one when a file sets `root.NivX`); UMD `module`/`require` allowed. Off on purpose: no-useless-escape, no-regex-spaces (style), no-control-regex (control characters stripped on purpose); no-irregular-whitespace skips regexes.
+- Types: `jsconfig.json` reads every extension script but checks only files starting with `// @ts-check`: niv-store.js, niv-sync.js, niv-library.js, niv-highlights.js. Record shapes in types/records.d.ts (keep in step with data-model.md); options objects have JSDoc typedefs. Not strict yet. TypeScript 7 (native tsc).
+- Permissions: activeTab dropped (host_permissions `<all_urls>` covers it; Niv uses no chrome.scripting). clipboardWrite kept: tts-player.js `readGoogleDocsCopiedSelection` runs `execCommand("copy")` in Docs' text iframe and writes the user's clipboard back, also from keyboard shortcuts with no page gesture.
+
 ## Good to know (DOM checked live in real Chrome on 2026-12-03)
 - **ChatGPT** no longer uses `data-message-author-role` or `.markdown`. An answer root is `[data-chatgpt-assistant-response]` (also `[data-response-body=<msgId>]` and `[data-dil-response]`). Paragraphs are `p[data-d-component=text]`. A turn's state is `[data-talvt-turn-state=complete]`, which can be used to detect a reply still being written. Handled by `sites/chat-sites.js` (global `NivChatSites`, also Claude): reads only answers, skips code, "Thought for…" labels, tool messages and citation chips, follows answers still being written, and reads the answer in view.
 - **Google AI Mode**: roots are `[data-container-id]` containing `button[aria-label='Copy text']` (English only, so fragile). Bug: `getAiReadableBlocks` treats inline bold words as their own blocks, so a paragraph that contains bold words gets no ▶ (the buttons go to the bold words).

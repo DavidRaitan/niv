@@ -1,9 +1,12 @@
 # Niv
 
-Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sentence by sentence and highlights each one as it goes, on web pages, AI chat answers (Gemini, Claude, Google AI Mode, ChatGPT), Google Docs and PDFs, in Hebrew and English. It is loaded unpacked from this folder in the Chrome profiles **Main** (Profile 1) and **Work** (Profile 4). It is public on GitHub at https://github.com/DavidRaitan/niv (published 2026-12-03) and is not in the Chrome Web Store.
+Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sentence by sentence and highlights each one as it goes, on web pages, AI chat answers (Gemini, Claude, Google AI Mode, ChatGPT), Google Docs and PDFs, in Hebrew and English. It is loaded unpacked from this folder in the Chrome profiles **Main** (Profile 1) and **Work** (Profile 4). It is public on GitHub at https://github.com/DavidRaitan/niv (published 2026-12-03) and is not in the Chrome Web Store. Open source under Apache-2.0 since 1.15.1 (LICENSE; NOTICE says the name "Niv" and the icon stay David's trademarks).
 
 ## Run / test
-- Tests: `node --test tests/*.test.js` (437 passed on 2026-12-07, v1.15). Use the glob: `node --test tests/` fails.
+- Setup once per checkout: `npm ci` (Node 22; dev tools only, no runtime dependencies; node_modules is gitignored and never referenced by manifest.json).
+- Tests: `npm test` = `node --test tests/*.test.js` (438 passed on 2026-12-08, v1.15.1). Use the glob: `node --test tests/` fails.
+- Before a commit: `npm run check` (ESLint flat config `eslint.config.mjs`, `tsc` typecheck of the `// @ts-check` files via `jsconfig.json`, then the unit tests). CI (.github/workflows/ci.yml) runs the same on every push and PR to main and blocks on it.
+- All real-Chrome checks in one go: `npm run test:chrome` (open.mjs on tests/chrome/samples/made-up-book.md, then library.mjs, then highlights.mjs; exit 0 = all pass; CHROME=/path overrides the Chrome binary). CI runs it on Chrome for Testing, not blocking.
 - Real-Chrome check of the readers: `node tests/chrome/open.mjs <file> [--shot name.png] [--eval "js"] [--dark]` opens any PDF/DOCX/EPUB/MD/TXT in headless Google Chrome with Niv loaded, prints ready time and longest task, saves shots to tests/chrome/out/ (gitignored). Keep test tools in the repo, never in temp folders (the scratchpad copy was wiped on 2026-12-06).
 - Real-Chrome check of highlights and memory: `node tests/chrome/highlights.mjs [--count 2000] [--shots]` (both readers, why-note, re-finding after reload, chapter card, .niv state, the Highlights page with made-up highlights, the panel card; light and dark shots; exit 0 = all pass).
 - Real-Chrome check of the library folder: `node tests/chrome/library.mjs [--files 400] [--shots]` (an OPFS folder stands in for the picked one; lists, opens, note to .niv, merge on reopen, Keep, PDF; prints readyMs and longest task; exit 0 = all pass).
