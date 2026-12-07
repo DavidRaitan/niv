@@ -24,15 +24,31 @@
       </div>
       <button type="button" id="update-download" class="update-button">Update</button>
     </section>
+    <section class="recall" id="recall" aria-label="From your reading" hidden>
+      <p class="recall-kicker">From your reading</p>
+      <blockquote class="recall-quote" id="recall-quote"></blockquote>
+      <p class="recall-note" id="recall-note"></p>
+      <button type="button" class="recall-reveal" id="recall-reveal" hidden>Show my answer</button>
+      <p class="recall-source" id="recall-source"></p>
+      <div class="recall-actions">
+        <button type="button" id="recall-open">Open</button>
+        <button type="button" id="recall-again">Show me again soon</button>
+        <button type="button" id="recall-ok" class="strong">Remembered</button>
+      </div>
+    </section>
     <button type="button" id="open-reader" class="primary" hidden></button>
     <div class="group">
       <button type="button" class="item" id="open-file"><span>Open a file to read aloud…</span></button>
       <button type="button" class="item" id="open-library"><span>Your library</span><span class="chev" aria-hidden="true">›</span></button>
+      <button type="button" class="item" id="open-highlights"><span>Highlights</span><span class="chev" aria-hidden="true">›</span></button>
       <label class="item"><span>Read new AI answers aloud</span><input type="checkbox" id="auto-read" class="switch small"></label>
       <button type="button" class="item" id="settings"><span>Voice, speed and Ask AI…</span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <p class="hint" id="shortcut-hint"></p>
   </main>
+  <script src="niv-store.js"></script>
+  <script src="niv-highlights.js"></script>
+  <script src="popup-recall.js"></script>
   <script src="update-check.js"></script>
   <script src="popup.js"></script>
 </body>

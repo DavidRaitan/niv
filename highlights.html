@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-niv-highlights-state="loading">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Highlights — Niv</title>
+  <link rel="icon" href="icons/icon32.png" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="icons/icon32-dark.png" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="library.css">
+  <link rel="stylesheet" href="highlights.css">
+  <script src="accent.js"></script>
+</head>
+<body>
+  <main class="settings library highlights">
+    <header class="lib-head">
+      <div class="lib-title">
+        <h1>Highlights</h1>
+        <p class="hint" id="hl-count"></p>
+      </div>
+      <div class="lib-actions">
+        <a class="link" href="library.html">Library</a>
+        <button type="button" class="pill" id="hl-export" disabled>Export as Markdown</button>
+      </div>
+    </header>
+
+    <section class="lib-card" id="hl-empty" hidden>
+      <h2>Nothing highlighted yet</h2>
+      <p>Select words in a book open in Niv and press a colour. Every highlight, your note on it and your chapter summaries are kept here, and come back to you now and then in Niv’s panel.</p>
+    </section>
+
+    <div class="lib-tools" id="hl-tools" hidden>
+      <input type="search" id="hl-search" placeholder="Search highlights and notes" aria-label="Search highlights and notes" autocomplete="off">
+      <div class="seg" role="radiogroup" aria-label="Group by" id="hl-group">
+        <button type="button" role="radio" data-by="book" aria-checked="true">Book</button>
+        <button type="button" role="radio" data-by="collection" aria-checked="false">Collection</button>
+        <button type="button" role="radio" data-by="lang" aria-checked="false">Language</button>
+        <button type="button" role="radio" data-by="month" aria-checked="false">Month</button>
+        <button type="button" role="radio" data-by="year" aria-checked="false">Year</button>
+        <button type="button" role="radio" data-by="color" aria-checked="false">Colour</button>
+      </div>
+    </div>
+    <div class="hl-filters" id="hl-filters" hidden>
+      <div class="hl-colors" role="group" aria-label="Only this colour" id="hl-colors"></div>
+      <div class="hl-chips" id="hl-chips"></div>
+    </div>
+    <p class="footnote lib-status" id="hl-status" role="status"></p>
+    <div id="hl-list"></div>
+    <datalist id="hl-collection-names"></datalist>
+  </main>
+  <script src="niv-store.js"></script>
+  <script src="niv-highlights.js"></script>
+  <script src="highlights.js"></script>
+</body>
+</html>

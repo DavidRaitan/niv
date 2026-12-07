@@ -90,6 +90,18 @@
 
   autoRead.onchange = () => chrome.storage.local.set({ ttsAutoRead: autoRead.checked });
   pdfAutoOpen.onchange = () => chrome.storage.local.set({ nivPdfAutoOpen: pdfAutoOpen.checked });
+  // Highlights and memory (1.15): the end-of-chapter card and the panel's
+  // "From your reading" cards a day.
+  const chapterPrompt = document.getElementById("chapter-prompt");
+  chrome.storage.local.get(["nivChapterPrompt", "nivReviewPerDay"]).then(values => {
+    chapterPrompt.checked = values.nivChapterPrompt !== false;
+    const perDay = String(values.nivReviewPerDay ?? 1);
+    for (const radio of document.querySelectorAll('input[name="review-per-day"]')) radio.checked = radio.value === perDay;
+  });
+  chapterPrompt.onchange = () => chrome.storage.local.set({ nivChapterPrompt: chapterPrompt.checked });
+  for (const radio of document.querySelectorAll('input[name="review-per-day"]')) {
+    radio.onchange = () => { if (radio.checked) chrome.storage.local.set({ nivReviewPerDay: Number(radio.value) }); };
+  }
   speed.oninput = () => {
     showSpeed(speed.value);
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });

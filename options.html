@@ -149,10 +149,28 @@
     <section aria-labelledby="notes-title">
       <h2 id="notes-title">Your notes</h2>
       <div class="group">
+        <label class="row">
+          <span class="text">
+            <span class="name">Ask at the end of a chapter</span>
+            <span class="hint">A small card asks what the chapter was about. Never while Niv reads aloud.</span>
+          </span>
+          <input type="checkbox" id="chapter-prompt" class="switch">
+        </label>
+        <div class="row">
+          <span class="text">
+            <span class="name">From your reading</span>
+            <span class="hint">Your notes and chapter summaries come back in Niv’s panel now and then, so they stay with you.</span>
+          </span>
+          <span class="segmented" role="radiogroup" aria-label="Cards a day">
+            <label><input type="radio" name="review-per-day" value="0"><span>Off</span></label>
+            <label><input type="radio" name="review-per-day" value="1"><span>1 a day</span></label>
+            <label><input type="radio" name="review-per-day" value="3"><span>3 a day</span></label>
+          </span>
+        </div>
         <div class="row">
           <span class="text">
             <span class="name">Back up all notes</span>
-            <span class="hint">One file with your notes, quotes, Ask chats and reading places. Book files are not included.</span>
+            <span class="hint">One file with your notes, highlights, Ask chats and reading places. Book files are not included.</span>
           </span>
           <button type="button" class="link" id="notes-backup">Download</button>
         </div>

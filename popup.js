@@ -18,6 +18,7 @@
 
   $("open-file").onclick = () => chrome.runtime.sendMessage({ type: "NIV_POPUP_OPEN_FILE" }).finally(() => window.close());
   $("open-library").onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL("library.html") }); window.close(); };
+  $("open-highlights").onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL("highlights.html") }); window.close(); };
   $("settings").onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 
   // On a PDF or a readable file, offer Niv's reader first.

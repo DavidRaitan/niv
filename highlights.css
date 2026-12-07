@@ -1,0 +1,52 @@
+/* Niv's Highlights page (1.15): the library page's look, grouped. */
+.highlights { max-width: 760px; }
+.highlights .lib-tools { flex-wrap: wrap; }
+.highlights .seg { flex-wrap: wrap; }
+.highlights .link { color: var(--link); font-size: 13px; font-weight: 500; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+.highlights .link:hover { text-decoration: underline; }
+.hl-filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 4px 6px; }
+.hl-filters[hidden], #hl-empty[hidden], #hl-tools[hidden] { display: none; }
+.hl-colors { display: flex; gap: 2px; }
+.hl-colors button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; display: grid; place-items: center; }
+.hl-colors button::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15); }
+.hl-colors button[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--dot); }
+.hl-colors button:hover { background: var(--field); }
+.hl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.hl-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 10px; border: 0; border-radius: 13px;
+  background: var(--field); color: var(--ink); font: 500 12.5px/1 inherit; font-family: inherit; cursor: pointer; }
+.hl-chip span { color: var(--muted); font-size: 15px; line-height: 1; }
+[data-color="accent"] { --dot: var(--niv-accent, var(--accent)); --mark: color-mix(in srgb, var(--niv-accent, var(--accent)) 24%, transparent); }
+[data-color="yellow"] { --dot: #f5c400; --mark: rgb(255 204 0 / .32); }
+[data-color="green"] { --dot: #34c759; --mark: rgb(52 199 89 / .26); }
+[data-color="blue"] { --dot: #0a84ff; --mark: rgb(10 132 255 / .22); }
+
+.hl-group { margin: 22px 0 0; }
+.hl-group-head { display: flex; align-items: baseline; gap: 10px; margin: 0 16px 7px; }
+.hl-group-head h2 { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-group-head h2 button { all: unset; cursor: pointer; }
+.hl-group-head h2 button:hover { text-decoration: underline; }
+.hl-group-head h2 button:focus-visible { outline: 2px solid var(--niv-accent, #0a84ff); outline-offset: 2px; border-radius: 4px; }
+.hl-group-head .hl-n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hl-group-head .hl-cols { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.hl-group-head .link { font-size: 12px; white-space: nowrap; }
+.hl-col-form { display: flex; gap: 8px; margin: 0 16px 8px; }
+.hl-col-form input { flex: 1; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 13px; }
+
+/* One row per highlight; off-screen rows skip layout and paint. */
+.hl-row { display: grid; grid-template-columns: 4px minmax(0, 1fr); gap: 14px; padding: 13px 16px 12px; color: inherit; text-decoration: none;
+  content-visibility: auto; contain-intrinsic-size: auto 92px; }
+.hl-row + .hl-row { box-shadow: inset 0 1px 0 var(--line); }
+a.hl-row:hover { background: var(--field); }
+.hl-row:focus-visible { outline-offset: -2px; }
+.hl-bar { border-radius: 2px; background: var(--dot); }
+.hl-main { display: grid; gap: 5px; min-width: 0; }
+.hl-quote { margin: 0; font: 15.5px/1.5 "Iowan Old Style", Charter, "Palatino Linotype", Georgia, ui-serif, serif; color: var(--ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.hl-quote mark { background: var(--mark); color: inherit; border-radius: 2px; }
+.hl-note { margin: 0; color: var(--ink); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.hl-note::before { content: "“"; color: var(--muted); }
+.hl-note::after { content: "”"; color: var(--muted); }
+.hl-kind { color: var(--niv-accent, var(--accent)); font-weight: 600; }
+.hl-meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-row.no-open { cursor: default; }
+.hl-more { display: block; margin: 10px auto 0; }

@@ -75,3 +75,23 @@ picture { display: contents; } /* light/dark app icon: the img lays out as befor
   .update { box-shadow: 0 0 0 1px var(--niv-accent, currentColor); }
   .switch { box-shadow: inset 0 0 0 1px var(--ink); }
 }
+
+/* "From your reading" (1.15, popup-recall.js): one card a day at most. */
+.recall { display: grid; gap: 6px; padding: 12px 12px 10px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.recall[hidden] { display: none; }
+.recall.leaving { opacity: 0; transform: scale(.98); transition: opacity 180ms ease-out, transform 180ms ease-out; }
+.recall-kicker { margin: 0; color: var(--niv-accent, var(--accent)); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.recall-quote { margin: 0; padding-left: 10px; border-left: 3px solid var(--niv-accent, var(--accent)); font: 14px/1.45 "Iowan Old Style", Charter, Georgia, ui-serif, serif;
+  display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.recall-quote.question { padding-left: 0; border-left: 0; font: 600 14px/1.35 inherit; font-family: inherit; }
+.recall-note { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.recall-note[hidden], .recall-reveal[hidden] { display: none; }
+.recall-reveal { justify-self: start; padding: 4px 10px; border: 0; border-radius: 8px; background: var(--press); color: var(--ink); font: 500 12px inherit; font-family: inherit; cursor: pointer; }
+.recall-source { margin: 0; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recall-actions { display: flex; gap: 4px; margin-top: 2px; }
+.recall-actions button { flex: auto; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--press); color: var(--ink);
+  font: 500 12px inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.recall-actions button:hover { background: var(--line); }
+.recall-actions .strong { background: var(--niv-accent, var(--accent)); color: var(--niv-on-accent, #fff); }
+.recall-actions .strong:hover { background: var(--niv-accent, var(--accent)); filter: brightness(1.05); }
+@media (prefers-reduced-motion: reduce) { .recall.leaving { transform: none; } }
