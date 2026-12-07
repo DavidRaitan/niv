@@ -1,3 +1,4 @@
+// @ts-check
 // Niv's highlights and memory model (v1.15): pure functions, no DOM, so the
 // readers, the Highlights page, the panel, the sync engine and the node tests
 // all share one set of rules.
@@ -339,7 +340,7 @@
     if (by === "month" || by === "year") list.sort((a, b) => (a.key < b.key ? 1 : -1));
     else if (by === "book") list.sort((a, b) => b.newest - a.newest);
     else if (by === "color") list.sort((a, b) => COLORS.indexOf(a.key) - COLORS.indexOf(b.key));
-    else list.sort((a, b) => (a.key === NO_COLLECTION) - (b.key === NO_COLLECTION) || a.label.localeCompare(b.label));
+    else list.sort((a, b) => Number(a.key === NO_COLLECTION) - Number(b.key === NO_COLLECTION) || a.label.localeCompare(b.label));
     return list;
   }
   const dateLabel = ms => { const d = new Date(ms); return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; };

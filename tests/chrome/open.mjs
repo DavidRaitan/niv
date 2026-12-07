@@ -20,7 +20,7 @@
 // and await nivInput({ click: [x, y] }) (Input.dispatchMouseEvent).
 //
 // Prints one JSON line: { file, kind, readyMs, state, longestTaskMs, pages, value }.
-// Needs Google Chrome in /Applications (or CHROME=/path/to/chrome). Nothing is
+// Needs Google Chrome (or CHROME=/path/to/chrome). Nothing is
 // written outside tests/chrome/out/ and a temporary Chrome profile.
 // Branded Chrome ignores --load-extension, so the extension is loaded over the
 // DevTools pipe with Extensions.loadUnpacked.
@@ -52,7 +52,9 @@ statSync(filePath);
 
 const width = Number(option("width", 1280)), height = Number(option("height", 900));
 const dpr = Number(option("dpr", 2)), timeout = Number(option("timeout", 60000));
-const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// Google Chrome where it usually is (macOS, else on the PATH), or CHROME=/path.
+const chrome = process.env.CHROME || (process.platform === "darwin"
+  ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
 
 const ext = extname(filePath).toLowerCase();
 const isPdf = ext === ".pdf";

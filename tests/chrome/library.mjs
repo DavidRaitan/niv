@@ -13,8 +13,8 @@
 //
 //   node tests/chrome/library.mjs [--files 400] [--timeout 60000]
 //
-// Prints one JSON line with every result. Needs Google Chrome in
-// /Applications (or CHROME=/path). Nothing is written outside a temporary
+// Prints one JSON line with every result. Needs Google Chrome
+// (or CHROME=/path). Nothing is written outside a temporary
 // Chrome profile; the only server is the one-file server inside this script.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -30,7 +30,9 @@ const option = (name, fallback) => { const i = args.indexOf(`--${name}`); return
 const FILES = Number(option("files", 400));
 const SHOTS = args.includes("--shots"); // light and dark screenshots in tests/chrome/out/
 const timeout = Number(option("timeout", 60000));
-const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// Google Chrome where it usually is (macOS, else on the PATH), or CHROME=/path.
+const chrome = process.env.CHROME || (process.platform === "darwin"
+  ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
 
 // A made-up text file served over http, for "Keep in my library".
 const SERVED = Array.from({ length: 4000 }, (_, i) => `Made-up served line ${i}: the lantern keeper counts the boats.`).join("\n");

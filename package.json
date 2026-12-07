@@ -1,0 +1,28 @@
+{
+  "name": "niv",
+  "version": "1.15.1",
+  "description": "Niv: a Chrome extension that reads text aloud sentence by sentence and highlights it, on web pages, AI chat answers, Google Docs, PDFs and books.",
+  "private": false,
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/DavidRaitan/niv",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidRaitan/niv.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:chrome": "node tests/chrome/all.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p jsconfig.json",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "typescript": "^7.0.2"
+  }
+}

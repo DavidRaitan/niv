@@ -1,3 +1,4 @@
+// @ts-check
 // Niv's sync engine (v1.14): keeps each document's notes (quotes live inside
 // them), Ask chats and reading spot the same on every device, through any
 // "sync target" that can list, read, write and remove small JSON files.
@@ -52,6 +53,18 @@
 // Cost: notes and chats are written 1.5 s after the last change (at most 15 s
 // after the first); a reading spot at most every 30 s, and at once when the
 // reader is hidden or closed (flush()).
+/** @typedef {import("./types/records").SyncTarget} SyncTarget */
+/** @typedef {import("./types/records").StateFile} StateFile */
+/** @typedef {import("./types/records").NoteRecord} NoteRecord */
+/** @typedef {import("./types/records").ChatRecord} ChatRecord */
+/**
+ * @typedef {object} SyncOptions
+ * @property {SyncTarget} target
+ * @property {object | (() => object)} store NivStore, or a function giving it
+ * @property {{ get(key: string): any, set(key: string, value: number): any }} base the last synced times, per target
+ * @property {() => number} [now]
+ * @property {{ setTimeout: Function, clearTimeout: Function }} [timers]
+ */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -160,6 +173,7 @@
   const sameRecord = (a, b) => !!a && !!b && time(a.updatedAt) === time(b.updatedAt) && sameContent(a, b);
 
   // Both sides changed one note: keep both texts, the newer first.
+  /** @param {NoteRecord} a @param {NoteRecord} b @param {number} stamp @returns {NoteRecord} */
   function combineNotes(a, b, stamp) {
     const [newer, older] = time(a.updatedAt) >= time(b.updatedAt) ? [a, b] : [b, a];
     if (newer.deleted && older.deleted) return newer;
@@ -178,6 +192,7 @@
     };
   }
   // Both sides changed one chat: every message stays, the newer order first.
+  /** @param {ChatRecord} a @param {ChatRecord} b @param {number} stamp @returns {ChatRecord} */
   function combineChats(a, b, stamp) {
     const [newer, older] = time(a.updatedAt) >= time(b.updatedAt) ? [a, b] : [b, a];
     if (newer.deleted && older.deleted) return newer;
@@ -247,7 +262,8 @@
   // ---- The engine ----
   // target: see the interface above. store: NivStore (or a function giving
   // it). base: { get(key) -> number | undefined, set(key, number) }.
-  function createSync({ target, store: storeRef, base, now = Date.now, timers = globalThis } = {}) {
+  /** @param {SyncOptions} options */
+  function createSync({ target, store: storeRef, base, now = Date.now, timers = globalThis }) {
     if (!target || !base) throw new Error("A sync target and a base store are needed.");
     const getStore = () => (typeof storeRef === "function" ? storeRef() : storeRef);
     const pending = new Map();        // docId -> meta, waiting for the target
@@ -319,6 +335,7 @@
     // target's copy if it is behind. Returns { local: [stores updated here],
     // written, conflicts } or { skipped }.
     const syncing = new Set();
+    /** @param {any} meta @param {{ cache?: { files: Map<string, any>, paths(fp: string): string[] } }} [options] */
     async function syncDoc(meta, { cache } = {}) {
       if (!meta?.docId || !meta.fp) return { skipped: "no-fingerprint" };
       const result = { local: [], written: false, conflicts: 0 };
@@ -415,6 +432,7 @@
     // The library page: read every state file once, merge each into every
     // local document with the same fingerprint, write out local notes the
     // target lacks, and return what the target knows per fingerprint.
+    /** @param {{ onYield?: () => any }} [options] */
     async function syncAll({ onYield } = {}) {
       if (target.available && !(await target.available())) return { known: new Map(), conflicts: 0, docs: 0, skipped: "unavailable" };
       const cache = newCache();

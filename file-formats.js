@@ -345,7 +345,7 @@
       let index = 0;
       while (index < source.length) {
         const char = source[index];
-        let match = null;
+        let match;
         if (char === "\\" && (match = execAt(INLINE.escape, source, index))) {
           buffer += match[1];
         } else if (char === "`" && (match = execAt(INLINE.code, source, index))) {

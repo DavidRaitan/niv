@@ -201,7 +201,6 @@
     ".font-claude-response",
     "[class*='font-claude-response']"
   ];
-  const claudeSurfaceSelectors = [...claudeMessageSelectors, ...claudeContentSelectors];
   const claudeReadAloudSelector = [
     "button[aria-label*='read aloud' i]",
     "button[title*='read aloud' i]",
@@ -213,15 +212,6 @@
     try {
       return geminiSurfaceSelectors.some(selector => document.querySelector(selector));
     } catch (e) {
-      return false;
-    }
-  }
-
-  function hasClaudeSurface() {
-    if (!isClaude) return false;
-    try {
-      return claudeSurfaceSelectors.some(selector => document.querySelector(selector));
-    } catch (error) {
       return false;
     }
   }
@@ -284,16 +274,6 @@
     { label: "Hebrew", matchNames: ["carmit", "avri", "hila", "hebrew"], lang: "he-IL" },
     { label: "Monica", matchNames: ["monica"], lang: "es-ES" }
   ];
-
-  const SPANISH_COMMON_WORDS = new Set([
-    "al", "con", "de", "del", "el", "en", "es", "esta", "este", "esto", "la",
-    "las", "los", "mas", "para", "pero", "por", "se", "su", "un", "una", "y"
-  ]);
-  const SPANISH_STRONG_WORDS = new Set([
-    "buenas", "buenos", "como", "dias", "espanol", "gracias", "hola", "mundo",
-    "noches", "porque", "puede", "puedo", "que", "quiero", "tambien", "tardes",
-    "tiene", "usted", "ustedes"
-  ]);
 
   /* ================= UI ================= */
 
@@ -1178,10 +1158,6 @@
     return { start, end: text.length };
   }
 
-  function getSentenceStart(text, offset) {
-    return getSentenceRange(text, offset).start;
-  }
-
   function getWordStart(text, offset) {
     let position = Math.max(0, Math.min(offset, text.length));
     // A browser caret on the right half of a word can land just after its
@@ -1471,12 +1447,12 @@
     // marker onto the clipboard. Docs' own Copy replaces the clipboard, so
     // only copy when the user's clipboard can be saved first, and always put
     // it back (falling back to its plain text if the rich formats are refused).
-    let previous = null, before = "";
+    let previous, before;
     try {
       before = await navigator.clipboard.readText();
       previous = await navigator.clipboard.read().catch(() => null);
     } catch (_) { return ""; }
-    let copied = "";
+    let copied;
     try {
       if (!doc.execCommand("copy")) return "";
       copied = await navigator.clipboard.readText();
@@ -1486,10 +1462,9 @@
       try {
         const now = await navigator.clipboard.readText();
         if (now !== before) {
-          try {
-            if (!previous) throw new Error("no rich clipboard");
-            await navigator.clipboard.write(previous);
-          } catch (_) { await navigator.clipboard.writeText(before); }
+          // Put the rich formats back; if they are refused, the plain text.
+          if (previous) await navigator.clipboard.write(previous).catch(() => navigator.clipboard.writeText(before));
+          else await navigator.clipboard.writeText(before);
         }
       } catch (_) { /* clipboard unavailable: nothing more we can do safely */ }
     }
@@ -1523,8 +1498,8 @@
         tabId: query.get("tab") || "",
         authUser: query.get("authuser") || location.pathname.match(/\/u\/(\d+)\//)?.[1] || ""
       });
-    } catch (_) {
-      throw new Error("Niv was updated or restarted. Reload this page, then press Play again.");
+    } catch (error) {
+      throw new Error("Niv was updated or restarted. Reload this page, then press Play again.", { cause: error });
     }
     // Keep line breaks: the reader uses them for pauses and paragraph order.
     const text = String(result?.text || "");
@@ -1880,10 +1855,6 @@
       spokenToRaw.pop();
     }
     return { spoken: spokenChars.join(""), spokenToRaw };
-  }
-
-  function cleanForSpeech(text) {
-    return buildSpeechProjection(text).spoken;
   }
 
   function getBoundaryWordRange(spoken, charIndex, charLength) {
@@ -2780,15 +2751,6 @@
     hoverPressedEl = null;
   }
 
-  // Right-to-left text (e.g. Hebrew) reads from the right, so the button belongs on
-  // the right; left gutter otherwise.
-  function isRTL(el) {
-    const text = el.innerText || el.textContent || "";
-    const letters = text.match(/\p{L}/gu) || [];
-    const rtlLetters = text.match(/[֐-׿؀-ۿ܀-߿]/g) || [];
-    return rtlLetters.length >= 2 && rtlLetters.length / Math.max(letters.length, 1) >= 0.85;
-  }
-
   function isLikelyTitle(element) {
     if (!element?.matches) return true;
     return element.matches("h1, h2, h3, h4, h5, h6, [role='heading']") ||
@@ -3069,7 +3031,6 @@
 
   const aiParagraphButtons = new Map();
   let aiParagraphRefreshTimer = null;
-  let aiParagraphObserver = null;
   let activeAiParagraph = null;
   let scannedAiRoots = new WeakSet();
   let aiHoverFrame = null;
@@ -3460,7 +3421,7 @@
     window.addEventListener("pointercancel", () => {
       pressedAiButton = null; pressedAiParagraph = null; pressedAiRect = null;
     }, true);
-    aiParagraphObserver = new MutationObserver(scheduleAiParagraphRefresh);
+    const aiParagraphObserver = new MutationObserver(scheduleAiParagraphRefresh);
     aiParagraphObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     window.addEventListener("scroll", scheduleAiParagraphRefresh, true);
     window.addEventListener("resize", scheduleAiParagraphRefresh);

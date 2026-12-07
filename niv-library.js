@@ -1,3 +1,4 @@
+// @ts-check
 // Niv's library folder (v1.14): the user picks one folder on the computer
 // once; Niv lists the books and files in it, opens them in its readers,
 // copies new ones in ("Keep in my library") and is a sync target for
@@ -12,6 +13,17 @@
 // Chrome asks the user again after a restart (queryPermission on every use,
 // requestPermission only from a click). Per-device sync bases live in the
 // same database (store "sync").
+/**
+ * @typedef {object} LibraryOptions
+ * @property {IDBFactory} [indexedDB]
+ * @property {object | (() => object)} [store] NivStore, or a function giving it
+ * @property {Record<string, string> | (() => Record<string, string>)} [kinds] file extension -> kind
+ * @property {((options?: object) => Promise<FileSystemDirectoryHandle>) | null} [picker] showDirectoryPicker
+ * @property {typeof fetch | null} [fetch]
+ * @property {SubtleCrypto} [subtle]
+ * @property {() => number} [now]
+ * @property {{ setTimeout: Function, clearTimeout: Function }} [timers]
+ */
 (function (root, factory) {
   const isNode = typeof module === "object" && module.exports;
   const api = factory(isNode ? require("./niv-sync.js") : root.NivSync);
@@ -22,7 +34,7 @@
     store: () => root.NivStore,
     kinds: () => root.NivFileFormats?.EXTENSION_KINDS,
     picker: typeof root.showDirectoryPicker === "function" ? options => root.showDirectoryPicker(options) : null,
-    fetch: typeof root.fetch === "function" ? (...args) => root.fetch(...args) : null
+    fetch: typeof root.fetch === "function" ? (input, init) => root.fetch(input, init) : null
   });
 })(globalThis, function (Sync) {
   "use strict";
@@ -66,6 +78,7 @@
 
 
   // ---- The library ----
+  /** @param {LibraryOptions} [options] */
   function create({ indexedDB, store: storeRef, kinds: kindsRef, picker, fetch: fetchImpl, subtle,
     now = Date.now, timers = globalThis } = {}) {
     const getStore = () => (typeof storeRef === "function" ? storeRef() : storeRef);
@@ -185,6 +198,7 @@
     // ---- Listing ----
     // Walks the folder (and 4 levels of subfolders, skipping .niv and other
     // hidden folders), reporting readable files in batches as they are found.
+    /** @param {{ onBatch?: (files: any[]) => any, batch?: number, maxDepth?: number, signal?: AbortSignal }} [options] */
     async function scan({ onBatch, batch = 40, maxDepth = MAX_DEPTH, signal } = {}) {
       const top = await requireFolder();
       const map = kinds();
@@ -253,6 +267,7 @@
         for (let at = 0; at < bytes.byteLength; at += CHUNK) controller.enqueue(bytes.subarray(at, Math.min(at + CHUNK, bytes.byteLength)));
       }
     });
+    /** @param {{ name?: string, size?: number, file?: Blob, stream?: ReadableStream, bytes?: Uint8Array, url?: string }} [source] */
     async function keep({ name, size, file, stream, bytes, url } = {}) {
       const top = await requireFolder();
       const clean = safeFileName(name || "Untitled");

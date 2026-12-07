@@ -117,7 +117,7 @@
   // so a half-finished update never looks finished. Nothing is deleted.
   async function update(dir, { fetch: fetchImpl = globalThis.fetch, onProgress = () => {} } = {}) {
     let response;
-    try { response = await fetchImpl(ZIP_URL, { cache: "no-store" }); } catch (error) { throw new Error("offline"); }
+    try { response = await fetchImpl(ZIP_URL, { cache: "no-store" }); } catch (error) { throw new Error("offline", { cause: error }); }
     if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? "busy" : "offline");
     const files = await unzip(await response.arrayBuffer());
     if (!files.some(file => file.path === "manifest.json")) throw new Error("corrupt");

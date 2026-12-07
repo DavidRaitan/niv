@@ -55,7 +55,7 @@ const book = {
 // The rail, pill, menu, progress line, note popover and contents lists are
 // shared with the file reader (reader-book.js).
 const UI = globalThis.NivReaderBook;
-const { create, ignored, isMostlyRtl, flash } = UI;
+const { create, ignored, isMostlyRtl } = UI;
 
 function textChanged() {
   documentRoot.dataset.nivTextVersion = String(++book.textVersion);

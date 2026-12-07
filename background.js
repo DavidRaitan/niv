@@ -158,16 +158,6 @@ const VOICES = [
   { matchNames: ["monica"], lang: "es-ES" }
 ];
 
-const SPANISH_COMMON_WORDS = new Set([
-  "al", "con", "de", "del", "el", "en", "es", "esta", "este", "esto", "la",
-  "las", "los", "mas", "para", "pero", "por", "se", "su", "un", "una", "y"
-]);
-const SPANISH_STRONG_WORDS = new Set([
-  "buenas", "buenos", "como", "dias", "espanol", "gracias", "hola", "mundo",
-  "noches", "porque", "puede", "puedo", "que", "quiero", "tambien", "tardes",
-  "tiene", "usted", "ustedes"
-]);
-
 function normalize(value) {
   return (value || "")
     .toLowerCase()

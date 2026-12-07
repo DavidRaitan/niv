@@ -54,7 +54,6 @@ test("uses safe paragraph controls inside Gemini, Google AI, and Claude response
   assert.match(player, /const isClaudeHost =/);
   assert.match(player, /claudeusercontent\\\.com\|claude\\\.site\|artifacts\\\.claude\\\.ai/);
   assert.match(player, /function isClaudeArtifactDocument\(\)/);
-  assert.match(player, /hasClaudeSurface\(\)/);
   assert.match(player, /getClaudeResponseRoots/);
   assert.match(player, /claudeReadAloudSelector/);
   assert.match(player, /function shouldShowPersistentPlayer\(\)/);
@@ -93,7 +92,6 @@ test("uses speech word boundaries for follow-along highlighting with a chunk fal
 
 test("lets active playback seek to a clicked word", () => {
   const player = fs.readFileSync(path.join(root, "tts-player.js"), "utf8");
-  assert.match(player, /function getSentenceStart\(text, offset\)/);
   assert.match(player, /granularity: "sentence"/);
   assert.match(player, /function seekToClickedWord\(event\)/);
   assert.match(player, /normalizedOffsetToBoundary\(playbackRoot, caret\.node, caret\.offset, false\)/);

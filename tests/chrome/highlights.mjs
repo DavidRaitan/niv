@@ -31,7 +31,9 @@ const option = (name, fallback) => { const i = args.indexOf(`--${name}`); return
 const COUNT = Number(option("count", 2000));
 const SHOTS = args.includes("--shots");
 const timeout = Number(option("timeout", 60000));
-const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// Google Chrome where it usually is (macOS, else on the PATH), or CHROME=/path.
+const chrome = process.env.CHROME || (process.platform === "darwin"
+  ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
 
 const profile = mkdtempSync(join(tmpdir(), "niv-chrome-"));
 const browser = spawn(chrome, [

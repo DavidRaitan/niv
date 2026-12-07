@@ -1,3 +1,4 @@
+// @ts-check
 // Niv's local store: notes, Ask chats, reading spots and the reading library,
 // kept in IndexedDB on this device with no count limit (Phase 1 of the
 // next-level plan, 2026-12-07). Phase 2 syncs it to the user's own cloud.
@@ -18,6 +19,27 @@
 // project-docs/data-model.md). Equal times are broken by the writer's
 // deviceId (one per install), so every device picks the same winner.
 // Loaded by the readers, Settings and the service worker; node tests require it.
+/** @typedef {import("./types/records").BaseRecord} BaseRecord */
+/** @typedef {import("./types/records").Item} Item */
+/** @typedef {import("./types/records").HighlightsRecord} HighlightsRecord */
+/**
+ * Four calls by id; IndexedDB by default, any other backend can sit behind it.
+ * @typedef {object} StoreBackend
+ * @property {(store: string, id: string) => Promise<any>} get
+ * @property {(store: string) => Promise<any[]>} list
+ * @property {(store: string, records: any[], durability?: "strict" | "relaxed" | "default") => Promise<any>} put
+ * @property {(store: string, id: string) => Promise<any>} delete
+ */
+/**
+ * @typedef {object} StoreOptions
+ * @property {IDBFactory} [indexedDB]
+ * @property {StoreBackend} [backend] instead of IndexedDB (the tests use one in memory)
+ * @property {{ get(keys?: any): Promise<any>, set(items: object): Promise<any>, remove(keys: string | string[]): Promise<any> }} [chromeStorage]
+ *   chrome.storage.local: the device id and the 1.12 data moved in by migrate()
+ * @property {{ storage?: StorageManager }} [navigator] for navigator.storage.persist()
+ * @property {() => number} [now]
+ * @property {string} [deviceId] fixed device id (tests)
+ */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) { module.exports = api; return; }
@@ -46,6 +68,7 @@
   // Last write wins: should `incoming` replace `local`? Equal times: the
   // higher deviceId wins, so two devices always agree (no deviceId on both:
   // the local one stays).
+  /** @param {BaseRecord | Item | null | undefined} incoming @param {BaseRecord | Item | null | undefined} local */
   function wins(incoming, local) {
     if (!incoming || typeof incoming !== "object" || incoming.id == null || incoming.id === "") return false;
     if (!local) return true;
@@ -87,6 +110,12 @@
   // it keeps both texts. The same words on the same page under two ids
   // (made on two devices) become one: the older id stays, the other turns
   // into a tombstone. Commutative, and running it twice changes nothing.
+  /**
+   * @param {Item[]} [local]
+   * @param {Item[]} [remote]
+   * @param {number | null} [base]
+   * @returns {Item[]}
+   */
   function combineItems(local = [], remote = [], base) {
     const byId = new Map();
     for (const item of local) if (item?.id) byId.set(item.id, item);
@@ -127,6 +156,13 @@
   }
   // Two whole records (sync, restore): items combined, the newer record's
   // other fields, unknown fields of the older one carried along.
+  /**
+   * @param {HighlightsRecord | null | undefined} local
+   * @param {HighlightsRecord | null | undefined} remote
+   * @param {number | null} [base]
+   * @param {number} [stamp]
+   * @returns {HighlightsRecord | null | undefined}
+   */
   function combineRecords(local, remote, base, stamp) {
     if (!remote) return local;
     if (!local) return remote;
@@ -172,6 +208,7 @@
     };
   }
 
+  /** @param {StoreOptions} [options] */
   function create({ indexedDB, backend, chromeStorage, navigator, now = Date.now, deviceId } = {}) {
     const db = backend || idbBackend(indexedDB);
     // One id per install, made once (chrome.storage.local nivDeviceId).

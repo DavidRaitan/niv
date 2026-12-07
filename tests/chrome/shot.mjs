@@ -16,7 +16,7 @@
 //   --contrast more      prefers-contrast; --reduced-transparency for that preference
 //   --width/--height     viewport (default 1280 x 900), --dpr (default 2), --wait ms (default 800)
 //
-// Needs Google Chrome in /Applications (or CHROME=/path/to/chrome). Like open.mjs,
+// Needs Google Chrome (or CHROME=/path/to/chrome). Like open.mjs,
 // the extension is loaded over the DevTools pipe with Extensions.loadUnpacked.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -41,7 +41,9 @@ if (!target || !shot) {
   process.exit(2);
 }
 const width = Number(option("width", 1280)), height = Number(option("height", 900)), dpr = Number(option("dpr", 2));
-const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// Google Chrome where it usually is (macOS, else on the PATH), or CHROME=/path.
+const chrome = process.env.CHROME || (process.platform === "darwin"
+  ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
 
 // Sample sites: plain article pages with their own light or dark colors.
 const SAMPLE = dark => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sample ${dark ? "dark" : "light"} site</title>

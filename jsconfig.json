@@ -1,0 +1,19 @@
+{
+  // npm run typecheck. Plain JavaScript checked by TypeScript (no build step):
+  // every extension script is read, but only files that start with
+  // `// @ts-check` are checked (checkJs is off). Record shapes are in
+  // types/records.d.ts (see project-docs/data-model.md).
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "preserve",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["*.js", "sites/*.js", "types/**/*.d.ts"],
+  "exclude": ["node_modules", "vendor", "tests", "worker"]
+}
