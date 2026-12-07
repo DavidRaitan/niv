@@ -141,7 +141,7 @@ test("a chosen color reaches the player, the highlight and the ▶", () => {
 });
 
 test("every Niv page loads accent.js and keeps today's colors as the fallback", () => {
-  for (const page of ["popup.html", "options.html", "update.html", "pdf-viewer.html", "file-viewer.html"]) {
+  for (const page of ["popup.html", "options.html", "update.html", "pdf-viewer.html", "file-viewer.html", "library.html"]) {
     const html = read(page);
     assert.ok(html.indexOf('<script src="accent.js">') > 0, page);
     assert.ok(html.indexOf('<script src="accent.js">') < html.indexOf("</head>"), `${page}: in <head>, before the page paints`);

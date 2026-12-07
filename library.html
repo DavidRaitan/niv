@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-niv-library-state="loading">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your library — Niv</title>
+  <link rel="icon" href="icons/icon32.png" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="icons/icon32-dark.png" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="library.css">
+  <script src="accent.js"></script>
+</head>
+<body>
+  <main class="settings library">
+    <header class="lib-head">
+      <div class="lib-title">
+        <h1>Your library</h1>
+        <p class="hint" id="lib-folder"></p>
+      </div>
+      <div class="lib-actions" id="lib-actions" hidden>
+        <button type="button" class="pill primary" id="lib-add">Add files…</button>
+        <input type="file" id="lib-add-input" multiple hidden>
+        <button type="button" class="link" id="lib-change">Change folder</button>
+        <button type="button" class="link" id="lib-forget">Stop using this folder</button>
+      </div>
+    </header>
+
+    <section class="lib-card" id="lib-empty" hidden>
+      <h2>Choose a folder for your books</h2>
+      <p>Niv lists the books and files in it, opens them in its reader, and keeps your notes, Ask chats and reading places next to them in a hidden <code>.niv</code> folder. Nothing is uploaded and nothing costs money.</p>
+      <p class="hint">Tip: choose a folder inside Google Drive, iCloud Drive or Dropbox and your notes follow you to your other computers through that app.</p>
+      <button type="button" class="pill primary" id="lib-choose">Choose a folder…</button>
+      <p class="hint" id="lib-unsupported" hidden>This browser can’t open folders. Use Chrome on a computer.</p>
+    </section>
+
+    <section class="lib-card" id="lib-allow" hidden>
+      <h2>Niv needs your OK to open <span id="lib-allow-name">your library folder</span></h2>
+      <p class="hint">Chrome asks again after a restart. Your notes are safe meanwhile.</p>
+      <button type="button" class="pill primary" id="lib-allow-button">Allow Niv to open your library folder</button>
+    </section>
+
+    <div class="lib-tools" id="lib-tools" hidden>
+      <input type="search" id="lib-search" placeholder="Search your library" aria-label="Search your library" autocomplete="off">
+      <div class="seg" role="radiogroup" aria-label="Sort">
+        <button type="button" role="radio" data-sort="recent" aria-checked="true">Recent</button>
+        <button type="button" role="radio" data-sort="name" aria-checked="false">Name</button>
+      </div>
+    </div>
+    <p class="footnote lib-status" id="lib-status" role="status"></p>
+    <div class="group lib-list" id="lib-list" role="list" hidden></div>
+  </main>
+  <script src="file-formats.js"></script>
+  <script src="niv-store.js"></script>
+  <script src="niv-sync.js"></script>
+  <script src="niv-library.js"></script>
+  <script src="library.js"></script>
+</body>
+</html>

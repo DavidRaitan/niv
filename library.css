@@ -1,0 +1,48 @@
+/* Niv's library page: the settings page's grouped list (options.css), wider. */
+.library { max-width: 760px; }
+.lib-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.lib-title h1 { margin: 0; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; }
+.lib-title p { margin: 4px 0 0; }
+.lib-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.lib-actions[hidden], .lib-tools[hidden], .lib-card[hidden], .lib-list[hidden] { display: none; }
+
+.pill { height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card);
+  color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer; transition: transform 100ms ease-out; }
+.pill.primary { border-color: transparent; background: var(--niv-accent, var(--accent)); color: var(--niv-on-accent, #fff); }
+.pill:active { transform: scale(.97); }
+.pill:disabled { opacity: .55; cursor: default; }
+
+.lib-card { padding: 20px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.lib-card h2 { margin: 0 0 8px; color: var(--ink); font-size: 17px; font-weight: 600; letter-spacing: -.01em; text-transform: none; }
+.lib-card p { margin: 0 0 12px; max-width: 60ch; }
+.lib-card code { padding: 1px 5px; border-radius: 5px; background: var(--field); font-size: 12.5px; }
+
+.lib-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.lib-tools input[type="search"] { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 9px;
+  background: var(--field); color: var(--ink); font: inherit; }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--field); }
+.seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--muted);
+  font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.seg button[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.lib-status { min-height: 18px; margin: 0 4px 8px; }
+
+/* Rows: one link each; off-screen rows skip layout and paint. */
+.lib-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 58px; padding: 9px 16px; color: inherit; text-decoration: none;
+  content-visibility: auto; contain-intrinsic-size: auto 58px; }
+.lib-row + .lib-row { box-shadow: inset 0 1px 0 var(--line); }
+.lib-row:hover { background: var(--field); }
+.lib-row:focus-visible { outline-offset: -2px; }
+.lib-kind { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: var(--field);
+  color: var(--muted); font: 600 10px/1 ui-monospace, "SF Mono", Menlo, monospace; text-transform: uppercase; }
+.lib-main { display: grid; gap: 3px; min-width: 0; }
+.lib-name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.lib-meta { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.lib-side { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.lib-progress { width: 56px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.lib-progress > span { display: block; height: 100%; border-radius: 2px; background: var(--niv-accent, var(--accent)); }
+.lib-progress[hidden], .lib-note[hidden] { display: none; }
+.lib-note { width: 8px; height: 8px; border-radius: 50%; background: var(--niv-accent, var(--accent)); }
+.lib-none { padding: 16px; color: var(--muted); }
+@media (max-width: 560px) { .lib-progress { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pill { transition: none; } }

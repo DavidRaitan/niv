@@ -168,6 +168,38 @@
       <p class="footnote"><span class="saved" id="notes-state"></span> Niv keeps notes for every book on this computer, with no limit.</p>
     </section>
 
+    <section aria-labelledby="library-title">
+      <h2 id="library-title">Library folder</h2>
+      <div class="group">
+        <div class="row">
+          <span class="text">
+            <span class="name" id="library-name">No folder chosen</span>
+            <span class="hint" id="library-hint">Choose a folder for your books. Niv lists them, opens them, and keeps your notes, Ask chats and reading places next to them in a hidden .niv folder.</span>
+          </span>
+          <button type="button" class="link" id="library-choose">Choose folder</button>
+        </div>
+        <div class="row" id="library-allow-row" hidden>
+          <span class="text">
+            <span class="name">Niv needs your OK</span>
+            <span class="hint">Chrome asks again after a restart. Your notes are safe meanwhile.</span>
+          </span>
+          <button type="button" class="link" id="library-allow">Allow Niv to open your library folder</button>
+        </div>
+        <div class="row" id="library-open-row" hidden>
+          <span class="text"><span class="name">Open your library</span></span>
+          <button type="button" class="link" id="library-open">Open</button>
+        </div>
+        <div class="row" id="library-forget-row" hidden>
+          <span class="text">
+            <span class="name">Stop using this folder</span>
+            <span class="hint">Niv forgets the folder. Nothing in it is deleted.</span>
+          </span>
+          <button type="button" class="link" id="library-forget">Stop</button>
+        </div>
+      </div>
+      <p class="footnote">Tip: a folder inside Google Drive, iCloud Drive or Dropbox carries your notes to your other computers. Nothing is uploaded by Niv and nothing costs money.</p>
+    </section>
+
     <section aria-labelledby="keys-title">
       <h2 id="keys-title">Keyboard shortcuts</h2>
       <div class="group">
@@ -179,6 +211,9 @@
     </section>
   </main>
   <script src="niv-store.js"></script>
+  <script src="niv-sync.js"></script>
+  <script src="niv-library.js"></script>
   <script src="options.js"></script>
+  <script src="options-library.js"></script>
 </body>
 </html>

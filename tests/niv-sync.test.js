@@ -332,3 +332,17 @@ test("syncAll merges every state file into matching documents and reports what t
   assert.equal((await b.store.get("notes", "B1")).html, "<p>note from A</p>");
   assert.equal((await b.store.get("positions", "B1|niv-folder")).offset, 750);
 });
+
+test("a title that is only the file name gives a readable note without the extension", async () => {
+  const target = Sync.memoryTarget();
+  const a = device(target);
+  await a.store.put("notes", { id: "f", docId: "f", html: "<p>file note</p>", text: "file note" });
+  await a.sync.syncDoc(metaFor("f", { title: "Made-up Shore.md", file: "Made-up Shore.md" }));
+  assert.match(target.files.get("notes/Made-up Shore.md"), /file note/);
+  assert.equal(target.files.has("notes/Made-up Shore.md.md"), false);
+  // A real title (a web page, say) is kept whole.
+  const other = "f1-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  await a.store.put("notes", { id: "w", docId: "w", html: "<p>web note</p>", text: "web note" });
+  await a.sync.syncDoc(metaFor("w", { fp: other, title: "Version 2.0 notes", file: "" }));
+  assert.match(target.files.get("notes/Version 2.0 notes.md"), /web note/);
+});

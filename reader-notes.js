@@ -29,10 +29,13 @@
   panel.setAttribute("aria-label", "Notes");
   panel.innerHTML = `
     <div class="notes-resize" role="separator" aria-orientation="vertical" aria-label="Drag to resize the sidebar" title="Drag to resize · double-click for wide" tabindex="0"></div>
-    <div class="notes-head" role="tablist">
-      <button type="button" role="tab" class="side-tab" data-tab="notes" aria-selected="true">Notes</button>
-      <button type="button" role="tab" class="side-tab" data-tab="ask" aria-selected="false">Ask</button>
-      <button type="button" role="tab" class="side-tab" data-tab="audio" aria-selected="false">Audiobook</button>
+    <div class="notes-head">
+      <div class="side-tabs" role="tablist">
+        <button type="button" role="tab" class="side-tab" data-tab="notes" aria-selected="true">Notes</button>
+        <button type="button" role="tab" class="side-tab" data-tab="ask" aria-selected="false">Ask</button>
+        <button type="button" role="tab" class="side-tab" data-tab="audio" aria-selected="false">Audiobook</button>
+      </div>
+      <a class="side-library" href="library.html" title="Your library: every book in your library folder">Library</a>
     </div>
     <section class="side-pane" data-pane="notes">
       <div class="fmt">
@@ -1012,10 +1015,24 @@
     const id = documentKey();
     if (!root || id === carded || document.documentElement.dataset.nivDocumentState !== "ready") return;
     carded = id;
+    const source = globalThis.NivReaderSource || {};
     store.recordOpen({
       id, title: store.titleFromDocId(id), kind: root.dataset.nivDocumentKind, url: root.dataset.nivDocumentUrl,
-      size: Number(root.dataset.nivDocumentSize) || undefined, fingerprint: root.dataset.nivDocumentKey
+      size: Number(root.dataset.nivDocumentSize) || undefined, fingerprint: root.dataset.nivDocumentKey,
+      // Library sync (niv-sync.js): the content fingerprint, the path in
+      // the library folder and the file's own name.
+      fp: document.documentElement.dataset.nivContentFp, lib: source.lib, file: source.name
     }).catch(() => {});
+  });
+  // Notes or a chat came in from another device (reader-library.js): show
+  // them, unless the user is in the middle of typing (their save merges next).
+  document.addEventListener("niv:library-merged", event => {
+    const stores = event.detail?.stores || [];
+    // Reload unless the user has typed something not yet saved (focus alone
+    // is not typing: the sidebar focuses the note when it opens).
+    const unsaved = saveTimer || (loadedKey && cleanCopy().innerHTML !== savedHtml);
+    if (stores.includes("notes") && !unsaved) load().catch(() => {});
+    if (stores.includes("chats") && askKey) { askKey = ""; loadAsk().catch(() => {}); }
   });
   chrome.storage.local.get(OPEN_KEY).then(value => { if (value[OPEN_KEY]) show(true, false); }).catch(() => {});
 })();

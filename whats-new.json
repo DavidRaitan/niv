@@ -15,5 +15,6 @@
   "1.12.2": "Books read better: right-to-left text and notes, page numbers, contents groups and the two-page view keep your place.",
   "1.12.3": "The player and Niv's panel now have a proper dark look when your Mac is in dark mode.",
   "1.12.4": "Scanned books show each page once, the page counter says what it counts, and saving the same quote twice no longer makes a copy.",
-  "1.13": "Your notes are now kept for every book, with no limit, and you can back them up in Settings."
+  "1.13": "Your notes are now kept for every book, with no limit, and you can back them up in Settings.",
+  "1.14": "Choose a library folder: Niv lists your books from it, keeps new ones there with one click, and saves your notes in it so they follow you to your other computers."
 }

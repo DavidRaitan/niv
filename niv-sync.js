@@ -239,7 +239,11 @@
 
     async function readableName(meta, state) {
       if (state?.readable) return state.readable;
-      const safe = safeName(meta.title || meta.file);
+      // A title that is only the file name loses its extension ("Garden.md"
+      // gives notes/Garden.md, not Garden.md.md).
+      const named = meta.title && meta.title !== meta.file ? meta.title
+        : String(meta.file || meta.title || "").replace(/\.[A-Za-z0-9]{1,10}$/, "");
+      const safe = safeName(named || meta.title || meta.file);
       const plain = `${READABLE_DIR}${safe}.md`;
       const taken = await target.list(`${READABLE_DIR}${safe}`).catch(error => { if (isBlocked(error)) throw error; return []; });
       return taken.includes(plain) ? `${READABLE_DIR}${safe} ~${meta.fp.replace(/^f\d+-/, "").slice(0, 6)}.md` : plain;
