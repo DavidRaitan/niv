@@ -16,6 +16,12 @@ updated: 2026-12-07
 - **Apple design on every new feature and screen:** fluid interruptible motion, materials, Dynamic Type, Reduce Motion, light and dark.
 - **A real reader, not a "TTS player":** the phone shows the book as a page with the spoken sentence lit (read-while-listening). Audiobook mode plays by chapter from the contents.
 
+- **Platforms (David, 2026-12-07): Niv is a product competing with Speechify, not only a Chrome extension.** "It's going to be more than a Chrome extension, but also a Chrome extension." Proposed shape (one shared core, see roadmap.md):
+  - **Web app (the hub, installable PWA)** at Niv's own domain, working in any browser on Mac, Windows, Chromebook and Android. It holds the library, the book reader (PDF, EPUB, DOCX…), listening, highlights, review cards and settings. Sign in with Google/Apple happens here, using a normal web OAuth client, so no fixed extension ID is needed for it. Data stays local-first in the browser and syncs through the user's own Drive or iCloud.
+  - **Chrome extension ("Niv on every page"):** reads any website, Google Docs and AI answers aloud; opens PDFs and files from the web in the Niv reader (it can fetch files a web page can't, because of CORS); saves highlights from any page into the same library. Distributed through the Chrome Web Store, the only way normal users can install an extension. Later also Edge, Firefox and Safari.
+  - **Native Apple apps (iPhone, iPad, Mac, Watch):** the same reader in a native shell, plus widgets, Live Activity, CarPlay, Siri, Pencil and Handoff.
+  - Limit to remember: a plain web page cannot use the free Edge natural voices (they need headers only an extension or native app can send). The web app uses device voices, or the Edge voices when the extension is installed; Plus voices come from the paid TTS API.
+
 ## Highlights and memory (core, free)
 - **Highlighting looks and feels good:** a few colours and a smooth mark. Each highlight is saved in the book and in a global Highlights page.
 - **Global Highlights page,** organised however the user likes:

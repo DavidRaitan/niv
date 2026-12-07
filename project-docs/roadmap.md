@@ -15,6 +15,7 @@ updated: 2026-12-07
 - **Paid features never put books or notes on a server.** The only server data is an account-to-entitlement row.
 
 ## Target architecture
+- Shells: web app / PWA (the hub), Chrome extension, Apple apps. All use core/. The readers (pdf-viewer, file-viewer, library, highlights) are already plain pages: with the platform adapter seam (step 5) they run at the web domain too. Proposed order change (awaiting David): web app before the Store listing; Google sign-in on the web app first.
 - **One repo, three layers.**
   - `core/`: ESM, `@ts-check`, no `chrome.*`. Holds parsing, the Book JSON model, speech-plan (text to utterances with offsets, taken out of tts-player.js), the store, the sync engine with protocol fixtures, scheduling, and the AI client.
   - `platform/{chrome,safari}`: adapters for speech, storage, clipboard, identity and files. Firefox and Edge reuse chrome with a launchWebAuthFlow identity adapter.
