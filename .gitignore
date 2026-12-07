@@ -4,3 +4,6 @@ node_modules/
 
 # Screenshots from tests/chrome/open.mjs
 tests/chrome/out/
+
+# Chrome makes this when it loads the extension
+_metadata/

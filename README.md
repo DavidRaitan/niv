@@ -53,3 +53,14 @@ Chrome does not let extensions run inside its own Gemini panel (the **Ask Gemini
 3. Press the shortcut again to stop. Copying another answer and pressing it reads the new one.
 
 If nothing happens, open `chrome://extensions/shortcuts` and check that **Read copied text with Niv** has a shortcut. If it only fails while you are typing in the Gemini panel, set the shortcut there to **Global**. Gemini on gemini.google.com in a normal tab gets Niv's ▶ buttons as usual.
+
+## Develop
+
+Niv has no build step: Chrome loads this folder as it is. The tools below are for development only and are never loaded by Chrome.
+
+- `npm ci` once (Node 22), then `npm run check` runs the linter, the typecheck and the unit tests.
+- `npm run test:chrome` opens Niv in a headless Google Chrome with made-up books and checks the readers, the library folder and highlights (set `CHROME=/path/to/chrome` if Chrome is somewhere else).
+
+## Licence
+
+Niv is open source under the [Apache License 2.0](LICENSE). The name "Niv" and the Niv icon are trademarks of David Raitan and are not covered by that licence (see [NOTICE](NOTICE)). PDF.js in `vendor/pdfjs/` keeps its own licence.

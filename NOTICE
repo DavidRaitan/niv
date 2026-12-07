@@ -1,0 +1,10 @@
+Niv
+Copyright 2026 David Raitan
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+"Niv" and the Niv icon (the images in icons/) are trademarks of David Raitan.
+They are not licensed under the Apache License, Version 2.0 (see its section 6).
+
+Third-party code keeps its own licence: vendor/pdfjs/ (PDF.js, see
+vendor/pdfjs/LICENSE).
