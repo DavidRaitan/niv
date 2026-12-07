@@ -22,7 +22,25 @@
 
   const params = new URLSearchParams(location.search);
   let originalUrl = params.get("url") || "";
+  // ?lib=<path inside the library folder>: read through the stored folder handle.
+  let libPath = params.get("lib") || "";
   let currentKind = "";
+  const allowLibraryButton = document.getElementById("allow-library");
+
+  // What "Keep in my library" copies (reader-library.js): a picked File, a
+  // web or file:// address, or a file already in the library folder.
+  function noteSource(source) {
+    globalThis.NivReaderSource = source;
+  }
+  // The same content gets the same fingerprint on every computer (size +
+  // first and last 64 KB), so notes in the library folder find their book.
+  async function markFingerprint(bytes) {
+    delete document.documentElement.dataset.nivContentFp;
+    try {
+      const fp = await globalThis.NivLibrary?.fingerprint(bytes);
+      if (fp) document.documentElement.dataset.nivContentFp = fp;
+    } catch {}
+  }
 
   const KIND_LABELS = {
     text: "Text", markdown: "Markdown", csv: "CSV", tsv: "TSV", json: "JSON", log: "Log",
@@ -674,7 +692,7 @@
   // is shown, when the page is idle, so the library can open it again.
   function keepLocalFile(bytes, contentType) {
     const store = globalThis.NivStore;
-    if (!store || (originalUrl && !originalUrl.startsWith("file:"))) return;
+    if (!store || libPath || (originalUrl && !originalUrl.startsWith("file:"))) return;
     const id = store.docIdFor(location, document.title);
     const run = () => store.keepFile(id, new Blob([bytes], { type: contentType || "" }), contentType).catch(() => {});
     globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 5000 }) : setTimeout(run, 500);
@@ -693,6 +711,7 @@
     emptyElement.hidden = true;
     setTitle(name);
     statusElement.textContent = "Preparing text…";
+    await markFingerprint(bytes);
     if (FB.BOOK_KINDS.has(kind)) {
       const book = await parseBook(bytes, kind, contentType);
       if (!book.blocks.length) throw new Error("No readable text was found in this file.");
@@ -722,7 +741,14 @@
     statusElement.textContent = "Could not open this file";
     const fileAccess = error?.code === "file-access" || (error?.code === "file-read" && originalUrl.startsWith("file:"));
     settingsButton.hidden = !fileAccess;
-    if (fileAccess) {
+    allowLibraryButton.hidden = error?.code !== "permission";
+    if (error?.code === "permission") {
+      errorTitleElement.textContent = "Niv needs your OK to open your library folder.";
+      errorDetailElement.textContent = "Chrome asks again after a restart. Click the button below, then choose Allow.";
+    } else if (error?.code === "missing" || error?.code === "no-folder" || error?.code === "bad-path") {
+      errorTitleElement.textContent = error.code === "no-folder" ? "No library folder is chosen." : "This file is not in your library folder any more.";
+      errorDetailElement.textContent = "Open your library to see what is there, or choose the file below.";
+    } else if (fileAccess) {
       errorTitleElement.textContent = "Niv needs permission to open files on your computer.";
       errorDetailElement.textContent = "Open Niv’s extension settings, turn on ‘Allow access to file URLs’, then reopen the file. Or choose the file below to read it once.";
     } else if (error?.code === "web-page") {
@@ -754,6 +780,8 @@
       return;
     }
     originalUrl = "";
+    libPath = "";
+    noteSource({ name: file.name, size: file.size, file });
     nativeViewerButton.hidden = true;
     history.replaceState(null, "", location.pathname);
     setDocumentState("loading");
@@ -764,7 +792,28 @@
     }
   }
 
+  async function loadFromLibrary() {
+    const name = libPath.split("/").pop() || "File";
+    setTitle(name);
+    try {
+      const library = globalThis.NivLibrary;
+      if (!library) throw new Error("Niv's library could not start.");
+      const file = await library.openFile(libPath);
+      const kind = kindForPickedFile(file);
+      if (kind === "pdf") {
+        location.replace(`pdf-viewer.html?lib=${encodeURIComponent(libPath)}`);
+        return;
+      }
+      if (!F.isViewerKind(kind)) throw new Error(`Niv cannot read “${file.name}”.`);
+      noteSource({ name: file.name, size: file.size, lib: libPath });
+      await renderBytes(new Uint8Array(await file.arrayBuffer()), kind, file.type, file.name);
+    } catch (error) {
+      showError(error);
+    }
+  }
+
   async function loadFromUrl() {
+    if (libPath) return loadFromLibrary();
     if (!originalUrl) {
       setTitle("Niv Reader");
       statusElement.textContent = "No file open";
@@ -774,6 +823,7 @@
     }
     const name = F.fileName(originalUrl, "File");
     setTitle(name);
+    noteSource({ name, url: originalUrl });
     nativeViewerButton.hidden = false;
     try {
       const { bytes, contentType } = await F.loadUrlBytes(originalUrl);
@@ -796,6 +846,11 @@
   fileInput.addEventListener("change", () => {
     openPickedFile(fileInput.files?.[0]);
     fileInput.value = "";
+  });
+
+  allowLibraryButton.addEventListener("click", async () => {
+    const answer = await globalThis.NivLibrary?.allow().catch(() => null);
+    if (answer?.state === "ready") location.reload();
   });
 
   settingsButton.addEventListener("click", () => {

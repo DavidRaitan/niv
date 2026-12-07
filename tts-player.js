@@ -2501,7 +2501,11 @@
     if (!key || !store) return resumeWrites;
     resumeWrites = resumeWrites.then(() => offset === null
       ? store.remove("positions", key)
-      : store.put("positions", { id: key, docId: store.docIdFor(location, document.title), offset })
+      : store.put("positions", {
+        id: key, docId: store.docIdFor(location, document.title), offset,
+        // The whole text's length, so the library page can show progress.
+        length: playbackSourceStart + playbackSourceText.length
+      })
     ).catch(() => {});
     return resumeWrites;
   }
@@ -2510,7 +2514,10 @@
     const store = globalThis.NivStore;
     if (!key || !store) return null;
     await store.ready();
-    return store.get("positions", key);
+    // A spot that came from the library folder (another computer) is kept
+    // under "<doc>|niv-folder" until this computer has its own.
+    return (await store.get("positions", key))
+      || store.get("positions", `${store.docIdFor(location, document.title)}|niv-folder`);
   }
 
   function rememberReadingSpot(force = false) {

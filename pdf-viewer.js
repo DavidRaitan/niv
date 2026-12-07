@@ -1134,7 +1134,7 @@ downloadButton.addEventListener("click", () => {
   downloadUrl = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
   const link = document.createElement("a");
   link.href = downloadUrl;
-  link.download = decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "document.pdf");
+  link.download = libName || decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "document.pdf");
   link.click();
 });
 
@@ -1152,15 +1152,39 @@ function keepLocalFile(bytes) {
   globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 5000 }) : setTimeout(run, 500);
 }
 
+// ?lib=<path inside the library folder>: the PDF is read through the
+// library folder handle (niv-library.js) instead of a web or file:// address.
+const libPath = new URLSearchParams(location.search).get("lib") || "";
+let libName = "";
+const allowLibraryButton = document.getElementById("allow-library");
+allowLibraryButton.addEventListener("click", async () => {
+  const answer = await globalThis.NivLibrary?.allow().catch(() => null);
+  if (answer?.state === "ready") location.reload();
+});
+
 async function loadPdf() {
   try {
     originalUrl = new URLSearchParams(location.search).get("url") || "";
-    if (!originalUrl) throw new Error("No PDF source was provided.");
-
-    // Shared loader (file-formats.js): fetch() for web PDFs, XHR for file://.
-    // pdf.js takes ownership of the bytes it gets, so it reads a copy.
-    pdfBytes = (await globalThis.NivFileFormats.loadUrlBytes(originalUrl)).bytes;
+    if (libPath) {
+      const library = globalThis.NivLibrary;
+      if (!library) throw new Error("Niv's library could not start.");
+      const file = await library.openFile(libPath);
+      libName = file.name;
+      pdfBytes = new Uint8Array(await file.arrayBuffer());
+      nativeViewerButton.hidden = true;
+      globalThis.NivReaderSource = { name: file.name, size: file.size, lib: libPath };
+    } else {
+      if (!originalUrl) throw new Error("No PDF source was provided.");
+      // Shared loader (file-formats.js): fetch() for web PDFs, XHR for file://.
+      // pdf.js takes ownership of the bytes it gets, so it reads a copy.
+      pdfBytes = (await globalThis.NivFileFormats.loadUrlBytes(originalUrl)).bytes;
+      globalThis.NivReaderSource = { name: decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "document.pdf"), url: originalUrl };
+    }
     downloadButton.disabled = false;
+    // Same content, same fingerprint on every computer: notes in the
+    // library folder find their book (niv-library.js).
+    const contentFp = await globalThis.NivLibrary?.fingerprint(pdfBytes).catch(() => "");
+    if (contentFp) document.documentElement.dataset.nivContentFp = contentFp;
 
     const loadingTask = pdfjs.getDocument({
       data: pdfBytes.slice(),
@@ -1173,10 +1197,10 @@ async function loadPdf() {
     if (pdf.fingerprints?.[0]) documentRoot.dataset.nivDocumentKey = pdf.fingerprints[0];
     documentRoot.dataset.nivDocumentKind = "pdf";
     documentRoot.dataset.nivDocumentSize = String(pdfBytes.length);
-    documentRoot.dataset.nivDocumentUrl = originalUrl;
+    if (originalUrl) documentRoot.dataset.nivDocumentUrl = originalUrl;
     const metadata = await pdf.getMetadata().catch(() => null);
     const metadataTitle = normalizeFragment(metadata?.info?.Title || "");
-    const urlTitle = decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "");
+    const urlTitle = libName ? libName.replace(/\.pdf$/i, "") : decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "");
     const title = metadataTitle || urlTitle || "PDF document";
     titleElement.textContent = title;
     document.title = `${title} — Niv PDF Reader`;
@@ -1198,9 +1222,15 @@ async function loadPdf() {
   } catch (error) {
     console.error("Niv PDF reader failed:", error);
     statusElement.textContent = "Can’t read this PDF";
-    errorDetailElement.textContent = originalUrl.startsWith("file:")
-      ? "For a file on your computer, turn on “Allow access to file URLs” in Niv’s details in chrome://extensions, then open it again."
-      : "It may be a scanned image or need a sign-in.";
+    allowLibraryButton.hidden = error?.code !== "permission";
+    document.getElementById("pdf-error-open").hidden = Boolean(libPath);
+    errorDetailElement.textContent = error?.code === "permission"
+      ? "Niv needs your OK to open your library folder. Click the button below, then choose Allow."
+      : error?.code === "missing" || error?.code === "no-folder" || error?.code === "bad-path"
+        ? "This file is not in your library folder any more."
+        : originalUrl.startsWith("file:")
+          ? "For a file on your computer, turn on “Allow access to file URLs” in Niv’s details in chrome://extensions, then open it again."
+          : "It may be a scanned image or need a sign-in.";
     errorElement.hidden = false;
     pill.hidden = true;
     setDocumentState("error");

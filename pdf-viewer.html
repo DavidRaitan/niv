@@ -24,6 +24,7 @@
     <div id="pdf-error" class="pdf-error" data-niv-ignore hidden>
       <strong>Niv can’t read this PDF</strong>
       <span id="pdf-error-detail">It may be a scanned image or need a sign-in.</span>
+      <button type="button" id="allow-library" class="pdf-error-action" hidden>Allow Niv to open your library folder</button>
       <button type="button" id="pdf-error-open" class="pdf-error-action">Open in Chrome’s Viewer</button>
     </div>
     <script src="file-formats.js"></script>
@@ -32,11 +33,14 @@
     <script src="reader-book.js"></script>
     <script type="module" src="pdf-viewer.js"></script>
     <script src="niv-store.js"></script>
+    <script src="niv-sync.js"></script>
+    <script src="niv-library.js"></script>
     <script src="language-utils.js"></script>
     <script src="reading-geometry.js"></script>
     <script src="follow-controller.js"></script>
     <script src="tts-player.js"></script>
     <script src="reader-notes.js"></script>
+    <script src="reader-library.js"></script>
     <script src="reader-search.js"></script>
     <script src="edge-voice.js"></script>
     <script src="audiobook.js"></script>
