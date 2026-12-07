@@ -96,7 +96,7 @@
   const area = panel.querySelector(".notes-text");
   // The words still being heard while dictating sit in the note as a soft span;
   // they are never saved or counted.
-  const cleanCopy = () => { const copy = area.cloneNode(true); copy.querySelectorAll(".dictation-interim").forEach(node => node.remove()); return copy; };
+  const cleanCopy = () => { const copy = area.cloneNode(true); copy.querySelectorAll(".dictation-interim").forEach(node => node.remove()); copy.querySelectorAll(".quote-flash").forEach(node => { node.classList.remove("quote-flash"); if (!node.classList.length) node.removeAttribute("class"); }); return copy; };
   const noteText = () => {
     if (!area.querySelector(".dictation-interim")) return area.innerText.replace(/\n{3,}/g, "\n\n");
     const copy = cleanCopy();
@@ -829,7 +829,52 @@
   window.addEventListener("scroll", () => { if (!selectPop.hidden) hideSelectPop(); }, { passive: true });
   selectPop.addEventListener("pointerdown", event => event.preventDefault());
 
+  // The quote already in the notes with these words from this page, if any.
+  // Its text is the blockquote without the page tag (the user may have edited
+  // it; then it is a different quote).
+  const quoteKey = globalThis.NivReaderBook?.quoteKey || ((text, page) => `${page || ""}|${String(text).replace(/\s+/g, " ").trim()}`);
+  function savedQuote(text, page) {
+    const want = quoteKey(text, page);
+    for (const source of area.querySelectorAll("blockquote > .note-src")) {
+      const quote = source.parentElement;
+      const words = [...quote.childNodes].filter(node => node !== source).map(node => node.textContent).join("");
+      if (quoteKey(words, source.dataset.page || "") === want) return quote;
+    }
+    return null;
+  }
+  let flashTimer = 0;
+  function flashQuote(quote, comment) {
+    getSelection()?.removeAllRanges();
+    if (comment || isOpen()) {
+      selectTab("notes");
+      show(true);
+      quote.scrollIntoView({ block: "nearest" });
+    }
+    area.querySelectorAll(".quote-flash").forEach(node => node.classList.remove("quote-flash"));
+    void quote.offsetWidth;
+    quote.classList.add("quote-flash");
+    toggle.classList.add("quote-saved");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { quote.classList.remove("quote-flash"); toggle.classList.remove("quote-saved"); }, 1400);
+    if (comment) {
+      // Write under the quote that is already there.
+      let after = quote.nextElementSibling;
+      if (!after || !after.matches("p")) {
+        after = document.createElement("p");
+        after.append(document.createElement("br"));
+        quote.after(after);
+      }
+      const caret = document.createRange();
+      caret.selectNodeContents(after);
+      caret.collapse(false);
+      area.focus({ preventScroll: true });
+      getSelection().removeAllRanges();
+      getSelection().addRange(caret);
+    }
+  }
   function addQuote({ text, page, label }, comment) {
+    const existing = savedQuote(text, page);
+    if (existing) { flashQuote(existing, comment); return; }
     const quote = document.createElement("blockquote");
     quote.textContent = `${text} `;
     const source = document.createElement("span");

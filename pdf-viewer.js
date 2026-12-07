@@ -48,6 +48,7 @@ const book = {
   wasContents: false,
   lastParagraph: null,
   pendingJump: -1,
+  ocr: { words: 0, odd: 0 }, // odd-looking words in the book's text so far (Book.ocrNoise)
   done: false
 };
 
@@ -146,6 +147,12 @@ function renderPage(index, furniture) {
   book.sections[index] = section;
 
   const kind = Book.pageKind(kept, page, book.body);
+  if (kind !== "blank") {
+    // Kept to judge a scan's OCR (addFigures): show its text or its picture.
+    section.nivOcr = Book.ocrNoise(kept.map(line => line.text).join("\n"));
+    book.ocr.words += section.nivOcr.words;
+    book.ocr.odd += section.nivOcr.odd;
+  }
   const total = book.pdf?.numPages || book.pages.length;
   const contents = kind !== "blank" && Book.isContentsPage(kept, book.wasContents, total);
   // Copyright pages and the like: front matter (or an ebook's last pages).
@@ -371,6 +378,11 @@ function noteId(pageIndex, label) {
 
 /* ---------- Figures ---------- */
 
+// The pictures a page paints, as boxes in page units, each with the place it
+// is painted in the drawing order (`op`). Also notes where text is painted
+// so a scan can be told apart: its OCR text is invisible (render mode 3 or 7)
+// or painted first and covered by the page picture. `lastVisibleText` is the
+// last visible text drawing (-1 if none), `textOps` counts all text drawings.
 function imageBoxes(operators) {
   const OPS = pdfjs.OPS;
   const multiply = (m, n) => [
@@ -379,22 +391,29 @@ function imageBoxes(operators) {
     m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
   ];
   const images = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat].filter(Boolean));
+  const texts = new Set([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText].filter(Boolean));
   const boxes = [];
   const stack = [];
-  let matrix = [1, 0, 0, 1, 0, 0];
+  let matrix = [1, 0, 0, 1, 0, 0], mode = 0;
+  boxes.lastVisibleText = -1;
+  boxes.textOps = 0;
   for (let i = 0; i < operators.fnArray.length; i++) {
     const fn = operators.fnArray[i], args = operators.argsArray[i];
-    if (fn === OPS.save) stack.push(matrix);
-    else if (fn === OPS.restore) matrix = stack.pop() || matrix;
+    if (fn === OPS.save) stack.push([matrix, mode]);
+    else if (fn === OPS.restore) [matrix, mode] = stack.pop() || [matrix, mode];
     else if (fn === OPS.transform && args?.length >= 6) matrix = multiply(matrix, args);
-    else if (fn === OPS.paintFormXObjectBegin) {
-      stack.push(matrix);
+    else if (fn === OPS.setTextRenderingMode) mode = Number(args?.[0]) || 0;
+    else if (texts.has(fn)) {
+      boxes.textOps++;
+      if (mode !== 3 && mode !== 7) boxes.lastVisibleText = i;
+    } else if (fn === OPS.paintFormXObjectBegin) {
+      stack.push([matrix, mode]);
       if (Array.isArray(args?.[0]) || ArrayBuffer.isView(args?.[0])) matrix = multiply(matrix, [...args[0]]);
-    } else if (fn === OPS.paintFormXObjectEnd) matrix = stack.pop() || matrix;
+    } else if (fn === OPS.paintFormXObjectEnd) [matrix, mode] = stack.pop() || [matrix, mode];
     else if (images.has(fn)) {
       const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]]);
       const xs = corners.map(corner => corner[0]), ys = corners.map(corner => corner[1]);
-      boxes.push({ x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) });
+      boxes.push({ x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys), op: i });
     }
   }
   return boxes;
@@ -423,13 +442,24 @@ async function addFigures(section) {
     // Pictures are drawn in the PDF's own units (the view box may not start
     // at 0) and placed among the text in page units, like the lines.
     const [vx0, vy0, vx1, vy1] = base.viewBox || [0, 0, base.width, base.height];
-    const boxes = imageBoxes(await page.getOperatorList())
+    const drawn = imageBoxes(await page.getOperatorList());
+    const boxes = drawn
       .map(box => ({ ...box, x1: Math.max(box.x1, vx0), y1: Math.max(box.y1, vy0), x2: Math.min(box.x2, vx1), y2: Math.min(box.y2, vy1) }))
       .filter(box => box.x2 - box.x1 >= 48 && box.y2 - box.y1 >= 36 && (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.025);
     const blank = section.nivKind === "blank";
     if (!boxes.length) return;
+    // A scan with an OCR text layer shows its content once: its text when
+    // the OCR is good, else its picture, with the text kept (hidden) for
+    // reading aloud, search and Ask. The book's OCR is judged on a fair
+    // sample, so wait for one (pages are read in well under a second each).
+    const pageBoxes = boxes.map(box => ({ ...box, x1: box.x1 - vx0, x2: box.x2 - vx0, y1: box.y1 - vy0, y2: box.y2 - vy0 }));
+    const scan = !blank && Book.isScanPage(pageBoxes, area, drawn.lastVisibleText, drawn.textOps, book.pages[index]?.lines || []);
+    if (scan) {
+      while (book.ocr.words < OCR_SAMPLE_WORDS && !book.done) await new Promise(done => setTimeout(done, 150));
+      if (!Book.poorOcr(section.nivOcr, book.ocr)) return;
+    }
     // A page that is mostly picture (a cover, a plate) is shown whole.
-    const whole = blank || boxes.some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.55);
+    const whole = blank || scan || boxes.some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.55);
     const crops = whole ? [{ x1: vx0, y1: vy0, x2: vx1, y2: vy1, whole: true }] : mergeBoxes(boxes);
     const style = getComputedStyle(section);
     const column = section.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0) || 640;
@@ -438,7 +468,7 @@ async function addFigures(section) {
       // Draw each picture at the size it will show, times the screen's pixel
       // ratio, so it stays sharp when it fills the column.
       const boxWidth = box.x2 - box.x1, boxHeight = box.y2 - box.y1;
-      const shown = whole ? Math.min(column, 520) : Book.figurePixels(boxWidth, boxHeight, column, window.innerHeight);
+      const shown = scan ? column : whole ? Math.min(column, 520) : Book.figurePixels(boxWidth, boxHeight, column, window.innerHeight);
       const scale = Math.min(4, 4096 / Math.max(boxWidth, boxHeight), Math.max(1, (shown * (window.devicePixelRatio || 1)) / boxWidth));
       const viewport = page.getViewport({ scale });
       const t = viewport.transform;
@@ -453,6 +483,12 @@ async function addFigures(section) {
       crop.height = height;
       await page.render({ canvasContext: crop.getContext("2d"), viewport, transform: [1, 0, 0, 1, -x, -y] }).promise;
       if (whole) canvas = crop;
+      // pdf.js draws some scans (JBIG2, CCITT) as plain white here: then the
+      // text is all there is to show.
+      if (scan) {
+        if (blankPicture(crop)) continue;
+        hideScanText(section, index);
+      }
       const blob = await new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.88));
       if (!blob) continue;
       // The picture is not read aloud; its caption, moved in with it, is.
@@ -484,6 +520,33 @@ async function addFigures(section) {
   } finally {
     page.cleanup();
   }
+}
+
+// A scan shown as its picture: its OCR text stays in the page, unseen, each
+// block laid over the picture at about its place on the page, so reading
+// aloud and search scroll to the right part of the picture.
+const OCR_SAMPLE_WORDS = 2000;
+function hideScanText(section, index) {
+  section.classList.add("pdf-scan");
+  const height = book.pages[index]?.height || 0;
+  for (const child of section.children) {
+    if (child.classList.contains("pdf-page-number") || child.classList.contains("pdf-figure")) continue;
+    child.classList.add("pdf-scan-text");
+    const fromTop = typeof child.nivTop === "number" && height ? 1 - child.nivTop / height : child.classList.contains("pdf-notes") ? 0.9 : 0;
+    child.style.top = `${(Math.max(0, Math.min(0.96, fromTop)) * 100).toFixed(1)}%`;
+  }
+}
+
+// True when a picture came out empty: no pixel darker than paper.
+function blankPicture(canvas) {
+  const small = document.createElement("canvas");
+  small.width = 48;
+  small.height = 64;
+  const context = small.getContext("2d", { willReadFrequently: true });
+  context.drawImage(canvas, 0, 0, 48, 64);
+  const pixels = context.getImageData(0, 0, 48, 64).data;
+  for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 235) return false;
+  return true;
 }
 
 // True when at least 85% of a page picture is blank paper.
@@ -788,10 +851,12 @@ function showProgress(current, line) {
   const fraction = Math.min(1, (current - chapter.index + within) / span);
   const left = Math.max(0, end - current - 1);
   const percent = Math.round(fraction * 100);
+  // "last page of this part", never a bare "last page" (reads as the book's end).
+  const lastNote = left ? "" : UI.lastPageNote(chapter.title, chapterList[at + 1]?.title);
   toolbarPill.setProgress({
     fraction: Math.round(fraction * 100) / 100,
-    left: left ? ` · ${left} left` : " · last page",
-    title: `${chapter.title} · ${percent}% · ${left ? `${left} page${left === 1 ? "" : "s"} left in this chapter` : "last page of this chapter"}`
+    left: left ? ` · ${left} left` : ` · ${lastNote}`,
+    title: `${chapter.title} · ${percent}% · ${left ? `${left} page${left === 1 ? "" : "s"} left in ${UI.sectionKind(chapter.title).words}` : lastNote}`
   });
 }
 

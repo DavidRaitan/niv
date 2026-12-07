@@ -685,6 +685,10 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
 }
 .notes-text .note-src:hover { color: var(--reader-accent); }
 .sidebar-toggle.quote-saved { color: var(--reader-accent) !important; }
+/* Saving a quote that is already in the notes flashes that one instead of adding a copy. */
+.notes-text blockquote.quote-flash { animation: niv-quote-flash 1.4s ease-out; }
+@keyframes niv-quote-flash { 0%, 35% { background: color-mix(in srgb, var(--reader-accent) 22%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .notes-text blockquote.quote-flash { animation: none; background: color-mix(in srgb, var(--reader-accent) 16%, transparent); } }
 ::highlight(niv-quote) { background-color: color-mix(in srgb, var(--reader-accent) 28%, transparent); }
 @media print { .niv-select-pop { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .niv-select-pop { animation: none; } }

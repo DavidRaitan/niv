@@ -403,6 +403,21 @@ body {
   box-shadow: 0 0 0 1px var(--reader-line);
 }
 .pdf-book .pdf-figure-page img { width: min(100%, 520px) !important; }
+/* A scan whose OCR is poor shows its picture, as wide as the text column; its
+   OCR text stays in the page for reading aloud, search and Ask, unseen, each
+   block laid over the picture at about its place (pdf-viewer.js hideScanText). */
+.pdf-book .pdf-scan { position: relative; }
+.pdf-book .pdf-scan .pdf-figure-page img { width: 100% !important; }
+.pdf-book .pdf-scan > .pdf-scan-text {
+  position: absolute !important;
+  inset-inline: 0;
+  height: 1px;
+  margin: 0 !important;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
 .pdf-book .pdf-figure-image { line-height: 0; }
 .pdf-book .pdf-page .pdf-figure p.pdf-caption {
   max-width: 34em;

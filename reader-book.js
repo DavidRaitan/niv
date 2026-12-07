@@ -104,7 +104,58 @@
     };
   }
 
-  const api = { isMostlyRtl, railItems, lastAtOrBefore, railLabel, percentProgress };
+  // What kind of section a rail title opens, in words for the progress pill:
+  // "this part", "this chapter", "the introduction"; "this section" when the
+  // title does not say. `label` is "Chapter 3" when the title is numbered.
+  const KINDS = [
+    [/^(?:part|book|parte|partie|teil)\b|^חלק/iu, "this part"],
+    [/^(?:chapter|chap\.|capítulo|chapitre|kapitel)\b|^פרק/iu, "this chapter"],
+    [/^(?:introduction|introducción|einleitung|מבוא)/iu, "the introduction"],
+    [/^(?:preface|prefacio|préface|vorwort|הקדמה)/iu, "the preface"],
+    [/^(?:foreword|avant-propos|פתח דבר)/iu, "the foreword"],
+    [/^(?:prologue|prólogo)/iu, "the prologue"],
+    [/^(?:epilogue|epílogo|épilogue|אחרית דבר)/iu, "the epilogue"],
+    [/^(?:afterword|postface)/iu, "the afterword"],
+    [/^(?:conclusions?|conclusión|סיכום)/iu, "the conclusion"],
+    [/^(?:appendix|apéndice|annexe|anhang|נספח)/iu, "this appendix"],
+    [/^(?:notes|endnotes|notas|הערות)$/iu, "the notes"],
+    [/^(?:bibliography|references|further reading|bibliografía|ביבליוגרפיה)/iu, "the bibliography"],
+    [/^(?:index|índice analítico|מפתח)/iu, "the index"],
+    [/^(?:glossary|glosario)/iu, "the glossary"],
+    [/^(?:acknowledge?ments|agradecimientos|remerciements|תודות)/iu, "the acknowledgements"]
+  ];
+  const NUMBERED = /^(?:(?:chapter|chap\.|capítulo|chapitre|kapitel)\s+)?(\d{1,3}|[IVXLC]{1,7})(?=[\s.:)—–-])/u;
+  function sectionKind(title) {
+    const text = String(title || "").replace(/\s+/g, " ").trim();
+    const number = text.match(NUMBERED)?.[1] || "";
+    const found = KINDS.find(([pattern]) => pattern.test(text));
+    const words = found ? found[1] : number ? "this chapter" : "this section";
+    const part = words === "this part";
+    return { words, label: number && !part ? `Chapter ${number}` : "" };
+  }
+
+  // The pill's note on the last page of a rail section. It names the kind of
+  // section, so it never reads as the end of the book. A part's opening pages
+  // end where its first chapter begins: that is said as what comes next.
+  function lastPageNote(title, nextTitle = "") {
+    const current = sectionKind(title);
+    if (current.words === "this part" && nextTitle) {
+      const next = sectionKind(nextTitle);
+      if (next.words !== "this part") return `next page: ${next.label || "new chapter"}`;
+    }
+    return `last page of ${current.words}`;
+  }
+
+  // Saving a quote: the same words from the same page are one quote, however
+  // the selection's spaces or quote marks were picked up. Saving it again
+  // shows the one already in the notes instead of adding a copy.
+  function quoteKey(text, page) {
+    const words = String(text || "").normalize("NFC").replace(/[‘’‚‛]/g, "'").replace(/[“”„‟]/g, '"')
+      .replace(/\s+/g, " ").trim();
+    return words ? `${String(page || "").trim()}|${words}` : "";
+  }
+
+  const api = { isMostlyRtl, railItems, lastAtOrBefore, railLabel, percentProgress, sectionKind, lastPageNote, quoteKey };
   if (typeof document === "undefined") return api;
 
   /* ---------- DOM ---------- */

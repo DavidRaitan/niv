@@ -871,7 +871,104 @@
     return Math.min(column, FIGURE_TALL * windowHeight * (widthPoints / heightPoints));
   }
 
+  /* ---------- Scanned pages: is the OCR text worth showing? ---------- */
+
+  // How much of a page's text looks like OCR slips rather than words. Real
+  // words, in any language, keep to one script and one case pattern; OCR of a
+  // poor scan leaves marks real text never has:
+  //   - a digit or a letter of another script inside a word ("גנ3", "c0me")
+  //   - a symbol between two letters ("בי?ת") or junk glued on ("ספר•", "^ילד")
+  //   - a Hebrew final letter inside a word, or a plain letter where the final
+  //     one belongs ("ךלב", "ילדימ")
+  //   - a Latin word whose case flips in the middle ("tHe")
+  //   - a word broken into lone letters ("א מ ר")
+  // Web and mail addresses and codes (a_b, x@y) are not counted at all.
+  // Returns { words, odd, share } with share = odd / words (0 with no words);
+  // `seen`, if given, collects the odd words.
+  const HEB = "\\u05D0-\\u05EA";
+  const LEADING = /^[\s"'“”„‘’«»‹›(\[{<¿¡*]+/u;
+  // Closing marks, and a note number glued after them ("end.12", "word,3").
+  const TRAILING = /([\s"'“”„‘’«»‹›)\]}>.,;:!?…*]+\d{0,3})+$/u;
+  const JUNK = /[\^~|\\¦¬¤•■□▪●◆♦]/u;
+  const INNER_ODD = /\p{L}\p{M}*[^\p{L}\p{M}\s'’׳״"\-–—־.\/&·()[\]]\p{L}/u;
+  const HEB_FINAL_INSIDE = new RegExp(`[ךםןףץ][${HEB}]`, "u");
+  const HEB_PLAIN_AT_END = new RegExp(`[${HEB}][כמנפצ]$`, "u");
+  const HEB_LETTER = new RegExp(`[${HEB}]`, "u");
+  const LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/u;
+  // Latin with digits that real text has: 2nd, 1730s, 10am, 5km, 12a, 236n2, A4, COVID-19.
+  const LATIN_DIGIT_OK = /^(\d+(st|nd|rd|th|s|am|pm|km|kg|cm|mm|m|g|ml|lb|ft|in|bc|ad|ce|bce|[a-z]\d*)|[A-Z]+\d+[A-Z]?|\d+[A-Z])$/;
+  const CASE_FLIP = /\p{Ll}\p{Lu}/u;
+  // HarperCollins, PhD, McGraw, iPhone, eBay.
+  const CASE_FLIP_OK = /^((\p{Lu}\p{Ll}*)+|\p{Ll}{1,2}\p{Lu}\p{Ll}['’\p{Ll}]+)$/u;
+  const ONE_LETTER_WORD = /^[aAIOoyeuàáèéò]$/u;
+  const NOT_A_WORD = /[@_]|:\/\/|^www\.|\.(com|org|net|edu|gov)\b/i;
+  function ocrNoise(text, seen = null) {
+    let words = 0, odd = 0;
+    for (const token of plain(text).split(/\s+/)) {
+      if (!/\p{L}/u.test(token) || NOT_A_WORD.test(token)) continue;
+      words++;
+      const core = token.replace(LEADING, "").replace(TRAILING, "");
+      const hebrew = HEB_LETTER.test(core), latin = LATIN_LETTER.test(core), digit = /\d/.test(core);
+      const abbreviation = /['’׳״"]/.test(core);
+      const letters = [...core].filter(ch => /\p{L}/u.test(ch)).length;
+      const label = /^[^\p{L}]*\p{L}[.)]/u.test(token);
+      const bad = JUNK.test(token) ||
+        (hebrew && (latin || digit)) ||
+        INNER_ODD.test(core) ||
+        (latin && digit && !core.split(/[-–]/).every(part => !/\d/.test(part) || LATIN_DIGIT_OK.test(part))) ||
+        (hebrew && HEB_FINAL_INSIDE.test(core)) ||
+        (hebrew && !abbreviation && HEB_PLAIN_AT_END.test(core)) ||
+        (latin && CASE_FLIP.test(core) && !CASE_FLIP_OK.test(core)) ||
+        // A lone letter: a broken word, unless it is a label or initial
+        // ("א.", "b)", "J."), a numeral ("ה׳") or a one-letter word (a, I, y).
+        (letters === 1 && !abbreviation && !digit && !label && !ONE_LETTER_WORD.test(core));
+      if (bad) { odd++; seen?.push(token); }
+    }
+    return { words, odd, share: words ? odd / words : 0 };
+  }
+
+  // A scanned page: a picture covering most of the page is painted after
+  // every visible piece of text, so the text the page has (its OCR layer) is
+  // invisible or hidden under the picture. `boxes` are the page's pictures
+  // with their place in the drawing order (`op`); `area` is the page's area.
+  // A scan's text also lies on its picture: most of the page's text (by
+  // letters, line centres; `lines` in the boxes' units) must fall inside it.
+  // A book page with text above and below a big figure is not a scan.
+  const SCAN_COVER = 0.55, SCAN_TEXT_INSIDE = 0.85;
+  function textInside(box, lines) {
+    let inside = 0, all = 0;
+    for (const line of lines) {
+      const size = String(line.text || "").trim().length;
+      if (!size) continue;
+      const x = line.xEnd != null ? (line.x + line.xEnd) / 2 : line.x;
+      const y = line.y + (line.height || 0) / 2;
+      all += size;
+      if (x >= box.x1 - 2 && x <= box.x2 + 2 && y >= box.y1 - 2 && y <= box.y2 + 2) inside += size;
+    }
+    return all ? inside / all : 0;
+  }
+  function isScanPage(boxes, area, lastVisibleText, textOps, lines = null) {
+    if (!(textOps > 0) || !(area > 0)) return false;
+    return (boxes || []).some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * SCAN_COVER && box.op > lastVisibleText
+      && (!lines || textInside(box, lines) >= SCAN_TEXT_INSIDE));
+  }
+
+  // Whether a scanned page shows its picture (poor OCR) or its text (good
+  // OCR). The book's scans come from one OCR run, so the book's share of odd
+  // words decides; a page that is far worse than that on its own (a table,
+  // a smudged page) also shows its picture. `page` and `book` are ocrNoise
+  // counts; a book sample under OCR_MIN_WORDS falls back to the page.
+  const OCR_POOR_BOOK = 0.02;
+  const OCR_POOR_PAGE = 0.06;
+  const OCR_MIN_WORDS = 40;
+  function poorOcr(page, book = null) {
+    if (page?.words >= OCR_MIN_WORDS && page.odd / page.words >= OCR_POOR_PAGE) return true;
+    const sample = book?.words >= OCR_MIN_WORDS ? book : page;
+    return Boolean(sample?.words) && sample.odd / sample.words >= OCR_POOR_BOOK;
+  }
+
   return {
+    ocrNoise, isScanPage, poorOcr,
     isCaption, isCaptionLabel, figureWidth, figurePixels,
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
     isContentsPage, parseContents, isIndexList, footnoteStart, splitNotes, symbolKeyLines, matchNotes, markSymbolRefs, SYMBOL_LABEL, parseEndnotes, sameSection, markerRuns, resolveEndnote,
