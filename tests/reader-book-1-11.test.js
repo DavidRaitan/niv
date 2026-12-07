@@ -82,10 +82,13 @@ test("two pages is an Aa option for the PDF book only, one column by default", (
   assert.match(js, /keepPlace\(\(\) => \{ spread = value;/);
 });
 
-test("selecting book text offers Comment on this and Save as quote, into the notes", () => {
+test("selecting book text offers highlight colours and Comment on this, into the notes", () => {
   const js = read("reader-notes.js");
   assert.match(js, /Comment on this/);
-  assert.match(js, /Save as quote/);
+  // 1.15: "Save as quote" became the highlight colour dots (quotes are highlights).
+  assert.doesNotMatch(js, /Save as quote/);
+  assert.match(js, /data-act="highlight"/);
+  assert.match(js, /NivReaderHighlights\?\.highlight\(chosen/);
   assert.match(js, /note-src/);
   assert.match(js, /CSS\.highlights\.set\("niv-quote"/);
   assert.match(js, /function addQuote[\s\S]*save\(\)/);

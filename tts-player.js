@@ -64,6 +64,14 @@
 
   let enabled = false;     // persistent on/off, driven by the toolbar icon
   let isPlaying = false;
+  // Niv's own reader listens (reader-highlights.js waits for a pause before
+  // the end-of-chapter card): data-niv-playing on <html> and niv:playback.
+  function announcePlaying() {
+    if (!document.getElementById("niv-pdf-document")) return;
+    if (document.documentElement.hasAttribute("data-niv-playing") === isPlaying) return;
+    document.documentElement.toggleAttribute("data-niv-playing", isPlaying);
+    document.dispatchEvent(new CustomEvent("niv:playback", { detail: { playing: isPlaying } }));
+  }
   let isStarting = false;
   let ownsPlaybackSession = false;
   let remotePlaybackActive = false;
@@ -1972,7 +1980,7 @@
     docsReadToken++;
     docsReader?.clear();
     isStarting = false;
-    isPlaying = false;
+    isPlaying = false; announcePlaying();
     updatePersistentPlayerVisibility();
     followController.reset();
     setDisplay(returnBtn, "none");
@@ -2208,7 +2216,7 @@
     lastMatchEnd = searchFrom;
     activeChunkMatch = null;
     activeHighlightMap = null;
-    isPlaying = true;
+    isPlaying = true; announcePlaying();
     updatePersistentPlayerVisibility();
     followController.reset();
     docsReader?.setFollowing(true);
@@ -2309,7 +2317,7 @@
     textQueue = queueWindow(0);
     if (!textQueue.length) {
       isStarting = false;
-      isPlaying = false;
+      isPlaying = false; announcePlaying();
       updatePersistentPlayerVisibility();
       playBtn.textContent = "▶";
       throw new Error("No readable text was found here. Select the text you want, then press Play.");
@@ -2334,7 +2342,7 @@
       return;
     }
     isStarting = false;
-    isPlaying = true;
+    isPlaying = true; announcePlaying();
     updatePersistentPlayerVisibility();
     followController.reset();
     docsReader?.setFollowing(true);

@@ -698,3 +698,94 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
 ::highlight(niv-quote) { background-color: color-mix(in srgb, var(--reader-accent) 28%, transparent); }
 @media print { .niv-select-pop { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .niv-select-pop { animation: none; } }
+
+/* ---------- Highlights (1.15, reader-highlights.js) ----------
+   Marks are CSS Custom Highlights (no element around the text). Four
+   colours: the accent and three soft ones, light enough to read through in
+   light and dark. */
+:root {
+  --hl-accent: color-mix(in srgb, var(--reader-accent) 26%, transparent);
+  --hl-yellow: rgb(255 204 0 / .36);
+  --hl-green: rgb(52 199 89 / .28);
+  --hl-blue: rgb(10 132 255 / .22);
+  --hl-dot-accent: var(--reader-accent);
+  --hl-dot-yellow: #f5c400;
+  --hl-dot-green: #34c759;
+  --hl-dot-blue: #0a84ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hl-accent: color-mix(in srgb, var(--reader-accent) 34%, transparent);
+    --hl-yellow: rgb(255 214 10 / .26);
+    --hl-green: rgb(48 209 88 / .24);
+    --hl-blue: rgb(64 156 255 / .28);
+  }
+}
+::highlight(niv-hl-accent) { background-color: var(--hl-accent); color: inherit; }
+::highlight(niv-hl-yellow) { background-color: var(--hl-yellow); color: inherit; }
+::highlight(niv-hl-green) { background-color: var(--hl-green); color: inherit; }
+::highlight(niv-hl-blue) { background-color: var(--hl-blue); color: inherit; }
+::highlight(niv-hl-focus) { background-color: color-mix(in srgb, var(--reader-accent) 42%, transparent); color: inherit; text-decoration: underline 2px var(--reader-accent); text-underline-offset: 3px; }
+
+.niv-select-pop .hl-swatches { display: flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; margin-inline-end: 2px; border-inline-end: 1px solid var(--reader-line); }
+.niv-select-pop .hl-swatch, .niv-hl-card .hl-dot {
+  width: 30px; height: 30px; padding: 0; border-radius: 10px; display: grid; place-items: center;
+}
+.niv-select-pop .hl-swatch::before, .niv-hl-card .hl-dot::before {
+  content: ""; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--dot); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .15);
+  transition: transform 120ms ease-out;
+}
+.niv-select-pop .hl-swatch:active::before, .niv-hl-card .hl-dot:active::before { transform: scale(.86); }
+[data-color="accent"] { --dot: var(--hl-dot-accent); }
+[data-color="yellow"] { --dot: var(--hl-dot-yellow); }
+[data-color="green"] { --dot: var(--hl-dot-green); }
+[data-color="blue"] { --dot: var(--hl-dot-blue); }
+
+/* The card under a highlight: colour, why it matters, delete. Opens with a
+   short critically damped spring (--niv-spring, set by the script). */
+.niv-hl-card, .niv-chapter-card {
+  position: absolute; z-index: 31; width: min(340px, calc(100vw - 16px)); box-sizing: border-box;
+  padding: 8px 10px 10px; border-radius: 16px;
+  background: color-mix(in srgb, var(--reader-paper) 92%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .16), inset 0 0 0 .5px var(--reader-line);
+  color: var(--reader-ink); font: 14px/1.4 var(--reader-ui);
+  opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top center;
+  transition: opacity 160ms ease-out, transform 360ms var(--niv-spring, cubic-bezier(.2, .8, .2, 1));
+}
+.niv-hl-card.open, .niv-chapter-card.open { opacity: 1; transform: none; }
+.niv-hl-card[hidden], .niv-chapter-card[hidden] { display: none; }
+.niv-hl-card .hl-card-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.niv-hl-card .hl-dots { display: flex; gap: 2px; }
+.niv-hl-card button { border: 0; background: none; cursor: pointer; color: var(--reader-ink); }
+.niv-hl-card .hl-dot[aria-checked="true"]::before { box-shadow: 0 0 0 2px var(--reader-paper), 0 0 0 3.5px var(--dot); }
+.niv-hl-card .hl-dot:hover, .niv-hl-card .hl-dot:focus-visible { background: var(--reader-line); outline: none; }
+.niv-hl-card .hl-delete { padding: 5px 9px; border-radius: 9px; color: var(--reader-muted); font: 500 12.5px var(--reader-ui); }
+.niv-hl-card .hl-delete:hover, .niv-hl-card .hl-delete:focus-visible { background: var(--reader-line); color: #d70015; outline: none; }
+.niv-hl-card textarea, .niv-chapter-card textarea {
+  display: block; width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; margin: 0;
+  padding: 8px 10px; border: 0; border-radius: 10px; background: var(--reader-line); color: var(--reader-ink);
+  font: 14px/1.45 var(--reader-ui); outline: none;
+}
+.niv-hl-card textarea::placeholder, .niv-chapter-card textarea::placeholder { color: var(--reader-muted); }
+.niv-hl-card textarea:focus, .niv-chapter-card textarea:focus { box-shadow: inset 0 0 0 1.5px var(--reader-accent); }
+
+/* End of a chapter: a gentle card at the bottom of the window. */
+.niv-chapter-card {
+  position: fixed; left: 50%; bottom: 24px; width: min(420px, calc(100vw - 32px)); padding: 14px 16px 12px;
+  transform: translate(-50%, 12px); transform-origin: bottom center;
+}
+.niv-chapter-card.open { transform: translate(-50%, 0); }
+.niv-chapter-card .cc-title { margin: 0 0 2px; color: var(--reader-muted); font: 500 12px var(--reader-ui); letter-spacing: .02em; text-transform: uppercase; }
+.niv-chapter-card .cc-ask { display: block; margin: 0 0 8px; font: 600 15px/1.35 var(--reader-ui); }
+.niv-chapter-card .cc-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.niv-chapter-card .cc-row button { height: 30px; padding: 0 14px; border: 0; border-radius: 15px; cursor: pointer; font: 500 13px var(--reader-ui); background: none; color: var(--reader-muted); }
+.niv-chapter-card .cc-save { background: var(--reader-accent) !important; color: var(--reader-on-accent) !important; }
+.notes-text p.note-summary { color: var(--reader-ink); }
+@media print { .niv-hl-card, .niv-chapter-card { display: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .niv-hl-card, .niv-chapter-card { transition: opacity 120ms linear; transform: none; }
+  .niv-chapter-card, .niv-chapter-card.open { transform: translate(-50%, 0); }
+  .niv-select-pop .hl-swatch::before, .niv-hl-card .hl-dot::before { transition: none; }
+}

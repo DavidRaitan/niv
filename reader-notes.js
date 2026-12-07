@@ -35,6 +35,7 @@
         <button type="button" role="tab" class="side-tab" data-tab="ask" aria-selected="false">Ask</button>
         <button type="button" role="tab" class="side-tab" data-tab="audio" aria-selected="false">Audiobook</button>
       </div>
+      <a class="side-library" href="highlights.html" title="Every highlight, note and chapter summary">Highlights</a>
       <a class="side-library" href="library.html" title="Your library: every book in your library folder">Library</a>
     </div>
     <section class="side-pane" data-pane="notes">
@@ -799,10 +800,12 @@
   }
   askForm.addEventListener("submit", () => stopDictation(true), true);
 
-  // ---- Select -> note: "Comment on this" / "Save as quote" ----
-  // Selecting text in the book shows a small pill. Both choices add the text
-  // to these notes as a quote with its page; clicking the page tag in the
-  // notes goes back to the text and marks it for a moment.
+  // ---- Select -> highlight or note: colour dots / "Comment on this" ----
+  // Selecting text in the book shows a small pill. A colour dot highlights
+  // the words at once, on press (reader-highlights.js; since 1.15 quotes are
+  // highlights). "Comment on this" also adds the text to these notes as a
+  // quote with its page; clicking the page tag in the notes goes back to the
+  // text and marks it for a moment.
   const readerRoot = document.getElementById("niv-pdf-document");
   const selectPop = document.createElement("div");
   selectPop.className = "niv-select-pop";
@@ -810,7 +813,10 @@
   selectPop.setAttribute("role", "toolbar");
   selectPop.setAttribute("aria-label", "Selected text");
   selectPop.dataset.nivIgnore = "";
-  selectPop.innerHTML = `<button type="button" data-act="comment">Comment on this</button><button type="button" data-act="quote">Save as quote</button>`;
+  const HL = globalThis.NivHighlights;
+  const dots = (HL?.COLORS || []).map(color =>
+    `<button type="button" class="hl-swatch" data-act="highlight" data-color="${color}" aria-label="Highlight (${HL.COLOR_NAMES[color]})" title="Highlight (${HL.COLOR_NAMES[color]})"></button>`).join("");
+  selectPop.innerHTML = `${dots ? `<span class="hl-swatches" role="group" aria-label="Highlight">${dots}</span>` : ""}<button type="button" data-act="comment">Comment on this</button>`;
   document.body.append(selectPop);
   let picked = null;
 
@@ -824,6 +830,7 @@
     const start = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
     const page = start?.closest("[data-page-number]");
     return {
+      range: range.cloneRange(),
       text: text.slice(0, 4000),
       page: page?.dataset.pageNumber || "",
       label: page ? (page.dataset.bookPage || page.dataset.pageNumber) : "",
@@ -849,7 +856,15 @@
   document.addEventListener("pointerdown", event => { if (!selectPop.contains(event.target)) hideSelectPop(); }, true);
   document.addEventListener("keydown", event => { if (event.key === "Escape" && !selectPop.hidden) hideSelectPop(); });
   window.addEventListener("scroll", () => { if (!selectPop.hidden) hideSelectPop(); }, { passive: true });
-  selectPop.addEventListener("pointerdown", event => event.preventDefault());
+  selectPop.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    // A highlight appears on press, not on release.
+    const dot = event.target.closest("[data-act=highlight]");
+    if (!dot || !picked || event.button !== 0) return;
+    const chosen = picked;
+    hideSelectPop();
+    globalThis.NivReaderHighlights?.highlight(chosen, dot.dataset.color);
+  });
 
   // The quote already in the notes with these words from this page, if any.
   // Its text is the blockquote without the page tag (the user may have edited
@@ -934,11 +949,36 @@
   }
   selectPop.addEventListener("click", event => {
     const button = event.target.closest("button[data-act]");
-    if (!button || !picked) return;
+    if (!button || !picked || button.dataset.act !== "comment") return;
     const chosen = picked;
     hideSelectPop();
-    addQuote(chosen, button.dataset.act === "comment");
+    // The words are highlighted too (the comment is written in the notes).
+    globalThis.NivReaderHighlights?.highlight(chosen, "accent", { card: false });
+    addQuote(chosen, true);
   });
+
+  // A chapter summary (the end-of-chapter card, reader-highlights.js) goes
+  // in the notes under the chapter's title: a heading of that name, or a
+  // new one at the end.
+  function addSummary(title, text) {
+    const name = String(title || "").replace(/\s+/g, " ").trim();
+    if (!name || !String(text || "").trim()) return;
+    let heading = [...area.querySelectorAll("h1, h2, h3")].find(node => node.textContent.replace(/\s+/g, " ").trim().toLowerCase() === name.toLowerCase());
+    if (!heading) {
+      const last = area.lastElementChild;
+      if (last && last.matches("p") && !last.textContent.trim()) last.remove();
+      heading = document.createElement("h3");
+      heading.textContent = name;
+      area.append(heading);
+    }
+    let summary = heading.nextElementSibling?.matches("p.note-summary") ? heading.nextElementSibling : null;
+    if (!summary) { summary = document.createElement("p"); summary.className = "note-summary"; heading.after(summary); }
+    summary.textContent = String(text).trim();
+    countWords();
+    clearTimeout(saveTimer);
+    save().catch(() => notice("Could not save. Check Chrome storage."));
+  }
+  globalThis.NivReaderNotes = { addSummary };
 
   // Find the quoted words again, on their page first, and mark them. Text
   // is compared with runs of spaces made one and a space between text nodes.

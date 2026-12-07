@@ -210,6 +210,7 @@
     const rail = {
       element,
       entries: [],
+      chapter: -1,
       // Returns true when the list changed.
       render(entries) {
         const signature = entries.map(entry => `${entry.index}:${entry.level ? 1 : 0}:${entry.title}`).join("|");
@@ -239,6 +240,17 @@
           const position = Number(button.dataset.position);
           button.classList.toggle("is-current", position === active);
           if (button.dataset.parent) button.classList.toggle("is-open", Number(button.dataset.parent) === chapter);
+        }
+        // Both readers call this as the reader moves: tell who listens
+        // (reader-highlights.js: the end-of-chapter card) when the chapter changes.
+        if (chapter !== rail.chapter) {
+          rail.chapter = chapter;
+          const entry = rail.entries[chapter];
+          const next = rail.entries.slice(chapter + 1).find(other => !other.level);
+          document.dispatchEvent(new CustomEvent("niv:chapter", { detail: {
+            position: chapter, title: entry?.title || "", chapters: rail.entries.filter(other => !other.level).length,
+            next: next ? rail.entries.indexOf(next) : -1
+          } }));
         }
       }
     };
