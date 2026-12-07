@@ -72,7 +72,7 @@ updated: 2026-12-07
 ## Good to know
 - Build order:
   - 1.14 library folder (done);
-  - highlights + "why" note + Highlights page + end-of-chapter prompt + resurfacing (local, free, no blockers);
+  - 1.15 highlights + "why" note + Highlights page + end-of-chapter prompt + resurfacing (done);
   - Sign in with Google (Drive target; needs a fixed extension ID and David's Google OAuth client);
   - iPhone/iPad app (Safari Web Extension + native shell) with widgets and the read-while-listening screen;
   - AI study features;

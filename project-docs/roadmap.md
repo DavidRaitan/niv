@@ -70,7 +70,7 @@ updated: 2026-12-07
   - `_locales/` for English, Hebrew and Spanish.
 
 ## Known problems (from the review, worst first)
-1. Sync drops stores it doesn't know. Being fixed in 1.15 with highlights.
+1. Sync dropped stores it did not know. Fixed in 1.15 (unknown stores, records, items and fields kept; newer major read-only).
 2. Distribution and updates (see Must know). The folder-path ID blocks OAuth.
 3. About 239 KB of content scripts goes into every frame, ad iframes included. Fix: a small bootstrap that loads the player on first use.
 4. tts-player.js is one 3,490-line closure. Speech-plan, which iOS needs, is locked inside DOM code.
@@ -85,7 +85,7 @@ updated: 2026-12-07
 10. No LICENSE, and `_metadata/` is committed. David's decision (2026-12-07): open source (Apache-2.0 recommended), money from hosted services.
 
 ## Staged plan (each step lands whole on main)
-1. Sync forward compatibility, data-model.md and protocol fixtures. Size S. Part of 1.15.
+1. Sync forward compatibility, data-model.md and protocol fixtures. Size S. Done in 1.15.
 2. Tooling baseline: package.json, @ts-check on core, ESLint, CI, LICENSE, ignore `_metadata`, drop clipboardWrite and activeTab. Size S.
 3. Fixed IDs and migration: Store item (private first), prod and dev keys, `npm run package` (Store build without the dev/update scripts), backup format 2, the old-to-new handoff, privacy policy, listing. Size M.
 4. Release pipeline: tag → CI → Web Store upload with staged rollout; retire self-update. Size S–M.
