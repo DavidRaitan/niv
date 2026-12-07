@@ -82,7 +82,16 @@
     const db = backend || idbBackend(indexedDB);
     const live = record => (record && !record.deleted ? record : null);
 
-    const get = async (store, id) => live(await db.get(store, id));
+    // Who wants to know when records change (the library folder writes notes
+    // next to the books). Listeners get (store, records) after the write.
+    const listeners = new Set();
+    const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+    const emit = (store, records) => { for (const fn of listeners) { try { fn(store, records); } catch {} } };
+
+    const get = async (store, id, { includeDeleted = false } = {}) => {
+      const record = await db.get(store, id);
+      return includeDeleted ? record || null : live(record);
+    };
     const list = async (store, { includeDeleted = false } = {}) => {
       const all = await db.list(store);
       return includeDeleted ? all : all.filter(record => !record.deleted);
@@ -91,6 +100,7 @@
       if (!record || record.id == null || record.id === "") throw new Error("A record needs an id");
       const saved = { ...record, deleted: false, updatedAt: now() };
       await db.put(store, [saved]);
+      emit(store, [saved]);
       return saved;
     }
     // Tombstone: the record's content goes, its id and time stay.
@@ -99,6 +109,7 @@
       if (!local || local.deleted) return null;
       const tomb = { id, deleted: true, updatedAt: now(), ...(local.docId && { docId: local.docId }) };
       await db.put(store, [tomb]);
+      emit(store, [tomb]);
       return tomb;
     }
     // Last write wins, per record, in one transaction. Records keep their own time.
@@ -114,7 +125,7 @@
         local.set(saved.id, saved);
         mine ? updated++ : added++;
       }
-      if (winners.length) await db.put(store, winners, durability);
+      if (winners.length) { await db.put(store, winners, durability); emit(store, winners); }
       return { added, updated, kept: incoming.length - added - updated };
     }
 
@@ -233,7 +244,7 @@
 
     return {
       STORES, BACKUP_STORES, LEGACY, wins, docIdFor, titleFromDocId, textToHtml,
-      get, list, put, remove, merge, recordOpen, keepFile, migrate, backup, restore, persist, ready
+      get, list, put, remove, merge, onChange, recordOpen, keepFile, migrate, backup, restore, persist, ready
     };
   }
 
