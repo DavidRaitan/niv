@@ -10,6 +10,9 @@
   const $ = id => document.getElementById(id);
   const root = document.documentElement;
   const SLICE_MS = 8;
+  const SLICE_ROWS = 120;
+  // The next slice after the browser has drawn this one.
+  const nextFrame = fn => requestAnimationFrame(() => setTimeout(fn, 0));
   const PAGE = 3000; // rows built before "Show more"
 
   const state = { by: "book", query: "", filter: {}, rows: [], groups: [], shown: PAGE };
@@ -86,7 +89,11 @@
     const step = () => {
       if (run !== renderRun) return;
       const started = performance.now();
-      while (at < queue.length && performance.now() - started < SLICE_MS) {
+      // Rows per frame are capped too: their style and layout come after
+      // this task, in the same frame.
+      let made = 0;
+      while (at < queue.length && made < SLICE_ROWS && performance.now() - started < SLICE_MS) {
+        made++;
         const next = queue[at++];
         if (next.rows) {
           const section = el("section", "hl-group");
@@ -96,7 +103,7 @@
           list.append(section);
         } else box.append(rowFor(next));
       }
-      if (at < queue.length) { setTimeout(step, 0); return; }
+      if (at < queue.length) { nextFrame(step); return; }
       if (rows.length > state.shown) {
         const button = el("button", "pill hl-more", `Show ${Math.min(PAGE, rows.length - state.shown).toLocaleString()} more`);
         button.type = "button";
@@ -151,6 +158,7 @@
     } else {
       main.append(el("p", "hl-quote", row.text));
       if (row.note) main.append(el("p", "hl-note", row.note));
+      for (const text of main.children) text.dir = "auto";
     }
     const meta = [];
     if (state.by !== "book") meta.push(row.book);

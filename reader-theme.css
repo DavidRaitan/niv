@@ -725,7 +725,7 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
 ::highlight(niv-hl-yellow) { background-color: var(--hl-yellow); color: inherit; }
 ::highlight(niv-hl-green) { background-color: var(--hl-green); color: inherit; }
 ::highlight(niv-hl-blue) { background-color: var(--hl-blue); color: inherit; }
-::highlight(niv-hl-focus) { background-color: color-mix(in srgb, var(--reader-accent) 42%, transparent); color: inherit; text-decoration: underline 2px var(--reader-accent); text-underline-offset: 3px; }
+::highlight(niv-hl-focus) { background-color: color-mix(in srgb, var(--reader-accent) 18%, transparent); color: inherit; text-decoration: underline 2px var(--reader-accent); text-underline-offset: 3px; }
 
 .niv-select-pop .hl-swatches { display: flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; margin-inline-end: 2px; border-inline-end: 1px solid var(--reader-line); }
 .niv-select-pop .hl-swatch, .niv-hl-card .hl-dot {
