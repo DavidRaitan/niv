@@ -10,8 +10,7 @@ updated: 2026-12-07
   - sync forward compatibility (step 1);
   - fixed extension IDs and the data migration (step 3);
   - the privacy policy;
-  - the Edge voice spoof removed from Store builds;
-  - the platform adapter seam (step 5).
+    - the platform adapter seam (step 5).
 - **Updates today:** every push to main ships to everyone at once (update-check.js reads raw main/manifest.json; self-update.js writes GitHub's ZIP into the folder). That means a GitHub account takeover = code in every user's browser. It is retired after the Web Store pipeline exists.
 - **Paid features never put books or notes on a server.** The only server data is an account-to-entitlement row.
 
@@ -80,14 +79,14 @@ updated: 2026-12-07
 8. Permissions:
    - drop clipboardWrite (unused) and activeTab (redundant);
    - make clipboardRead optional;
-   - the declarativeNetRequest Edge User-Agent spoof is a Microsoft terms and Store review risk, so keep it out of Store builds.
+   - the declarativeNetRequest Edge User-Agent rule is a Microsoft terms and Store review risk. David's decision (2026-12-07): keep it in every build, with a clean fallback to device voices; justify the permission in the listing.
 9. Users' own AI keys sit in chrome.storage.local, which content scripts can read: move them to IndexedDB on the extension origin. reader-notes.js:142 puts synced HTML into innerHTML: sanitize it before Drive or shared notes.
-10. No LICENSE (a public repo without one = all rights reserved), and `_metadata/` is committed.
+10. No LICENSE, and `_metadata/` is committed. David's decision (2026-12-07): open source (Apache-2.0 recommended), money from hosted services.
 
 ## Staged plan (each step lands whole on main)
 1. Sync forward compatibility, data-model.md and protocol fixtures. Size S. Part of 1.15.
 2. Tooling baseline: package.json, @ts-check on core, ESLint, CI, LICENSE, ignore `_metadata`, drop clipboardWrite and activeTab. Size S.
-3. Fixed IDs and migration: Store item (private first), prod and dev keys, `npm run package` (Store build without the dev/update scripts and the Edge rule), backup format 2, the old-to-new handoff, privacy policy, listing. Size M.
+3. Fixed IDs and migration: Store item (private first), prod and dev keys, `npm run package` (Store build without the dev/update scripts), backup format 2, the old-to-new handoff, privacy policy, listing. Size M.
 4. Release pipeline: tag → CI → Web Store upload with staged rollout; retire self-update. Size S–M.
 5. Core extraction, in small PRs:
    - speech-plan out of tts-player.js;
