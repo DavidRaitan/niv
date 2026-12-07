@@ -1,0 +1,27 @@
+{
+  "app": "niv", "kind": "doc-state", "format": 2, "minor": 1,
+  "fp": "f1-0123456789abcdef0123456789abcdef",
+  "title": "The Made-up Lighthouse", "file": "lighthouse.epub", "path": "Books/lighthouse.epub", "size": 48211,
+  "url": "", "openedAt": 1765000000000, "savedAt": "2026-12-07T09:00:00.000Z", "readable": "notes/The Made-up Lighthouse.md",
+  "records": {
+    "highlights": {
+      "id": "fp:f1-0123456789abcdef0123456789abcdef", "docId": "fp:f1-0123456789abcdef0123456789abcdef",
+      "title": "The Made-up Lighthouse", "updatedAt": 1765098000000, "deleted": false, "deviceId": "dmadeupmac01",
+      "items": [
+        { "id": "hmade1", "kind": "highlight", "text": "The keeper counted every boat twice before dark.",
+          "key": "4|The keeper counted every boat twice before dark.", "page": "4", "label": "4", "chapter": "1. The Harbour",
+          "color": "yellow", "note": "Care is repetition.", "lang": "en", "createdAt": 1765090000000, "updatedAt": 1765098000000,
+          "deleted": false, "deviceId": "dmadeupmac01",
+          "review": { "step": 0, "due": 1765176400000, "last": 0, "count": 0 },
+          "anchor": { "fp": "f1-0123456789abcdef0123456789abcdef", "extractorVersion": "file-1", "sheet": 3, "page": "4", "offset": 210,
+            "quote": "Thekeepercountedeveryboattwicebeforedark.", "prefix": "northwindcame.", "suffix": "Nobodyaskedwhy." } },
+        { "id": "hmade2", "kind": "highlight", "deleted": true, "updatedAt": 1765095000000, "key": "7|A lamp is a promise.", "deviceId": "dmadeupmac01" },
+        { "id": "sum:2|the harbour", "kind": "summary", "chapter": "1. The Harbour", "chapterKey": "2|the harbour",
+          "text": "A keeper who trusts routine more than weather.", "lang": "en", "createdAt": 1765097000000, "updatedAt": 1765097000000,
+          "deleted": false, "review": { "step": 1, "due": 1765356000000, "last": 1765097000000, "count": 1 } },
+        { "id": "ask:2|the harbour", "kind": "asked", "chapterKey": "2|the harbour", "updatedAt": 1765096000000, "deleted": false },
+        { "id": "col:sea stories", "kind": "collection", "name": "Sea stories", "updatedAt": 1765096500000, "deleted": false }
+      ]
+    }
+  }
+}

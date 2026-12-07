@@ -1,0 +1,13 @@
+{
+  "app": "niv", "kind": "doc-state", "format": 2,
+  "fp": "f1-0123456789abcdef0123456789abcdef",
+  "title": "The Made-up Lighthouse", "file": "lighthouse.epub", "path": "Books/lighthouse.epub", "size": 48211,
+  "url": "", "openedAt": 1765000000000, "savedAt": "2026-12-06T10:00:00.000Z", "readable": "notes/The Made-up Lighthouse.md",
+  "records": {
+    "notes": { "id": "fp:f1-0123456789abcdef0123456789abcdef", "docId": "fp:f1-0123456789abcdef0123456789abcdef",
+      "html": "<blockquote>The keeper counted every boat twice before dark. <span class=\"note-src\" contenteditable=\"false\" data-quote=\"The keeper counted every boat twice before dark.\" data-page=\"4\">p. 4</span></blockquote><p>Why twice?</p>",
+      "text": "The keeper counted every boat twice before dark. p. 4\nWhy twice?", "updatedAt": 1765000000000, "deleted": false },
+    "positions": { "id": "fp:f1-0123456789abcdef0123456789abcdef", "docId": "fp:f1-0123456789abcdef0123456789abcdef",
+      "offset": 5120, "length": 90000, "updatedAt": 1765000000500, "deleted": false }
+  }
+}

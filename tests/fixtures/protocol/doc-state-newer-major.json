@@ -1,0 +1,9 @@
+{
+  "app": "niv", "kind": "doc-state", "format": 3,
+  "fp": "f1-0123456789abcdef0123456789abcdef",
+  "title": "The Made-up Lighthouse", "savedAt": "2028-01-01T00:00:00.000Z",
+  "records": {
+    "notes": { "id": "fp:f1-0123456789abcdef0123456789abcdef", "docId": "fp:f1-0123456789abcdef0123456789abcdef",
+      "html": "<p>Written by a much later Niv.</p>", "text": "Written by a much later Niv.", "updatedAt": 1765000000000, "deleted": false }
+  }
+}

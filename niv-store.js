@@ -12,7 +12,11 @@
 // Stores: docs (id, title, kind, size, fingerprint, url, addedAt, openedAt),
 // notes (docId, html, text; quotes live inside the note as blockquotes),
 // chats (docId, messages), positions (id = the reader's resume key, docId,
-// offset) and files (docId, Blob of a local file the user opened).
+// offset), files (docId, Blob of a local file the user opened) and, since
+// 1.15, highlights (one record per document: { docId, title, items }, every
+// item with its own id, updatedAt and tombstone; see niv-highlights.js and
+// project-docs/data-model.md). Equal times are broken by the writer's
+// deviceId (one per install), so every device picks the same winner.
 // Loaded by the readers, Settings and the service worker; node tests require it.
 (function (root, factory) {
   const api = factory();
@@ -22,10 +26,13 @@
 })(globalThis, function () {
   "use strict";
   const DB_NAME = "niv-store";
-  const DB_VERSION = 1;
-  const STORES = ["docs", "notes", "chats", "positions", "files"];
+  const DB_VERSION = 2;
+  const STORES = ["docs", "notes", "chats", "positions", "files", "highlights"];
   // What a backup holds (and what Phase 2 syncs first): everything but book files.
-  const BACKUP_STORES = ["docs", "notes", "chats", "positions"];
+  const BACKUP_STORES = ["docs", "notes", "chats", "positions", "highlights"];
+  // Stores whose records hold items merged one by one (not last write wins).
+  const ITEM_STORES = ["highlights"];
+  const DEVICE_KEY = "nivDeviceId";
   // chrome.storage.local keys from before 1.13, moved here once and removed.
   const LEGACY = { notes: "nivNotes", chats: "nivAsk", positions: "ttsResumeSpots" };
 
@@ -36,11 +43,98 @@
   const textToHtml = text => String(text).split(/\n/).map(line => `<p>${escapeHtml(line) || "<br>"}</p>`).join("");
   const time = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
 
-  // Last write wins: should `incoming` replace `local`?
+  // Last write wins: should `incoming` replace `local`? Equal times: the
+  // higher deviceId wins, so two devices always agree (no deviceId on both:
+  // the local one stays).
   function wins(incoming, local) {
     if (!incoming || typeof incoming !== "object" || incoming.id == null || incoming.id === "") return false;
     if (!local) return true;
-    return time(incoming.updatedAt) > time(local.updatedAt);
+    const it = time(incoming.updatedAt), lt = time(local.updatedAt);
+    if (it !== lt) return it > lt;
+    return String(incoming.deviceId || "") > String(local.deviceId || "");
+  }
+  // The same rule as a comparison: > 0 when a is newer than b.
+  const newer = (a, b) => (time(a.updatedAt) - time(b.updatedAt)) || (String(a.deviceId || "") > String(b.deviceId || "") ? 1 : String(a.deviceId || "") < String(b.deviceId || "") ? -1 : 0);
+
+  // ---- Items (highlights): merged one by one ----
+  const clean = text => String(text || "").replace(/\s+/g, " ").trim();
+  // Same words on the same page = the same highlight (the 1.12.4 rule).
+  function keyOf(text, page) {
+    const words = String(text || "").normalize("NFC").replace(/[‘’‚‛]/g, "'").replace(/[“”„‟]/g, '"').replace(/\s+/g, " ").trim();
+    return words ? `${String(page || "").trim()}|${words}` : "";
+  }
+  function stable(value) {
+    if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+    if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+    return JSON.stringify(value ?? null);
+  }
+  const isLive = item => !!item && !item.deleted;
+  // Fields this version knows on an item; anything else came from a newer
+  // Niv and is carried along untouched when this version's copy wins.
+  const KNOWN_ITEM = new Set(["id", "kind", "updatedAt", "deleted", "deviceId", "createdAt", "text", "key", "page", "label",
+    "chapter", "chapterKey", "color", "note", "lang", "review", "anchor", "name"]);
+  function carryUnknown(winner, loser) {
+    if (!loser || !isLive(winner)) return winner;
+    let out = winner;
+    for (const key of Object.keys(loser)) if (!KNOWN_ITEM.has(key) && !(key in winner)) out = { ...out, [key]: loser[key] };
+    return out;
+  }
+  const itemTomb = (item, stamp) => ({ id: item.id, kind: item.kind, deleted: true, updatedAt: stamp,
+    ...(item.deviceId ? { deviceId: item.deviceId } : {}), ...(item.key ? { key: item.key } : {}), ...(item.chapterKey ? { chapterKey: item.chapterKey } : {}) });
+  // Union by id; the newer item wins (ties by deviceId), a tombstone is an
+  // item too. `base` = the record's time at the last sync on this device:
+  // when both sides changed one highlight's note (or summary) since then,
+  // it keeps both texts. The same words on the same page under two ids
+  // (made on two devices) become one: the older id stays, the other turns
+  // into a tombstone. Commutative, and running it twice changes nothing.
+  function combineItems(local = [], remote = [], base) {
+    const byId = new Map();
+    for (const item of local) if (item?.id) byId.set(item.id, item);
+    for (const item of remote) {
+      if (!item?.id) continue;
+      const mine = byId.get(item.id);
+      if (!mine) { byId.set(item.id, item); continue; }
+      let order = newer(item, mine);
+      if (!order) { const a = stable(item), b = stable(mine); order = a === b ? 0 : a > b ? 1 : -1; }
+      if (!order) continue;
+      const [win, lose] = order > 0 ? [item, mine] : [mine, item];
+      let winner = carryUnknown(win, lose);
+      const bothChanged = base != null && time(mine.updatedAt) > time(base) && time(item.updatedAt) > time(base);
+      if (bothChanged && isLive(win) && isLive(lose)) {
+        const field = win.kind === "summary" ? "text" : "note";
+        const a = clean(win[field]), b = clean(lose[field]);
+        if (a && b && !a.includes(b) && !b.includes(a)) winner = { ...winner, [field]: `${win[field]}\n\n${lose[field]}` };
+      }
+      byId.set(item.id, winner);
+    }
+    const firstByKey = new Map();
+    const ordered = [...byId.values()].sort((a, b) => time(a.createdAt) - time(b.createdAt) || String(a.id).localeCompare(String(b.id)));
+    for (const item of ordered) {
+      if (item.kind !== "highlight" || !isLive(item)) continue;
+      const key = item.key || keyOf(item.text, item.page);
+      const first = firstByKey.get(key);
+      if (!first) { firstByKey.set(key, item.id); continue; }
+      const keeper = byId.get(first);
+      const stamp = Math.max(time(keeper.updatedAt), time(item.updatedAt));
+      const notes = [keeper.note, item.note].map(clean);
+      const note = notes[0] && notes[1] && !notes[0].includes(notes[1]) && !notes[1].includes(notes[0])
+        ? `${keeper.note}\n\n${item.note}` : (notes[0].length >= notes[1].length ? keeper.note : item.note) || "";
+      const latest = newer(item, keeper) > 0 ? item : keeper;
+      byId.set(first, { ...keeper, color: latest.color, note, review: keeper.review || item.review, updatedAt: stamp });
+      byId.set(item.id, itemTomb(item, stamp));
+    }
+    return [...byId.values()];
+  }
+  // Two whole records (sync, restore): items combined, the newer record's
+  // other fields, unknown fields of the older one carried along.
+  function combineRecords(local, remote, base, stamp) {
+    if (!remote) return local;
+    if (!local) return remote;
+    const [win, lose] = newer(remote, local) > 0 ? [remote, local] : [local, remote];
+    const items = combineItems(local.items || [], remote.items || [], base);
+    const out = { ...lose, ...win, items, deleted: false, updatedAt: Math.max(time(local.updatedAt), time(remote.updatedAt), time(stamp)) };
+    if (win.deleted && lose.deleted) return { ...win };
+    return out;
   }
 
   function idbBackend(idb, name = DB_NAME) {
@@ -78,8 +172,20 @@
     };
   }
 
-  function create({ indexedDB, backend, chromeStorage, navigator, now = Date.now } = {}) {
+  function create({ indexedDB, backend, chromeStorage, navigator, now = Date.now, deviceId } = {}) {
     const db = backend || idbBackend(indexedDB);
+    // One id per install, made once (chrome.storage.local nivDeviceId).
+    let devicing = null;
+    const device = () => devicing || (devicing = (async () => {
+      if (deviceId) return deviceId;
+      const made = `d${Math.floor(now()).toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+      try {
+        const saved = chromeStorage?.get ? (await chromeStorage.get(DEVICE_KEY))[DEVICE_KEY] : "";
+        if (saved) return saved;
+        if (chromeStorage?.set) await chromeStorage.set({ [DEVICE_KEY]: made });
+      } catch {}
+      return made;
+    })());
     const live = record => (record && !record.deleted ? record : null);
 
     // Who wants to know when records change (the library folder writes notes
@@ -98,7 +204,7 @@
     };
     async function put(store, record) {
       if (!record || record.id == null || record.id === "") throw new Error("A record needs an id");
-      const saved = { ...record, deleted: false, updatedAt: now() };
+      const saved = { ...record, deleted: false, updatedAt: now(), deviceId: await device() };
       await db.put(store, [saved]);
       emit(store, [saved]);
       return saved;
@@ -107,7 +213,7 @@
     async function remove(store, id) {
       const local = await db.get(store, id);
       if (!local || local.deleted) return null;
-      const tomb = { id, deleted: true, updatedAt: now(), ...(local.docId && { docId: local.docId }) };
+      const tomb = { id, deleted: true, updatedAt: now(), deviceId: await device(), ...(local.docId && { docId: local.docId }) };
       await db.put(store, [tomb]);
       emit(store, [tomb]);
       return tomb;
@@ -119,6 +225,15 @@
       let added = 0, updated = 0;
       for (const record of incoming) {
         const mine = local.get(record?.id);
+        // Highlights: both copies' items are kept (item by item), whichever record is newer.
+        if (ITEM_STORES.includes(store) && mine && record?.id != null && !record.deleted && !mine.deleted) {
+          const both = combineRecords(mine, record);
+          if (stable(both) === stable(mine)) continue;
+          winners.push(both);
+          local.set(both.id, both);
+          updated++;
+          continue;
+        }
         if (!wins(record, mine)) continue;
         const saved = { ...record, deleted: !!record.deleted, updatedAt: time(record.updatedAt) };
         winners.push(saved);
@@ -243,10 +358,11 @@
     ]).then(([persisted, migration]) => ({ persisted, migration })));
 
     return {
-      STORES, BACKUP_STORES, LEGACY, wins, docIdFor, titleFromDocId, textToHtml,
-      get, list, put, remove, merge, onChange, recordOpen, keepFile, migrate, backup, restore, persist, ready
+      STORES, BACKUP_STORES, LEGACY, wins, docIdFor, titleFromDocId, textToHtml, combineItems, combineRecords, keyOf,
+      get, list, put, remove, merge, onChange, recordOpen, keepFile, migrate, backup, restore, persist, ready, deviceId: device
     };
   }
 
-  return { create, idbBackend, wins, docIdFor, titleFromDocId, textToHtml, STORES, BACKUP_STORES, LEGACY, DB_NAME };
+  return { create, idbBackend, wins, newer, docIdFor, titleFromDocId, textToHtml, combineItems, combineRecords, keyOf, stable,
+    STORES, BACKUP_STORES, ITEM_STORES, LEGACY, DB_NAME };
 });

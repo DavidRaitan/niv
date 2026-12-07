@@ -21,10 +21,16 @@
 // again; the document waits in `pending` until flushPending().
 //
 // One small file per document, keyed by its content fingerprint:
-//   state/<fp>.json = { app: "niv", kind: "doc-state", format: 2, fp, title,
-//     file, path, size, url (web address, so another device can fetch the
-//     book again without uploading it), openedAt, savedAt, readable,
-//     records: { notes, chats, positions } }
+//   state/<fp>.json = { app: "niv", kind: "doc-state", format: 2, minor: 1,
+//     fp, title, file, path, size, url (web address, so another device can
+//     fetch the book again without uploading it), openedAt, savedAt, readable,
+//     records: { notes, chats, positions, highlights } }
+// Format rules (project-docs/data-model.md): `format` is the major. A file
+// with the major this version knows is read and written; anything this
+// version does not know in it (top-level fields, records of other stores,
+// fields inside records and items) is written back untouched. A file with a
+// newer major is read only: its records are merged in here, the file is
+// never written over. minor 1 (Niv 1.15) added records.highlights.
 //   notes/<title>.md   (targets with writeText) the note, readable
 // Records keep their ids, updatedAt and tombstones (deleted: true); in the
 // file every id is "fp:<fingerprint>", so devices with different local ids
@@ -52,7 +58,11 @@
   else root.NivSync = api;
 })(globalThis, function () {
   "use strict";
-  const STORES = ["notes", "chats", "positions"];
+  const STORES = ["notes", "chats", "positions", "highlights"];
+  const FORMAT = 2;                  // major: files with a newer one are never written
+  const MINOR = 1;                   // 1.15: records.highlights
+  // Record fields this version knows; others are carried along untouched.
+  const KNOWN_RECORD = new Set(["id", "docId", "updatedAt", "deleted", "deviceId", "html", "text", "messages", "offset", "length", "title", "items"]);
   const EDGE = 64 * 1024;            // fingerprint: first and last 64 KB
   const DELAY = { notes: 1500, chats: 1500 };
   const MAX_WAIT = 15000;            // notes being typed still go out this often
@@ -128,10 +138,18 @@
     return text;
   }
 
+  // Highlights and chapter summaries as Markdown (niv-highlights.js when
+  // loaded; a plain list otherwise).
+  function highlightsMarkdown(record) {
+    const H = typeof module === "object" && module.exports && typeof require === "function" ? require("./niv-highlights.js") : globalThis.NivHighlights;
+    if (H?.recordMarkdown) return H.recordMarkdown(record);
+    return (record.items || []).filter(item => !item.deleted && item.kind === "highlight").map(item => `> ${String(item.text || "").replace(/\s+/g, " ")}`).join("\n\n");
+  }
+
   // Equal content, ignoring ids (local and folder ids differ) and times.
   function sameContent(a, b) {
     if (!a || !b) return !a && !b;
-    const strip = ({ id, docId, updatedAt, ...rest }) => ({ ...rest, deleted: !!rest.deleted });
+    const strip = ({ id, docId, updatedAt, deviceId, ...rest }) => ({ ...rest, deleted: !!rest.deleted });
     return stable(strip(a)) === stable(strip(b));
   }
   function stable(value) {
@@ -173,24 +191,48 @@
 
   // Three-way choice for one record. `base` is the updatedAt both sides had
   // at the last sync on this device (undefined: never synced).
+  // Records newer first: time, then the writer's deviceId (so two devices
+  // that saved in the same millisecond still pick the same winner).
+  const isNewer = (a, b) => time(a.updatedAt) !== time(b.updatedAt) ? time(a.updatedAt) > time(b.updatedAt)
+    : String(a.deviceId || "") > String(b.deviceId || "");
+  const storeModule = () => (typeof module === "object" && module.exports && typeof require === "function") ? require("./niv-store.js") : globalThis.NivStore;
   function reconcile(store, local, remote, base, now = Date.now()) {
     if (!remote) return local ? { record: local, from: "local" } : null;
     if (!local) return { record: remote, from: "remote" };
     const lt = time(local.updatedAt), rt = time(remote.updatedAt);
     if (lt === rt && sameContent(local, remote)) return { record: local, from: "same" };
+    // Highlights: items merge one by one whichever side changed (tombstones
+    // are items, so nothing comes back); both-changed notes keep both texts.
+    if (store === "highlights" && !local.deleted && !remote.deleted) {
+      const both = storeModule().combineRecords(local, remote, base, Math.max(lt, rt));
+      if (sameContent(both, remote)) return { record: remote, from: "remote" };
+      if (sameContent(both, local)) return { record: local, from: "local" };
+      return { record: { ...both, updatedAt: Math.max(now, lt + 1, rt + 1) }, from: "both" };
+    }
     const localChanged = lt !== time(base), remoteChanged = rt !== time(base);
     if (!remoteChanged) return { record: local, from: "local" };
     if (!localChanged) return { record: remote, from: "remote" };
     const stamp = Math.max(now, lt + 1, rt + 1);
     if (store === "notes") return { record: combineNotes(local, remote, stamp), from: "both", conflict: true };
     if (store === "chats") return { record: combineChats(local, remote, stamp), from: "both", conflict: true };
-    return { record: rt > lt ? remote : local, from: rt > lt ? "remote" : "local" };
+    return isNewer(remote, local) ? { record: remote, from: "remote" } : { record: local, from: "local" };
   }
 
   const portable = (record, fp) => record && ({ ...record, id: `fp:${fp}`, docId: `fp:${fp}` });
   const validRecord = record => !!record && typeof record === "object" && time(record.updatedAt) > 0;
-  const validState = data => !!data && data.app === "niv" && data.format === 2 && typeof data.fp === "string"
+  const validState = data => !!data && data.app === "niv" && (data.kind == null || data.kind === "doc-state")
+    && Number.isInteger(data.format) && data.format >= 2 && typeof data.fp === "string"
     && !!data.records && typeof data.records === "object";
+  // A later Niv's file: read it, never write it.
+  const newerFormat = data => validState(data) && data.format > FORMAT;
+  // The record as written: this version's record plus the fields it does
+  // not know from the file's copy (a newer Niv's additions).
+  function withUnknown(record, old) {
+    if (!record || record.deleted || !old || old.deleted) return record;
+    let out = record;
+    for (const key of Object.keys(old)) if (!KNOWN_RECORD.has(key) && !(key in record)) out = { ...out, [key]: old[key] };
+    return out;
+  }
   const statePath = fp => `${STATE_DIR}${fp}.json`;
   // "state/<fp>.json" and a sync app's copies of it ("state/<fp> (1).json",
   // "state/<fp> 2.json"...) -> fp.
@@ -225,7 +267,7 @@
       try {
         const data = await target.read(path);
         if (data == null) return null;
-        return validState(data) ? { path, data } : { path, unreadable: true };
+        return validState(data) ? { path, data, ...(newerFormat(data) && { newer: true }) } : { path, unreadable: true };
       } catch (error) {
         if (isBlocked(error)) throw error;
         return { path, unreadable: true };
@@ -248,22 +290,28 @@
       const taken = await target.list(`${READABLE_DIR}${safe}`).catch(error => { if (isBlocked(error)) throw error; return []; });
       return taken.includes(plain) ? `${READABLE_DIR}${safe} ~${meta.fp.replace(/^f\d+-/, "").slice(0, 6)}.md` : plain;
     }
-    function markdownFor(meta, record) {
-      const when = new Date(time(record.updatedAt) || now()).toISOString().slice(0, 16).replace("T", " ");
-      return `# ${meta.title || meta.file || "Notes"}\n\n${noteMarkdown(record.html || escapeHtml(record.text || ""))}\n\n---\nNotes kept by Niv · ${when}${meta.path ? ` · ${meta.path}` : ""}\n`;
+    // The readable copy: the note, then the highlights and chapter summaries.
+    function markdownFor(meta, record, marks) {
+      const note = record && !record.deleted ? noteMarkdown(record.html || escapeHtml(record.text || "")) : "";
+      const hl = marks && !marks.deleted ? highlightsMarkdown(marks) : "";
+      const at = Math.max(time(record?.updatedAt), time(marks?.updatedAt)) || now();
+      const when = new Date(at).toISOString().slice(0, 16).replace("T", " ");
+      return `# ${meta.title || meta.file || "Notes"}\n\n${[note, hl].filter(Boolean).join("\n\n")}\n\n---\nNotes kept by Niv · ${when}${meta.path ? ` · ${meta.path}` : ""}\n`;
     }
     function stateFor(meta, old, records, readable) {
       const pick = (key, fallback) => (meta[key] != null && meta[key] !== "" ? meta[key] : old?.[key] ?? fallback);
       const out = {
-        app: "niv", kind: "doc-state", format: 2, fp: meta.fp,
+        // What this version does not know stays as it was.
+        ...(old || {}),
+        app: "niv", kind: "doc-state", format: FORMAT, minor: Math.max(MINOR, Number(old?.format === FORMAT ? old?.minor : 0) || 0), fp: meta.fp,
         title: pick("title", ""), file: pick("file", ""), path: pick("path", ""), size: pick("size", null),
         url: webUrl(meta.url) || old?.url || "",
         openedAt: Math.max(time(meta.openedAt), time(old?.openedAt)) || null,
         savedAt: new Date(now()).toISOString(),
         readable: readable || old?.readable || "",
-        records: {}
+        records: { ...(old?.records && typeof old.records === "object" ? old.records : {}) }
       };
-      for (const store of STORES) if (records[store]) out.records[store] = portable(records[store], meta.fp);
+      for (const store of STORES) if (records[store]) out.records[store] = withUnknown(portable(records[store], meta.fp), old?.records?.[store]);
       return out;
     }
 
@@ -291,7 +339,9 @@
         const mainFile = files.find(file => file.path === main) || null;
         const copies = files.filter(file => file.path !== main && file.data);
         const finals = {}, there = mainFile?.data?.records || {};
-        let behind = copies.length > 0, notesNew = false;
+        let behind = copies.some(copy => !copy.newer), notesNew = false;
+        // A later Niv's file, or one that cannot be read: never written over.
+        const keepFile = !!(mainFile?.unreadable || mainFile?.newer);
         for (const store of STORES) {
           const local = await localRecord(store, meta.docId);
           const localId = local?.id ?? (store === "positions" ? `${meta.docId}|niv-folder` : meta.docId);
@@ -317,34 +367,36 @@
             ownWrites.add(`${store}|${localId}|${time(record.updatedAt)}`);
             await s.merge(store, [record]);
             result.local.push(store);
-            if (store === "notes") notesNew = true;
+            if (store === "notes" || store === "highlights") notesNew = true;
           }
           finals[store] = final;
           const fileHas = validRecord(there[store]) ? there[store] : null;
           // A tombstone the target never had a record for: nothing to tell.
           if (fileHas ? !sameRecord(fileHas, final) : !final.deleted) {
             behind = true;
-            if (store === "notes") notesNew = true;
+            if (store === "notes" || store === "highlights") notesNew = true;
           }
         }
         let readable = mainFile?.data?.readable || "";
-        const liveNote = finals.notes && !finals.notes.deleted;
-        if (behind && !mainFile?.unreadable) {
+        const liveMarks = finals.highlights && !finals.highlights.deleted && (finals.highlights.items || []).some(item => !item.deleted && (item.kind === "highlight" || item.kind === "summary"));
+        const liveNote = (finals.notes && !finals.notes.deleted) || liveMarks;
+        if (behind && !keepFile) {
           if (target.writeText && liveNote && !readable) readable = await readableName(meta, mainFile?.data);
           const data = stateFor(meta, mainFile?.data, finals, readable);
           await target.write(main, data);
           cache?.files.set(main, { path: main, data });
-          // Their content is in the main file now.
+          // Their content is in the main file now (a later Niv's copy stays).
           for (const copy of copies) {
+            if (copy.newer) continue;
             await target.remove(copy.path).catch(error => { if (isBlocked(error)) throw error; });
             cache?.files.delete(copy.path);
           }
           result.written = true;
         }
         // The readable copy follows the note, whichever side it came from.
-        if (target.writeText && notesNew && finals.notes && !mainFile?.unreadable) {
+        if (target.writeText && notesNew && (finals.notes || finals.highlights) && !keepFile) {
           if (!liveNote) { if (readable) await target.remove(readable).catch(error => { if (isBlocked(error)) throw error; }); }
-          else await target.writeText(readable || await readableName(meta, mainFile?.data), markdownFor(meta, finals.notes));
+          else await target.writeText(readable || await readableName(meta, mainFile?.data), markdownFor(meta, finals.notes, finals.highlights));
         }
         for (const store of Object.keys(finals)) {
           const localId = (await localRecord(store, meta.docId))?.id;
@@ -472,7 +524,7 @@
   }
 
   return {
-    createSync, memoryTarget, fingerprint, safeName, noteMarkdown, plainText, reconcile, sameContent,
-    combineNotes, combineChats, fpOfPath, statePath, STORES, EDGE, DELAY, MAX_WAIT, SPOT_EVERY
+    createSync, memoryTarget, fingerprint, safeName, noteMarkdown, plainText, reconcile, sameContent, isNewer, validState, newerFormat,
+    combineNotes, combineChats, fpOfPath, statePath, STORES, FORMAT, MINOR, EDGE, DELAY, MAX_WAIT, SPOT_EVERY
   };
 });

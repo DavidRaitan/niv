@@ -1,0 +1,23 @@
+{
+  "app": "niv", "kind": "doc-state", "format": 2, "minor": 7,
+  "fp": "f1-0123456789abcdef0123456789abcdef",
+  "title": "The Made-up Lighthouse", "file": "lighthouse.epub", "path": "Books/lighthouse.epub", "size": 48211,
+  "url": "", "openedAt": 1765000000000, "savedAt": "2027-03-01T09:00:00.000Z", "readable": "",
+  "shelfColor": "teal",
+  "records": {
+    "notes": { "id": "fp:f1-0123456789abcdef0123456789abcdef", "docId": "fp:f1-0123456789abcdef0123456789abcdef",
+      "html": "<p>A note from a later Niv.</p>", "text": "A note from a later Niv.", "ink": { "strokes": 3 },
+      "updatedAt": 1765000000000, "deleted": false, "deviceId": "dfuture00001" },
+    "bookmarks": { "id": "fp:f1-0123456789abcdef0123456789abcdef", "items": [ { "id": "b1", "at": 4400 } ], "updatedAt": 1765000000000 },
+    "highlights": {
+      "id": "fp:f1-0123456789abcdef0123456789abcdef", "docId": "fp:f1-0123456789abcdef0123456789abcdef",
+      "title": "The Made-up Lighthouse", "updatedAt": 1765000000000, "deleted": false, "deviceId": "dfuture00001", "mood": "calm",
+      "items": [
+        { "id": "hfut1", "kind": "highlight", "text": "Fog arrived like a rumour.", "key": "9|Fog arrived like a rumour.", "page": "9",
+          "color": "blue", "note": "", "createdAt": 1765000000000, "updatedAt": 1765000000000, "deleted": false,
+          "strokeWidth": 2, "anchor": { "fp": "f1-0123456789abcdef0123456789abcdef", "extractorVersion": "file-3", "offset": 40,
+            "quote": "Fogarrivedlikearumour.", "prefix": "", "suffix": "", "glyphBoxes": [1, 2, 3] } }
+      ]
+    }
+  }
+}

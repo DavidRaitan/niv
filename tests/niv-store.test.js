@@ -13,7 +13,7 @@ function setup(legacy = {}) {
   const indexedDB = createFakeIndexedDB();
   const chromeStorage = createFakeChromeStorage(legacy);
   const clock = { t: 1_000_000 };
-  const store = NivStoreModule.create({ indexedDB, chromeStorage, now: () => clock.t });
+  const store = NivStoreModule.create({ indexedDB, chromeStorage, now: () => clock.t, deviceId: "dev-a" });
   return { store, indexedDB, chromeStorage, clock };
 }
 
@@ -36,7 +36,7 @@ test("put, get, list and remove keep an id, a time and a tombstone", async () =>
   assert.equal((await store.get("notes", "a")).updatedAt, clock.t);
   clock.t += 10;
   const tomb = await store.remove("notes", "a");
-  assert.deepEqual(tomb, { id: "a", deleted: true, updatedAt: clock.t, docId: "a" });
+  assert.deepEqual(tomb, { id: "a", deleted: true, updatedAt: clock.t, deviceId: "dev-a", docId: "a" });
   assert.equal(await store.get("notes", "a"), null);
   assert.equal((await store.list("notes")).length, 0);
   const all = await store.list("notes", { includeDeleted: true });
@@ -205,7 +205,7 @@ test("backup holds notes, chats, positions and the library list, never book file
   await store.remove("notes", "n1");
   const data = await store.backup();
   assert.equal(data.app, "niv");
-  assert.deepEqual(Object.keys(data.stores).sort(), ["chats", "docs", "notes", "positions"]);
+  assert.deepEqual(Object.keys(data.stores).sort(), ["chats", "docs", "highlights", "notes", "positions"]);
   assert.equal(data.stores.notes[0].deleted, true, "tombstones travel so a delete is not undone");
   assert.doesNotMatch(JSON.stringify(data), /made-up bytes/);
 });
