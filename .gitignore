@@ -7,3 +7,6 @@ tests/chrome/out/
 
 # Chrome makes this when it loads the extension
 _metadata/
+
+# npm run package (the Chrome Web Store zip)
+dist/

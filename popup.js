@@ -50,7 +50,8 @@
   // A newer Niv on GitHub (found by update-check.js once a day). Opening the
   // panel also checks when the last check is over an hour old, so a new
   // version shows the first time the user opens Niv instead of up to a day later.
-  (async () => {
+  // The Chrome Web Store build has no update-check.js: the Store updates it.
+  if (globalThis.NivUpdate) (async () => {
     let stored = (await chrome.storage.local.get(NivUpdate.STORE_KEY))[NivUpdate.STORE_KEY];
     const self = await chrome.management?.getSelf?.().catch(() => null);
     if (self?.installType === "development" && Date.now() - (stored?.checkedAt || 0) > 60 * 60 * 1000) {

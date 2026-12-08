@@ -153,7 +153,7 @@ test("every Niv page loads accent.js and keeps today's colors as the fallback", 
   assert.match(read("update.css"), /--blue: var\(--niv-accent, #0071e3\)/);
   assert.match(read("reader-theme.css"), /--reader-accent: var\(--niv-accent, #3b82f6\)/);
   assert.doesNotMatch(read("reader-theme.css"), /var\(--reader-accent\);[^}\n]*color: #fff/);
-  assert.match(read("background.js"), /importScripts\([^)]*"accent\.js", "update-check\.js"/);
+  assert.match(read("background.js"), /importScripts\([^)]*"accent\.js"/);
 });
 
 test("Settings shows Color, Strength and a Reset that appears only off the default", () => {

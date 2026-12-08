@@ -1,4 +1,8 @@
-importScripts("language-utils.js", "file-formats.js", "dev-reload.js", "accent.js", "update-check.js", "ask-passages.js", "niv-store.js");
+importScripts("language-utils.js", "file-formats.js", "accent.js", "ask-passages.js", "niv-store.js");
+// The copy loaded from the GitHub folder reloads itself while files change and
+// checks GitHub for a newer Niv. The Chrome Web Store build drops this line and
+// these files (npm run package): the Store updates it.
+importScripts("dev-reload.js", "update-check.js"); // niv:dev-only
 
 const READ_SELECTION_MENU = "niv-read-selection";
 const STOP_READING_MENU = "niv-stop-reading";
