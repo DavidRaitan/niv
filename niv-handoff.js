@@ -22,7 +22,7 @@
   "use strict";
 
   // The Chrome Web Store item ID (David's developer dashboard, 2026-12-08).
-  const STORE_ID = "jkcnakenhhdmdmkjmpgccdooflpdkmdo";
+  const STORE_ID = "pgpanahlpekpjmcchlmfehnjokhfkbce";
   const STATE_KEY = "nivHandoff";
   const MSG = {
     HELLO: "niv-handoff-hello",    // GitHub -> Store: are you there?

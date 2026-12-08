@@ -68,7 +68,7 @@ test("roles: Store ID = store copy, unpacked = GitHub copy, nothing before the i
   assert.equal(H.role(OLD, "normal", STORE), "none");
   assert.equal(H.role(OLD, "development", ""), "none");
   // The real Chrome Web Store item ID: 32 letters a to p.
-  assert.equal(H.STORE_ID, "jkcnakenhhdmdmkjmpgccdooflpdkmdo");
+  assert.equal(H.STORE_ID, "pgpanahlpekpjmcchlmfehnjokhfkbce");
   assert.match(H.STORE_ID, /^[a-p]{32}$/);
 });
 

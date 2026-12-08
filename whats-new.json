@@ -1,4 +1,5 @@
 {
+  "1.16.1": "This copy now finds Niv from the Chrome Web Store under its final address, so the one-click move of your notes works.",
   "1.16.0": "Niv is coming to the Chrome Web Store. If you install it from there, this copy steps aside and offers to bring your notes, highlights and settings over in one click.",
   "1.15.3": "AI answers are followed more reliably on ChatGPT: Niv now waits for the real end of the answer before it stops.",
   "1.4": "Updates take one click now: press Update when it shows here.",
