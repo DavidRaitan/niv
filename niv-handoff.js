@@ -21,8 +21,8 @@
 })(globalThis, function () {
   "use strict";
 
-  // The Chrome Web Store item ID ("" until the item exists: nothing happens).
-  const STORE_ID = "";
+  // The Chrome Web Store item ID (David's developer dashboard, 2026-12-08).
+  const STORE_ID = "jkcnakenhhdmdmkjmpgccdooflpdkmdo";
   const STATE_KEY = "nivHandoff";
   const MSG = {
     HELLO: "niv-handoff-hello",    // GitHub -> Store: are you there?

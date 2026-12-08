@@ -6,6 +6,7 @@
 //   2. library.mjs (the library folder)
 //   3. highlights.mjs (highlights and memory)
 //   4. stream.mjs (following an AI answer that is still being written)
+//   5. handoff.mjs (the GitHub copy hands its notes to the Store copy)
 //
 // Uses Google Chrome from the usual place for this computer, or CHROME=/path
 // (CI sets it to Chrome for Testing). Extra arguments go to every check,
@@ -20,7 +21,8 @@ const checks = [
   ["open", [join(here, "open.mjs"), join(here, "samples", "made-up-book.md")]],
   ["library", [join(here, "library.mjs")]],
   ["highlights", [join(here, "highlights.mjs")]],
-  ["stream", [join(here, "stream.mjs")]]
+  ["stream", [join(here, "stream.mjs")]],
+  ["handoff", [join(here, "handoff.mjs")]]
 ];
 
 const run = args => new Promise(done => {

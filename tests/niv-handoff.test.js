@@ -67,6 +67,9 @@ test("roles: Store ID = store copy, unpacked = GitHub copy, nothing before the i
   assert.equal(H.role(OLD, "development", STORE), "github");
   assert.equal(H.role(OLD, "normal", STORE), "none");
   assert.equal(H.role(OLD, "development", ""), "none");
+  // The real Chrome Web Store item ID: 32 letters a to p.
+  assert.equal(H.STORE_ID, "jkcnakenhhdmdmkjmpgccdooflpdkmdo");
+  assert.match(H.STORE_ID, /^[a-p]{32}$/);
 });
 
 test("without the Store copy the GitHub copy changes nothing", async () => {
