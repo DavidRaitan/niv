@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 export const DEV_FILES = ["dev-reload.js", "update-check.js", "self-update.js", "update.html", "update.js", "update.css"];
 export const DEV_PERMISSIONS = ["alarms"];
 const EXCLUDE_DIRS = ["tests/", "project-docs/", "worker/", "types/", "scripts/", ".github/"];
-const EXCLUDE_FILES = [".gitignore", "CLAUDE.md", "README.md", "eslint.config.mjs", "jsconfig.json", "package.json", "package-lock.json"];
+const EXCLUDE_FILES = [".gitignore", "CLAUDE.md", "README.md", "PRIVACY.md", "eslint.config.mjs", "jsconfig.json", "package.json", "package-lock.json"];
 const DEV_MARK = "niv:dev-only";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

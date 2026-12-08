@@ -28,6 +28,7 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 | project-docs/decisions.md | publishing, distribution, or repeating an earlier choice |
 | project-docs/vision.md | designing any new feature or screen: cross-device experience, free vs paid, highlights/memory, AI study, Apple-native, sharing |
 | project-docs/roadmap.md | restructuring code, build tooling, IDs/distribution, or starting sign-in, iOS or paid features |
+| project-docs/store-listing.md | filling or changing the Chrome Web Store listing, privacy tab or permission reasons (paste-ready text) |
 | project-docs/data-model.md | changing stored records, highlights, anchors, the .niv state file, the fingerprint or the merge rules (the sync contract for every client) |
 | project-docs/plan.md | starting work: current status, open bugs, agent branches, next steps |
 
