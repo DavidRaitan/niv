@@ -22,9 +22,10 @@ function page({ site = "chatgpt", existing = [] } = {}) {
     enabled: true, isPlaying: false, isStarting: false, remotePlaybackActive: false,
     siteAdapter: { responseRoots: () => roots.filter(root => root.isConnected) },
     readRootText: root => root.text,
-    chatSites: {
-      isStreaming: root => !!root.streaming,
-      stableEnd: text => { let end = 0; for (const m of text.matchAll(/[.!?](?=\s)/g)) end = m.index + 1; return end; }
+    answerSite: site,
+    answerStream: {
+      signal: root => root.streaming ? "on" : "off",
+      readyEnd: text => { let end = 0; for (const m of text.matchAll(/[.!?](?=\s)/g)) end = m.index + 1; return end; }
     },
     startPlayback: async (text, from, root, follow) => { started.push({ text, root, follow }); }
   });
@@ -75,7 +76,7 @@ test("auto-read never interrupts what is already playing", () => {
   assert.equal(p.started.length, 0);
 });
 
-test("Gemini answers are read once the text stops changing", () => {
+test("Gemini answers are read once the text stops changing, then followed", () => {
   const p = page({ site: "gemini" });
   p.scan(0);
   const answer = p.add({ text: "" });
@@ -87,7 +88,7 @@ test("Gemini answers are read once the text stops changing", () => {
   assert.equal(p.started.length, 0, "still changing");
   p.scan(2400);
   assert.equal(p.started.length, 1);
-  assert.equal(p.started[0].follow, false);
+  assert.equal(p.started[0].follow, true, "and keeps reading if Gemini writes more");
 });
 
 test("the icon menu has an off-by-default auto-read checkbox and settings wins in Auto", () => {

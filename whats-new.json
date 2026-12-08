@@ -18,5 +18,6 @@
   "1.13": "Your notes are now kept for every book, with no limit, and you can back them up in Settings.",
   "1.14": "Choose a library folder: Niv lists your books from it, keeps new ones there with one click, and saves your notes in it so they follow you to your other computers.",
   "1.15": "Highlight in four colours, write why it matters, sum up each chapter in a sentence, and see it all on the new Highlights page, with one card a day to help you remember.",
-  "1.15.1": "Niv now asks Chrome for one permission fewer, and it is open source under the Apache 2.0 licence."
+  "1.15.1": "Niv now asks Chrome for one permission fewer, and it is open source under the Apache 2.0 licence.",
+  "1.15.2": "Niv keeps reading an AI answer that is still being written, waiting quietly for each new sentence instead of stopping in the middle."
 }

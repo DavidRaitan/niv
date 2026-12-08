@@ -4,11 +4,12 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 
 ## Run / test
 - Setup once per checkout: `npm ci` (Node 22; dev tools only, no runtime dependencies; node_modules is gitignored and never referenced by manifest.json).
-- Tests: `npm test` = `node --test tests/*.test.js` (438 passed on 2026-12-08, v1.15.1). Use the glob: `node --test tests/` fails.
+- Tests: `npm test` = `node --test tests/*.test.js` (445 passed on 2026-12-08, v1.15.2). Use the glob: `node --test tests/` fails.
 - Before a commit: `npm run check` (ESLint flat config `eslint.config.mjs`, `tsc` typecheck of the `// @ts-check` files via `jsconfig.json`, then the unit tests). CI (.github/workflows/ci.yml) runs the same on every push and PR to main and blocks on it.
-- All real-Chrome checks in one go: `npm run test:chrome` (open.mjs on tests/chrome/samples/made-up-book.md, then library.mjs, then highlights.mjs; exit 0 = all pass; CHROME=/path overrides the Chrome binary). CI runs it on Chrome for Testing, not blocking.
+- All real-Chrome checks in one go: `npm run test:chrome` (open.mjs on tests/chrome/samples/made-up-book.md, then library.mjs, then highlights.mjs, then stream.mjs; exit 0 = all pass; CHROME=/path overrides the Chrome binary). CI runs it on Chrome for Testing, not blocking.
 - Real-Chrome check of the readers: `node tests/chrome/open.mjs <file> [--shot name.png] [--eval "js"] [--dark]` opens any PDF/DOCX/EPUB/MD/TXT in headless Google Chrome with Niv loaded, prints ready time and longest task, saves shots to tests/chrome/out/ (gitignored). Keep test tools in the repo, never in temp folders (the scratchpad copy was wiped on 2026-12-06).
 - Real-Chrome check of highlights and memory: `node tests/chrome/highlights.mjs [--count 2000] [--shots]` (both readers, why-note, re-finding after reload, chapter card, .niv state, the Highlights page with made-up highlights, the panel card; light and dark shots; exit 0 = all pass).
+- Real-Chrome check of following an AI answer still being written: `node tests/chrome/stream.mjs [--only chatgpt|claude|fallback|pause] [--verbose]` (made-up ChatGPT-, Claude- and marker-less pages served under the real hosts with no network, chrome.tts faked; every sentence heard once in order, the waiting state, Pause wins; exit 0 = all pass).
 - Real-Chrome check of the library folder: `node tests/chrome/library.mjs [--files 400] [--shots]` (an OPFS folder stands in for the picked one; lists, opens, note to .niv, merge on reopen, Keep, PDF; prints readyMs and longest task; exit 0 = all pass).
 - Try a change in real Chrome: open `chrome://extensions` in the Main profile, click reload on the Niv card, then reload the page.
 - Real-Chrome checks use claude-in-chrome on the Main profile (deviceId 867349e7-…), which has Niv installed.

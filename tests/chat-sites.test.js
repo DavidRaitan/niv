@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { createDocument, parseHTML, Element, NodeFilter } = require("./helpers/chat-dom");
 const { create } = require("../sites/chat-sites.js");
+const answerStream = require("../sites/answer-stream.js");
 
 const player = fs.readFileSync(require.resolve("../tts-player.js"), "utf8");
 
@@ -143,9 +144,9 @@ test("ChatGPT share pages and the older markup resolve to the assistant turn", (
 test("ChatGPT streaming state comes from the turn state", () => {
   const site = create({ hostname: "chatgpt.com" });
   const [done, writing] = site.responseRoots(createDocument(CHATGPT_APP));
-  assert.equal(site.isStreaming(done), false);
-  assert.equal(site.isStreaming(writing), true);
-  assert.equal(site.isStreaming(site.responseRoots(createDocument(CHATGPT_SHARE))[0]), false);
+  assert.equal(answerStream.signal(done, { site: "chatgpt" }), "off");
+  assert.equal(answerStream.signal(writing, { site: "chatgpt" }), "on");
+  assert.equal(answerStream.signal(site.responseRoots(createDocument(CHATGPT_SHARE))[0], { site: "chatgpt" }), "unknown");
 });
 
 /* ---------------- Claude ---------------- */
@@ -174,11 +175,11 @@ test("Claude: no duplicated first sentence, tool pills, citations or code are sp
 test("Claude streaming flag is read from the message", () => {
   const site = create({ hostname: "claude.ai" });
   const [done, writing] = site.responseRoots(createDocument(CLAUDE));
-  assert.equal(site.isStreaming(done), false);
-  assert.equal(site.isStreaming(writing), true);
+  assert.equal(answerStream.signal(done, { site: "claude" }), "off");
+  assert.equal(answerStream.signal(writing, { site: "claude" }), "on");
 });
 
-/* ---------------- Picking and streaming ---------------- */
+/* ---------------- Picking ---------------- */
 
 test("dock Play picks the latest answer when visible, otherwise the one on screen", () => {
   const site = create({ hostname: "claude.ai" });
@@ -189,37 +190,6 @@ test("dock Play picks the latest answer when visible, otherwise the one on scree
   assert.equal(site.pickDefaultRoot([older, current, latestOnScreen], 800), latestOnScreen);
   assert.equal(site.pickDefaultRoot([older, at(-500, -10)], 800).getBoundingClientRect().top, -500);
   assert.equal(site.pickDefaultRoot([], 800), null);
-});
-
-test("a streaming answer is read up to its last complete sentence", () => {
-  const site = create({ hostname: "chatgpt.com" });
-  assert.equal(site.stablePrefix("One. Pi is 3.14 and two is"), "One.");
-  assert.equal(site.stablePrefix("Done! Next (really.) more"), "Done! Next (really.)");
-  assert.equal(site.stablePrefix("no sentence yet"), "no sentence yet");
-  assert.equal(site.stableEnd("Ends here."), 0, "a final period may still become a decimal");
-});
-
-test("continuation reads only the new complete sentences, then the rest when done", () => {
-  const site = create({ hostname: "chatgpt.com" });
-  const intro = "Intro words. ";
-  const first = site.planContinuation(intro + "One. Two. Thr", intro.length, "One.", true);
-  assert.deepEqual(first, { sourceText: "One. Two.", text: "Two." });
-  assert.deepEqual(site.planContinuation(intro + "One. Two. Thr", intro.length, "One. Two.", true),
-    { sourceText: "One. Two.", text: "" });
-  assert.deepEqual(site.planContinuation(intro + "One. Two. Three", intro.length, "One. Two.", false),
-    { sourceText: "One. Two. Three", text: "Three" });
-  // A re-render that changes earlier text still resumes after the last words read.
-  assert.equal(site.planContinuation("**One.** Two. Three. Four.", 0, "One. Two. Three.", true).text, "");
-  assert.equal(site.planContinuation("One, two. Three. Four. Five", 0, "One two. Three.", true).text, "Four.");
-});
-
-test("a replaced answer element is found again by its text", () => {
-  const site = create({ hostname: "chatgpt.com" });
-  const roots = [{ text: "Other answer." }, { text: "Prefix. Read this answer now." }];
-  const found = site.findReplacementRoot(roots, "Read this answer now.", root => root.text);
-  assert.equal(found.root, roots[1]);
-  assert.equal(found.start, "Prefix. ".length);
-  assert.equal(site.findReplacementRoot(roots, "Missing.", root => root.text), null);
 });
 
 /* ---------------- Paragraph ▶ activation (Claude regression) ---------------- */

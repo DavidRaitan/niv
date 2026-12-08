@@ -7,7 +7,7 @@ import globals from "globals";
 // Names the extension's classic scripts put on globalThis for each other
 // (root.NivX = ... in each file).
 const NIV_GLOBALS = Object.fromEntries([
-  "NivAccent", "NivAskPassages", "NivChatSites", "NivDocsReader", "NivEdgeVoice",
+  "NivAccent", "NivAnswerStream", "NivAskPassages", "NivChatSites", "NivDocsReader", "NivEdgeVoice",
   "NivFileBook", "NivFileFormats", "NivFollowController", "NivGeometry", "NivGoogleAi",
   "NivHighlights", "NivLanguage", "NivLibrary", "NivPdfBook", "NivPdfText",
   "NivReaderBook", "NivSelfUpdate", "NivStore", "NivSync", "NivTextSize", "NivUpdate"

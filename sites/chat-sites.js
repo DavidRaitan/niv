@@ -1,7 +1,8 @@
 // Chat-site knowledge for Niv: which elements on ChatGPT and Claude are the
 // assistant's answers, which parts of an answer are interface chrome that must
-// not be spoken, and how far a still-streaming answer can safely be read.
-// tts-player.js stays generic and asks this module through `NivChatSites`.
+// not be spoken, and which answer the dock's Play reads. Answers still being
+// written are followed by sites/answer-stream.js. tts-player.js stays generic
+// and asks this module through `NivChatSites`.
 (function (root, factory) {
   const api = factory(root.location || {});
   if (typeof module === "object" && module.exports) module.exports = { create: factory, api };
@@ -128,21 +129,6 @@
     return !!(ignoreSelector && closest(element, ignoreSelector));
   }
 
-  // True while the site is still writing this answer.
-  function isStreaming(rootElement) {
-    if (!rootElement || !site) return false;
-    if (isClaude) {
-      return rootElement.getAttribute?.("data-is-streaming") === "true" ||
-        !!rootElement.querySelector?.("[data-is-streaming='true']");
-    }
-    const turnState = closest(rootElement, "[data-talvt-turn-state]") ||
-      rootElement.querySelector?.("[data-talvt-turn-state]");
-    if (turnState) return turnState.getAttribute("data-talvt-turn-state") !== "complete";
-    if (rootElement.querySelector?.("[aria-busy='true'], .result-streaming, .streaming-animation")) return true;
-    const cot = rootElement.querySelector?.("[data-cot-status]");
-    return !!cot && !/^(complete|done|finished)$/i.test(cot.getAttribute("data-cot-status") || "");
-  }
-
   // Pick the answer for the dock's Play button: the latest answer when it is
   // on screen (including one that is still being written), otherwise the
   // answer the user has scrolled to.
@@ -164,66 +150,8 @@
     return best || last;
   }
 
-  /* ---------------- Streaming answers ---------------- */
-
-  // End of the last complete sentence. While an answer streams, the text after
-  // this point can still change ("3." may become "3.14"), so it waits.
-  function stableEnd(text) {
-    text = String(text || "");
-    let end = 0;
-    for (const match of text.matchAll(/[.!?…。！？؟]["'”’)\]]*(?=\s)/gu)) end = match.index + match[0].length;
-    return end;
-  }
-
-  function stablePrefix(text) {
-    const end = stableEnd(text);
-    return end ? String(text).slice(0, end) : String(text || "");
-  }
-
-  // Where reading resumes in `suffix` after `spoken` has been read. Markdown
-  // can re-render while streaming, so fall back to the last spoken words.
-  function continuationOffset(suffix, spoken) {
-    if (!spoken) return 0;
-    if (suffix.startsWith(spoken)) return spoken.length;
-    // Try shorter and shorter tails of what was read, so a change in an
-    // earlier sentence (bold markers, a fixed typo) does not lose the place.
-    for (const size of [40, 24, 12]) {
-      const anchor = spoken.slice(-size).trim();
-      if (anchor.length < 6) continue;
-      const at = suffix.indexOf(anchor, Math.max(0, spoken.length - 400));
-      if (at !== -1) return at + anchor.length;
-    }
-    // Last resort: the same length, moved to the next word boundary.
-    const boundary = suffix.slice(spoken.length).search(/\s/u);
-    return boundary === -1 ? suffix.length : Math.min(suffix.length, spoken.length + boundary);
-  }
-
-  // Given the answer's full text now, where playback started in it and what
-  // has already been queued, return the new source text and the part still to
-  // read. `text` is empty when nothing new is ready yet.
-  function planContinuation(fullText, sourceStart, spokenText, streaming) {
-    const suffix = String(fullText || "").slice(Math.max(0, sourceStart || 0)).replace(/^\s+/u, "");
-    const from = continuationOffset(suffix, String(spokenText || ""));
-    const end = streaming ? Math.max(from, stableEnd(suffix)) : suffix.length;
-    return { sourceText: suffix.slice(0, Math.max(from, end)), text: suffix.slice(from, end).trim() };
-  }
-
-  // A site can replace a streaming answer's element when it completes. Find
-  // the current element holding the text that was being read.
-  function findReplacementRoot(roots, sourceText, readText) {
-    const probe = String(sourceText || "").slice(0, 80);
-    if (!probe) return null;
-    for (const candidate of Array.from(roots || []).reverse()) {
-      const text = readText(candidate);
-      const start = text.indexOf(probe);
-      if (start !== -1) return { root: candidate, start };
-    }
-    return null;
-  }
-
   return {
     site, isChatGPT, isClaude, ignoreSelector,
-    responseRoots, responseRootFor, isUserMessage, isIgnored, isStreaming, pickDefaultRoot,
-    stableEnd, stablePrefix, continuationOffset, planContinuation, findReplacementRoot
+    responseRoots, responseRootFor, isUserMessage, isIgnored, pickDefaultRoot
   };
 });

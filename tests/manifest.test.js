@@ -8,7 +8,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "u
 
 test("loads shared utilities and Docs adapter before the player", () => {
   assert.deepEqual(manifest.content_scripts[0].js,
-    ["language-utils.js", "reading-geometry.js", "follow-controller.js", "docs-reader.js", "sites/google-ai.js", "sites/chat-sites.js", "accent.js", "tts-player.js"]);
+    ["language-utils.js", "reading-geometry.js", "follow-controller.js", "docs-reader.js", "sites/google-ai.js", "sites/chat-sites.js", "sites/answer-stream.js", "accent.js", "tts-player.js"]);
   const bridge = manifest.content_scripts.find(script => script.js.includes("docs-canvas.js"));
   assert.deepEqual(bridge.matches, ["https://docs.google.com/document/*"]);
   assert.equal(bridge.world, "MAIN");

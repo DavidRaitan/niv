@@ -5,6 +5,7 @@
 //   1. open.mjs on tests/chrome/samples/made-up-book.md (the file reader is ready)
 //   2. library.mjs (the library folder)
 //   3. highlights.mjs (highlights and memory)
+//   4. stream.mjs (following an AI answer that is still being written)
 //
 // Uses Google Chrome from the usual place for this computer, or CHROME=/path
 // (CI sets it to Chrome for Testing). Extra arguments go to every check,
@@ -18,7 +19,8 @@ const extra = process.argv.slice(2);
 const checks = [
   ["open", [join(here, "open.mjs"), join(here, "samples", "made-up-book.md")]],
   ["library", [join(here, "library.mjs")]],
-  ["highlights", [join(here, "highlights.mjs")]]
+  ["highlights", [join(here, "highlights.mjs")]],
+  ["stream", [join(here, "stream.mjs")]]
 ];
 
 const run = args => new Promise(done => {

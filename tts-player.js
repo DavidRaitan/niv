@@ -91,8 +91,7 @@
   let resumeDocKey = "";
   let resumeSavedAt = 0;
   let resumeWrites = Promise.resolve();
-  let followStreamingAnswer = false; // keep reading a chat answer that is still being written
-  let streamWaitStarted = 0;
+  let answerFollow = null; // an AI answer read while the site may still be writing it
   let activeHighlightMap = null;
   let speedOpen = false;
 
@@ -136,6 +135,9 @@
   const chatSites = globalThis.NivChatSites?.site ? globalThis.NivChatSites : null;
   const isChatGPT = !!chatSites?.isChatGPT;
   const chatSiteIgnoreSelector = chatSites?.ignoreSelector || "";
+  // Answers still being written: markers, finish rule, re-anchoring.
+  const answerStream = globalThis.NivAnswerStream || null;
+  const answerSite = answerStream?.siteFor(location.hostname) || "other";
   const isPdfSourcePage =
     !document.getElementById("niv-pdf-document") &&
     (document.contentType === "application/pdf" || /\.pdf$/i.test(location.pathname));
@@ -510,6 +512,11 @@
       color: var(--niv-p-on-accent) !important;
       font: normal 16px/1 Arial, sans-serif !important;
       box-shadow: none !important;
+    }
+    /* Caught up with an AI answer that is still being written: a soft ring
+       around Pause until the next sentence is ready ("Waiting for more…"). */
+    #niv-tts-player[data-niv-waiting] #niv-tts-play-button {
+      box-shadow: 0 0 0 3px var(--niv-p-bg), 0 0 0 4.5px var(--niv-p-faint) !important;
     }
     #niv-tts-return-button {
       position: static !important;
@@ -1970,6 +1977,7 @@
     activeHighlightMap = null;
     activeDocsChunkSourceOffset = -1;
     activeFollowTarget = null;
+    endAnswerFollow();
     clearHighlight();
   }
 
@@ -2013,38 +2021,136 @@
     }
   }
 
-  // A chat answer that was still streaming when playback started: when the
-  // queue runs out, read the sentences written since, or wait for them.
-  function continueStreamingAnswer() {
-    if (!followStreamingAnswer || !chatSites || !playbackSourceText) return false;
-    if (!playbackRoot?.isConnected) {
-      const replacement = chatSites.findReplacementRoot(siteAdapter.responseRoots(), playbackSourceText, readRootText);
-      if (!replacement) return false;
-      playbackRoot = replacement.root;
-      playbackSourceStart = replacement.start;
-      searchFrom = lastMatchEnd = replacement.start + playbackSourceText.length;
+  /* ---- Following an AI answer that is still being written ---- */
+  // Play on an AI answer reads its complete sentences, then keeps reading as
+  // the site writes more. When playback catches up it waits quietly (the
+  // player shows "Waiting for more…") and goes on as soon as the next sentence
+  // is complete. It ends once the site's markers have cleared and the text has
+  // been still for a grace period (sites/answer-stream.js). A MutationObserver
+  // on the answer wakes the wait at once; a slow check runs only while
+  // waiting, for markers outside the answer such as the stop button. Pause,
+  // Stop, another Play or a new page end it (stopPlayback).
+  const FOLLOW_CHECK_MS = 500;
+
+  function isFollowableAnswer(root) {
+    return !!answerStream && isAiSurface && !!root?.isConnected &&
+      root !== document.body && root !== document.documentElement;
+  }
+
+  // The newest answer on the page: only it can own the composer's stop button.
+  function isLatestAnswer(answer) {
+    let all = [];
+    try {
+      all = isGemini ? Array.from(document.querySelectorAll("model-response message-content"))
+        : chatSites ? chatSites.responseRoots(document) : siteAdapter.responseRoots();
+    } catch (error) {}
+    const last = all[all.length - 1];
+    return !last || last === answer || answer.contains(last) || last.contains(answer);
+  }
+
+  function answerSignal(answer) {
+    return answerStream.signal(answer, { site: answerSite, latest: () => isLatestAnswer(answer) });
+  }
+
+  function observeAnswer(follow) {
+    follow.observer?.disconnect();
+    follow.observer = new MutationObserver(() => {
+      follow.mutatedAt = Date.now();
+      if (follow.waiting) scheduleFollowCheck(follow, 60);
+    });
+    follow.observer.observe(follow.answer, { childList: true, subtree: true, characterData: true });
+    // The site may swap the whole answer element: watch its parent's children too.
+    if (follow.answer.parentElement) follow.observer.observe(follow.answer.parentElement, { childList: true });
+  }
+
+  // Returns true when the answer already looks finished (read it whole).
+  function startAnswerFollow(answer) {
+    endAnswerFollow();
+    const now = Date.now();
+    const text = readRootText(answer);
+    const settled = answerSignal(answer) !== "on" && answerStream.endsSentence(text);
+    answerFollow = {
+      answer, text, mutatedAt: 0, waiting: false, timer: 0, due: 0, observer: null,
+      // A finished answer counts as long still; otherwise stillness starts now.
+      changedAt: settled ? now - answerStream.QUIET_MS : now
+    };
+    observeAnswer(answerFollow);
+    return settled;
+  }
+
+  function endAnswerFollow() {
+    const follow = answerFollow;
+    answerFollow = null;
+    if (follow) {
+      follow.observer?.disconnect();
+      clearTimeout(follow.timer);
     }
-    const streaming = chatSites.isStreaming(playbackRoot);
-    const plan = chatSites.planContinuation(readRootText(playbackRoot), playbackSourceStart,
-      playbackSourceText, streaming);
-    if (plan.text) {
-      const queue = buildPlaybackQueue(plan.text);
-      if (queue.length) {
-        playbackSourceText = plan.sourceText;
-        queuedEnd = playbackSourceText.length;
-        textQueue = queue;
-        currentChunk = 0;
-        streamWaitStarted = 0;
-        speakCurrentChunk();
-        return true;
-      }
-    }
-    if (!streaming) return false;
-    streamWaitStarted ||= Date.now();
-    if (Date.now() - streamWaitStarted > 30000) return false;
+    setFollowWaiting(false);
+  }
+
+  function setFollowWaiting(waiting) {
+    if (answerFollow) answerFollow.waiting = waiting;
+    if (player.hasAttribute("data-niv-waiting") === waiting) return;
+    player.toggleAttribute("data-niv-waiting", waiting);
+    playBtn.title = waiting ? "Waiting for more…" : playBtn.getAttribute("aria-label") || "Play";
+  }
+
+  function scheduleFollowCheck(follow, delay) {
+    if (answerFollow !== follow || !follow.waiting) return;
+    const due = Date.now() + delay;
+    if (follow.timer && follow.due <= due) return;
+    clearTimeout(follow.timer);
+    follow.due = due;
     const token = speakToken;
-    clearTimeout(restartTimer);
-    restartTimer = setTimeout(() => { if (token === speakToken && isPlaying) speakCurrentChunk(); }, 400);
+    follow.timer = setTimeout(() => {
+      follow.timer = 0;
+      if (answerFollow === follow && follow.waiting && token === speakToken && isPlaying) speakCurrentChunk();
+    }, delay);
+  }
+
+  // The queue ran out: queue the sentences written since, wait for them, or
+  // report the answer finished (false).
+  function continueAnswer() {
+    const follow = answerFollow;
+    if (!follow || !isPlaying) return false;
+    const now = Date.now();
+    if (!follow.answer.isConnected) {
+      // Re-rendered as a new element: find it again by the text being read.
+      const answers = siteAdapter.responseRoots();
+      const moved = answerStream.findMovedAnswer(answers, playbackSourceText, readRootText) ||
+        (!playbackSourceText && answers.length ? { answer: answers[answers.length - 1], start: 0 } : null);
+      if (!moved) return false;   // another chat or page: following ends
+      follow.answer = playbackRoot = moved.answer;
+      playbackSourceStart = moved.start;
+      follow.mutatedAt = now;
+      observeAnswer(follow);
+    }
+    const text = readRootText(follow.answer);
+    if (text !== follow.text) {
+      follow.text = text;
+      follow.changedAt = follow.mutatedAt > follow.changedAt ? follow.mutatedAt : now;
+    }
+    const state = answerSignal(follow.answer);
+    const stillMs = now - follow.changedAt;
+    const finished = answerStream.isFinished(state, stillMs);
+    const plan = answerStream.planNext(text, playbackSourceStart, playbackSourceText, finished);
+    playbackSourceStart = plan.start;
+    playbackSourceText = plan.read;
+    queuedEnd = playbackSourceText.length;
+    const queue = plan.next ? buildPlaybackQueue(plan.next) : [];
+    if (queue.length) {
+      textQueue = queue;
+      currentChunk = 0;
+      // Highlighting searches on from where the new text starts.
+      searchFrom = lastMatchEnd = Math.max(0, plan.start + plan.at - 1);
+      setFollowWaiting(false);
+      speakCurrentChunk();
+      return true;
+    }
+    if (finished || answerStream.isStalled(state, stillMs)) return false;
+    // Caught up with the writing: wait quietly for the next complete sentence.
+    setFollowWaiting(true);
+    scheduleFollowCheck(follow, Math.max(50, Math.min(FOLLOW_CHECK_MS, answerStream.finishIn(state, stillMs))));
     return true;
   }
 
@@ -2100,7 +2206,7 @@
   function speakCurrentChunk() {
     if (!isPlaying) return;
     if (currentChunk >= textQueue.length) {
-      if (!continueQueueWindow() && !continueStreamingAnswer()) {
+      if (!continueQueueWindow() && !continueAnswer()) {
         writeResumeSpot(resumeDocKey, null);
         resumeDocKey = "";
         stopPlayback();
@@ -2265,11 +2371,12 @@
   async function startPlayback(text, startFromNorm = 0, root = document.body, followStream = false) {
     stopPlayback();
     const myStart = ++startToken;
-    // An answer still being written ends mid-sentence; read its complete
-    // sentences now and the rest as it arrives.
-    followStreamingAnswer = !!(followStream && chatSites?.isStreaming(root));
-    streamWaitStarted = 0;
-    if (followStreamingAnswer) text = chatSites.stablePrefix(normalizeWhitespace(text));
+    // An AI answer may still be being written: read its complete sentences
+    // now and the rest as it arrives (see "Following an AI answer" above).
+    if (followStream && isFollowableAnswer(root) && !startAnswerFollow(root)) {
+      text = normalizeWhitespace(text);
+      text = text.slice(0, answerStream.readyEnd(text));
+    }
     isStarting = true;
     updatePersistentPlayerVisibility();
     playBtn.textContent = "…";
@@ -2286,7 +2393,8 @@
     followDocumentGrowth = !!followStream && root?.id === "niv-pdf-document";
     growthWaitStarted = 0;
     textQueue = queueWindow(0);
-    if (!textQueue.length) {
+    // Following an answer with no complete sentence yet: start by waiting.
+    if (!textQueue.length && !answerFollow) {
       isStarting = false;
       isPlaying = false; announcePlaying();
       updatePersistentPlayerVisibility();
@@ -2613,7 +2721,7 @@
       if (autoReadSeen.has(root)) continue;
       autoReadSeen.add(root);
       const text = readRootText(root);
-      const streaming = !!chatSites?.isStreaming(root);
+      const streaming = answerStream?.signal(root, { site: answerSite }) === "on";
       autoReadCandidates.set(root, {
         text, firstText: text, firstSeen: now, changedAt: now,
         fresh: streaming || !text
@@ -2632,15 +2740,16 @@
         continue;
       }
       if (!text) continue;
-      const followsStream = isClaude || isChatGPT;
-      const ready = followsStream
-        ? !chatSites.isStreaming(root) || chatSites.stableEnd(text) > 0
+      // ChatGPT/Claude start at the first complete sentence; Gemini and AI
+      // Mode once the text is still. Either way the rest is followed.
+      const ready = isClaude || isChatGPT
+        ? answerStream.signal(root, { site: answerSite }) !== "on" || answerStream.readyEnd(text) > 0
         : now - candidate.changedAt >= AUTO_READ_SETTLE_MS;
       if (!ready) continue;
       autoReadCandidates.delete(root);
       // Something is already playing (or the user just pressed Play): leave it.
       if (!enabled || isPlaying || isStarting || remotePlaybackActive) continue;
-      startPlayback(text, 0, root, followsStream).catch(() => {});
+      startPlayback(text, 0, root, true).catch(() => {});
     }
   }
 
