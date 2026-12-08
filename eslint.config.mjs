@@ -9,7 +9,7 @@ import globals from "globals";
 const NIV_GLOBALS = Object.fromEntries([
   "NivAccent", "NivAnswerStream", "NivAskPassages", "NivChatSites", "NivDocsReader", "NivEdgeVoice",
   "NivFileBook", "NivFileFormats", "NivFollowController", "NivGeometry", "NivGoogleAi",
-  "NivHighlights", "NivLanguage", "NivLibrary", "NivPdfBook", "NivPdfText",
+  "NivHandoff", "NivHighlights", "NivLanguage", "NivLibrary", "NivPdfBook", "NivPdfText",
   "NivReaderBook", "NivSelfUpdate", "NivStore", "NivSync", "NivTextSize", "NivUpdate"
 ].map(name => [name, "readonly"]));
 

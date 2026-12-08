@@ -70,6 +70,20 @@
     };
   });
 
+  // The GitHub copy, once Niv from the Chrome Web Store is installed next to
+  // it: bring the notes over, then remove this copy (niv-handoff.js).
+  chrome.runtime.sendMessage({ type: "NIV_HANDOFF_STATUS" }).then(state => {
+    if (state?.role !== "github" || !state.storeFound) return;
+    const moved = !!state.broughtAt;
+    $("handoff-text").textContent = moved ? "Your notes are in the new Niv. This copy can go." : "This copy is paused so pages get one player.";
+    $("handoff-action").textContent = moved ? "Remove this copy" : "Bring my notes over";
+    $("handoff").hidden = false;
+    $("handoff-action").onclick = () => {
+      chrome.runtime.sendMessage({ type: moved ? "NIV_HANDOFF_REMOVE_OLD" : "NIV_HANDOFF_OFFER" }).catch(() => {});
+      if (!moved) window.close();
+    };
+  }).catch(() => {});
+
   chrome.commands?.getAll?.(commands => {
     const copied = commands.find(command => command.name === "read-copied-text")?.shortcut;
     if (copied) $("shortcut-hint").textContent = `Copy any text and press ${copied} to hear it.`;

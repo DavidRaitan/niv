@@ -1,4 +1,4 @@
-importScripts("language-utils.js", "file-formats.js", "accent.js", "ask-passages.js", "niv-store.js");
+importScripts("language-utils.js", "file-formats.js", "accent.js", "ask-passages.js", "niv-store.js", "niv-handoff.js");
 // The copy loaded from the GitHub folder reloads itself while files change and
 // checks GitHub for a newer Niv. The Chrome Web Store build drops this line and
 // these files (npm run package): the Store updates it.
@@ -669,13 +669,17 @@ async function syncReadableBadge(tabId, url) {
   if (readable) await chrome.action.setBadgeBackgroundColor?.({ tabId, color: "#1d1d1f" })?.catch?.(() => {});
 }
 
-function onNivStart() {
-  installContextMenus();
+async function onNivStart() {
+  // The GitHub copy turned its menus off for the Store copy (niv-handoff.js).
+  let paused = false;
+  try { paused = !!(await chrome.storage.local.get("nivHandoff")).nivHandoff?.pausedAt; } catch {}
+  if (!paused) installContextMenus();
   watchToolbarTheme();
   // Notes, chats and reading spots from before 1.13 move to Niv's store
   // (niv-store.js); the readers also do this on open, whichever runs first.
   globalThis.NivStore?.migrate().catch(() => {});
 }
+globalThis.NivHandoff?.install(chrome, { store: globalThis.NivStore, menus: { off: () => chrome.contextMenus.removeAll() } });
 chrome.runtime.onInstalled.addListener(onNivStart);
 chrome.runtime.onStartup.addListener(onNivStart);
 

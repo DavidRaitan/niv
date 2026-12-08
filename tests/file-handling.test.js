@@ -119,7 +119,7 @@ test("'Open original' from the viewer bypasses the next redirect only", () => {
 
 test("adds link and toolbar menus for files", async () => {
   const f = fixture();
-  f.chrome.runtime.onInstalled.listener();
+  await f.chrome.runtime.onInstalled.listener();
   const link = f.menus.find(item => item.id === "niv-read-linked-file");
   assert.deepEqual(Array.from(link.contexts), ["link"]);
   assert.ok(link.targetUrlPatterns.includes("*://*/*.docx"));
