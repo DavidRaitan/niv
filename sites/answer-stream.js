@@ -27,7 +27,7 @@
       state: ["data-talvt-turn-state", "complete"],
       writing: [".result-streaming", ".streaming-animation", "[aria-busy='true']"],
       written: ["[aria-busy='false']"],
-      stop: "[data-testid='stop-button'], button[aria-label='Stop streaming' i]"
+      stop: "[data-testid='stop-button'], button[aria-label='Stop streaming' i], form button[aria-label='Stop' i]"
     },
     claude: {
       turn: "[data-is-streaming]",
@@ -74,9 +74,13 @@
     try { return fn(); } catch (error) { return null; }
   }
 
+  // Buttons don't count: ChatGPT puts aria-busy="false" on every copy/like
+  // button under an answer, even while the answer is still being written.
+  const notButton = el => !!el && String(el.tagName).toUpperCase() !== "BUTTON";
   function anyIn(scope, selectors) {
     for (const selector of selectors) {
-      if (safe(() => scope.matches?.(selector) || scope.querySelector?.(selector))) return true;
+      if (safe(() => (scope.matches?.(selector) && notButton(scope)) ||
+        [...(scope.querySelectorAll?.(selector) || [])].some(notButton))) return true;
     }
     return false;
   }
@@ -88,14 +92,16 @@
     if (!answer) return "unknown";
     const markers = MARKERS[site] || MARKERS.other;
     const turn = (markers.turn && safe(() => answer.closest?.(markers.turn))) || answer;
+    // The composer's Stop button wins for the newest answer: ChatGPT flashes
+    // its turn state "complete" before the writing starts (live, 2026-12-08).
+    if (markers.stop && doc && safe(() => doc.querySelector(markers.stop)) &&
+        (typeof latest === "function" ? latest() : latest)) return "on";
     if (markers.state) {
       const [name, doneValue] = markers.state;
       const holder = turn.hasAttribute?.(name) ? turn : safe(() => answer.querySelector?.(`[${name}]`));
       if (holder) return holder.getAttribute(name) === doneValue ? "off" : "on";
     }
     if (anyIn(turn, markers.writing)) return "on";
-    if (markers.stop && doc && safe(() => doc.querySelector(markers.stop)) &&
-        (typeof latest === "function" ? latest() : latest)) return "on";
     if (anyIn(turn, markers.written)) return "off";
     return "unknown";
   }

@@ -4,7 +4,7 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 
 ## Run / test
 - Setup once per checkout: `npm ci` (Node 22; dev tools only, no runtime dependencies; node_modules is gitignored and never referenced by manifest.json).
-- Tests: `npm test` = `node --test tests/*.test.js` (445 passed on 2026-12-08, v1.15.2). Use the glob: `node --test tests/` fails.
+- Tests: `npm test` = `node --test tests/*.test.js` (447 passed on 2026-12-08, v1.15.2). Use the glob: `node --test tests/` fails.
 - Before a commit: `npm run check` (ESLint flat config `eslint.config.mjs`, `tsc` typecheck of the `// @ts-check` files via `jsconfig.json`, then the unit tests). CI (.github/workflows/ci.yml) runs the same on every push and PR to main and blocks on it.
 - All real-Chrome checks in one go: `npm run test:chrome` (open.mjs on tests/chrome/samples/made-up-book.md, then library.mjs, then highlights.mjs, then stream.mjs; exit 0 = all pass; CHROME=/path overrides the Chrome binary). CI runs it on Chrome for Testing, not blocking.
 - Real-Chrome check of the readers: `node tests/chrome/open.mjs <file> [--shot name.png] [--eval "js"] [--dark]` opens any PDF/DOCX/EPUB/MD/TXT in headless Google Chrome with Niv loaded, prints ready time and longest task, saves shots to tests/chrome/out/ (gitignored). Keep test tools in the repo, never in temp folders (the scratchpad copy was wiped on 2026-12-06).

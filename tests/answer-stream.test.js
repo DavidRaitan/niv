@@ -179,3 +179,16 @@ test("a simulated stream is read once, in order, sentence by sentence", () => {
     for (const part of spoken.slice(0, -1)) assert.ok(stream.endsSentence(part), `${markers}: complete sentences only: ${part}`);
   }
 });
+
+/* ---------------- Live ChatGPT findings (2026-12-08) ---------------- */
+
+test("ChatGPT live: composer Stop button beats an early 'complete' turn state", () => {
+  const doc = createDocument(`<div data-talvt-turn-state="complete"><div id="a" data-chatgpt-assistant-response="1"><p>Once</p></div></div><form><button aria-label="Stop">x</button></form>`);
+  assert.equal(stream.signal(doc.querySelector("#a"), { site: "chatgpt", doc, latest: true }), "on");
+  assert.equal(stream.signal(doc.querySelector("#a"), { site: "chatgpt", doc, latest: false }), "off", "older answers follow their own state");
+});
+
+test("aria-busy on buttons under an answer is ignored", () => {
+  const doc = createDocument(`<div id="a"><p>Still writing</p><button aria-busy="false">Copy</button></div>`);
+  assert.equal(stream.signal(doc.querySelector("#a"), { site: "other", doc }), "unknown");
+});
