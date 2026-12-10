@@ -21,7 +21,7 @@
   const STRIP = /[­​-‍⁠﻿�-]/g;
   const FORMS = /[ﬀ-ﭏ]/g;
   // Tokens made only of these are scanner dust, never words.
-  const DUST = /^[\^\\|~¦¬¤■□▪▫♦◆●•·°*#_=+]+$/u;
+  const DUST = /^[\^\\|~¦¬¤■□▪▫♦◆°*#_=+]+$/u;
   function cleanChars(text) {
     if (!text) return "";
     let out = String(text).replace(FORMS, ch => ch.normalize("NFKC")).replace(STRIP, "");
@@ -43,7 +43,7 @@
   const WORD = /^\p{L}[\p{L}\p{M}]*(?:['’-]\p{L}[\p{L}\p{M}]*)*$/u;
   const CASEFLIP = /\p{Ll}\p{Lu}/u;
   const NAMEFLIP = /^(?:Mc|Mac|O'|O’|D'|D’|L'|L’|De|Le|La|Van|Von|Al|Ibn|Bar|Ben)\p{Lu}/u;
-  const GOODSTART = /^(?:[bcdfgkpt][lr]|s[chklmnpqtwv]|sch|[bcdgkpstwrz]h|wr|kn|gn|qu|ps|pt|ts|tz|pf|dv|sz|zw|sv|dj|ng|mb|nd|nk|mn|tsch|chr)/i;
+  const GOODSTART = /^(?:[bcdfgkpt][lr]|s[chklmnpqtwv]|sch|[bcdgkpstwrz]h|wr|kn|gn|qu|ps|pt|ts|tz|pf|dv|sz|zw|sv|dj|ng|mb|nd|nk|mn|tsch|chr|[dgkt]w|v[lr]|[bfhjlnv]j|[cdz]z|kv|zv)/i;
   const CONSONANTS2 = /^[bcdfghjklmnpqrstvwxz]{2}/i;
   function tokenKind(raw) {
     if (SYMBOL.test(raw)) return "junk";

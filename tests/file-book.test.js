@@ -214,7 +214,7 @@ test("file reader wiring: worker parse, shared UI, book CSS, no two-page spread"
   assert.match(viewer, /UI\.percentProgress\(/);
   assert.match(viewer, /setDocumentState\("partial"\)/);
   assert.match(viewer, /SLICE_MS = 8/);
-  assert.match(read("file-worker.js"), /importScripts\("file-formats\.js", "file-book\.js"\)/);
+  assert.match(read("file-worker.js"), /importScripts\("file-formats\.js", "text-quality\.js", "file-book\.js"\)/);
   assert.match(read("file-viewer.css"), /\.pdf-document\.pdf-book > \.pdf-page\.file-sheet \{\s*font: [^;]*var\(--book-text\) !important/);
   const size = read("reader-text-size.js");
   assert.match(size, /const pdfReader = \/pdf-viewer\\\.html\$\/\.test\(location\.pathname\)/);

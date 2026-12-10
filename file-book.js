@@ -4,10 +4,11 @@
 // DOM), so it runs in the parsing worker (file-worker.js), the page and
 // Node tests.
 (function (root, factory) {
-  const api = factory(root.NivFileFormats || (typeof require === "function" ? require("./file-formats.js") : null));
+  const load = (name, file) => root[name] || (typeof require === "function" ? require(file) : null);
+  const api = factory(load("NivFileFormats", "./file-formats.js"), load("NivTextQuality", "./text-quality.js"));
   if (typeof module === "object" && module.exports) module.exports = api;
   root.NivFileBook = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (F) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (F, Q) {
   "use strict";
 
   const PART_CHARS = 6000;
@@ -263,15 +264,117 @@
 
   // parsed: { title, sections: [{ blocks, path? }], toc?, notes? } ->
   // { blocks, sheets, rail, subs, anchors, notes, contents, total, words, ... }.
-  function buildBook(parsed, { kind = "" } = {}) {
-    const blocks = [];
-    const anchors = {};
-    for (const section of parsed.sections || []) {
-      if (section.path && anchors[section.path] === undefined) anchors[section.path] = blocks.length;
-      for (const block of section.blocks || []) {
-        for (const id of block.ids || []) if (anchors[id] === undefined) anchors[id] = blocks.length;
-        blocks.push(block);
+  /* ---------- Text quality (text-quality.js) ---------- */
+
+  // Project Gutenberg wraps every book in a header and a long license.
+  const GUTENBERG_START = /^\*{3}\s*start of (?:the|this) project gutenberg/i;
+  const GUTENBERG_END = /^\*{3}\s*end of (?:the|this) project gutenberg/i;
+
+  // The book's own text between Gutenberg's markers: [from, to) in a flat
+  // list of blocks, or the whole list.
+  function bookRange(flat) {
+    let from = 0, to = flat.length;
+    flat.forEach((block, index) => {
+      const text = blockText(block).trim();
+      if (GUTENBERG_START.test(text) && from === 0) from = index + 1;
+      else if (GUTENBERG_END.test(text) && index >= from && to === flat.length) to = index;
+    });
+    return to > from ? [from, to] : [0, flat.length];
+  }
+
+  // A block cleaned of scanner stamps and OCR noise, or null when nothing
+  // readable is left. Plain paragraphs are cleaned sentence by sentence;
+  // ones with links or notes only drop out whole.
+  function cleanBlock(block) {
+    if (!Q || !block) return block;
+    if (block.type === "paragraph" && typeof block.text === "string") {
+      const text = Q.cleanParagraph(block.text);
+      return text ? (text === block.text ? block : { ...block, text }) : null;
+    }
+    if (block.type === "paragraph" && Array.isArray(block.inline)) {
+      const plainOnly = block.inline.every(segment => Object.keys(segment).every(key => key === "text"));
+      const full = F.inlineText(block.inline);
+      if (plainOnly) {
+        const text = Q.cleanParagraph(full);
+        if (!text) return null;
+        const { inline, ...rest } = block;
+        return text === full ? block : { ...rest, text };
       }
+      const value = full.trim();
+      return value && (Q.isBoilerplate(value) || Q.isGibberish(value)) ? null : block;
+    }
+    if (block.type === "lines" && Array.isArray(block.lines)) {
+      const lines = block.lines.filter(line => {
+        const value = String(line || "").trim();
+        return !value || !(Q.isBoilerplate(value) || Q.isGibberish(value));
+      });
+      return lines.some(line => String(line).trim()) ? (lines.length === block.lines.length ? block : { ...block, lines }) : null;
+    }
+    if (block.type === "heading") {
+      const value = headingTitle(block).trim();
+      return value && (Q.isBoilerplate(value) || Q.isGibberish(value)) ? null : block;
+    }
+    return block;
+  }
+
+  // A book with no headings of its own (an OCR'd EPUB, a plain DOCX): short
+  // ALL-CAPS lines and chapter words become headings.
+  function inferHeadings(blocks) {
+    // Only for books with no structure at all; a typed-out contents list
+    // is handled by ownContents.
+    if (!Q || blocks.some(block => block.type === "heading") || ownContents(blocks)) return null;
+    // Running heads: an OCR'd page starts with its head ("8 JUDAISM AND
+    // ISLAM."). A caps head whose letters come back on later pages is a
+    // running head after its first showing, and is dropped.
+    const letters = text => String(text).toLowerCase().replace(/[^\p{L}]+/gu, "");
+    const candidates = blocks.map(block => {
+      if (block.type !== "paragraph" || typeof block.text !== "string") return null;
+      const split = Q.splitRunInHeading(block.text);
+      if (split) return { head: split[0], rest: split[1] };
+      return Q.headingLevel(block.text) ? { head: block.text.trim(), rest: "" } : null;
+    });
+    const keys = candidates.map(candidate => candidate && letters(candidate.head));
+    const seenBefore = index => keys.slice(0, index).some(key => key && key.length >= 6 && Q.dice(key, keys[index]) >= 0.8);
+    const out = [];
+    const map = [];
+    let found = 0;
+    blocks.forEach((block, index) => {
+      map[index] = out.length;
+      const candidate = candidates[index];
+      if (!candidate) return out.push(block);
+      if (keys[index].length >= 6 && seenBefore(index)) {
+        if (candidate.rest) out.push({ ...block, text: candidate.rest });
+        return;
+      }
+      found++;
+      out.push({ type: "heading", level: Q.headingLevel(candidate.head) === 2 ? 3 : 2, text: candidate.head });
+      if (candidate.rest) out.push({ ...block, text: candidate.rest });
+    });
+    return found >= 3 ? { blocks: out, map } : null;
+  }
+
+  function buildBook(parsed, { kind = "" } = {}) {
+    let blocks = [];
+    const anchors = {};
+    const flat = [];
+    for (const section of parsed.sections || []) {
+      (section.blocks || []).forEach((block, index) => flat.push({ block, section, first: index === 0 }));
+      if (!(section.blocks || []).length && section.path) flat.push({ block: null, section, first: true });
+    }
+    const [from, to] = bookRange(flat.map(entry => entry.block));
+    flat.forEach((entry, index) => {
+      const { section } = entry;
+      if (section.path && anchors[section.path] === undefined) anchors[section.path] = blocks.length;
+      if (!entry.block) return;
+      for (const id of entry.block.ids || []) if (anchors[id] === undefined) anchors[id] = blocks.length;
+      if (index < from || index >= to) return;
+      const block = cleanBlock(entry.block);
+      if (block) blocks.push(block);
+    });
+    const inferred = kind !== "text" && inferHeadings(blocks);
+    if (inferred) {
+      blocks = inferred.blocks;
+      for (const key of Object.keys(anchors)) anchors[key] = inferred.map[anchors[key]] ?? blocks.length;
     }
     const own = ownContents(blocks);
     if (own) {

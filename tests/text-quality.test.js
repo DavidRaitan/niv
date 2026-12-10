@@ -33,7 +33,9 @@ test("odd characters are cleaned, real ones kept", () => {
   assert.equal(Q.cleanChars("ﬁnal ﬂow"), "final flow");
   assert.equal(Q.cleanChars("bad� glyph"), "bad glyph");
   assert.equal(Q.cleanChars("the pub~ lic square"), "the public square");
-  assert.equal(Q.cleanChars("a ■ quiet • harbour ^ town"), "a quiet harbour town");
+  assert.equal(Q.cleanChars("a ■ quiet ^ harbour town"), "a quiet harbour town");
+  // Bullets and middle dots separate words ("PART ONE · Rivers"): kept.
+  assert.equal(Q.cleanChars("PART ONE · Rivers"), "PART ONE · Rivers");
   assert.equal(Q.cleanChars("keep marker"), "keep marker");
   assert.equal(Q.cleanChars("Price: £5 and 20°C"), "Price: £5 and 20°C");
 });
@@ -113,4 +115,10 @@ test("numerals and column labels alone are not headings", () => {
   assert.equal(Q.headingLevel("JOSEPH."), 1);
   assert.equal(Q.isGibberish("T T: » VT T - T;"), true);
   assert.equal(Q.isGibberish("T 'T T"), true);
+});
+
+test("common word starts are never junk", () => {
+  for (const word of ["Two", "twelve", "Dwelling", "Gwen", "Vlad", "fjord", "Czech", "Phrase", "Wright"]) {
+    assert.equal(Q.tokenKind(word), "word", word);
+  }
 });
