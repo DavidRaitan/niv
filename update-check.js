@@ -26,7 +26,7 @@
     if (on) await chrome.action.setBadgeBackgroundColor?.({ color: await badgeColor() })?.catch?.(() => {});
   }
 
-  // Settings → Color (accent.js, Plum by default) colors the NEW badge; Graphite keeps the old blue.
+  // Settings → Color (accent.js, Graphite by default) colors the NEW badge.
   async function badgeColor() {
     const { nivAccent } = await chrome.storage.local.get("nivAccent").catch(() => ({}));
     const accent = globalThis.NivAccent?.find(nivAccent);

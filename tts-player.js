@@ -758,8 +758,8 @@
 
   // Settings → Color (nivAccent, see accent.js) colors the player, the page
   // highlight and the ▶; Settings → Strength (nivHoverStrength) sets how strong
-  // the highlight and the ▶ look. Plum is the default; Graphite + Subtle is the
-  // original look and adds no rules.
+  // the highlight and the ▶ look. Graphite + Subtle is the default and the
+  // original look, and adds no rules.
   const lookStyle = document.createElement("style");
   host.appendChild(lookStyle);
   let accentLook = accentValues(window.NivAccent?.DEFAULT_ID);
@@ -770,7 +770,7 @@
   }
 
   async function loadHoverLook() {
-    const accent = await storage.get("nivAccent", window.NivAccent?.DEFAULT_ID || "plum");
+    const accent = await storage.get("nivAccent", window.NivAccent?.DEFAULT_ID || "graphite");
     const strength = await storage.get("nivHoverStrength", "subtle");
     accentLook = accentValues(accent, strength);
     lookStyle.textContent = (window.NivAccent?.playerCss(accent, strength) || "") + "\n" +

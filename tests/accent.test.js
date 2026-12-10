@@ -12,25 +12,27 @@ const LIGHT_SURFACES = ["#FFFFFF", "#F5F5F7", "#FFFDF9"];
 // Dark: the panel and reader (#161616 page, #1F1F1F card/player), the player's raised #2C2C2C.
 const DARK_SURFACES = ["#2C2C2E", "#1C1C1E", "#1F1F1F", "#161616", "#2C2C2C", "#000000"];
 
-test("six colors in one row; Plum + Subtle is the default (1.9)", () => {
+test("six colors in one row; Graphite + Subtle is the default (1.17.1)", () => {
   assert.deepEqual(accent.ACCENTS.map(item => [item.label, item.light]), [
     ["Graphite", "#464646"], ["Plum", "#6B3FA0"], ["Ink Teal", "#0F766E"],
     ["Amber", "#B45309"], ["Pomegranate", "#BE123C"], ["Moss", "#4D7C0F"]]);
-  assert.equal(accent.DEFAULT_ID, "plum");
+  assert.equal(accent.DEFAULT_ID, "graphite");
   assert.equal(accent.CLASSIC_ID, "graphite");
-  assert.equal(accent.find(undefined).id, "plum");
-  assert.equal(accent.find("blue").id, "plum");
+  assert.equal(accent.find(undefined).id, "graphite");
+  assert.equal(accent.find("blue").id, "graphite");
   assert.equal(accent.find("graphite").label, "Graphite");
   assert.deepEqual(accent.STRENGTHS, ["subtle", "medium", "strong"]);
   assert.equal(accent.strength(undefined), "subtle");
   assert.equal(accent.strength("loud"), "subtle");
   assert.equal(accent.isDefault(undefined, undefined), true);
-  assert.equal(accent.isDefault("plum", "subtle"), true);
-  assert.equal(accent.isDefault("graphite", "subtle"), false);
-  assert.equal(accent.isDefault("plum", "strong"), false);
-  // Users with nothing stored get Plum everywhere.
-  assert.match(accent.pageCss(undefined), /--niv-accent: #6B3FA0/);
-  assert.match(accent.playerCss(undefined), /#niv-tts-player \{ --niv-p-accent: #6B3FA0;/);
+  assert.equal(accent.isDefault("graphite", "subtle"), true);
+  assert.equal(accent.isDefault("plum", "subtle"), false);
+  assert.equal(accent.isDefault("graphite", "strong"), false);
+  // Users with nothing stored get Graphite: grey on Niv's pages (never the old
+  // blue fallback), and the original player and highlight on web pages.
+  assert.match(accent.pageCss(undefined), /--niv-accent: #464646/);
+  assert.match(accent.pageCss(undefined), /--niv-accent: #9E9E9E/);
+  assert.equal(accent.playerCss(undefined), "");
 });
 
 test("every color keeps WCAG AA (4.5:1) for text and buttons in light and dark mode", () => {
@@ -53,9 +55,9 @@ test("contrast() matches known WCAG values", () => {
   assert.equal(accent.contrast("#777777", "#FFFFFF").toFixed(2), "4.48");
 });
 
-test("Graphite + Subtle adds no CSS, so every page looks exactly as before 1.8", () => {
-  assert.equal(accent.pageCss("graphite"), "");
-  assert.equal(accent.pageCss("graphite", "subtle"), "");
+test("Graphite + Subtle adds no CSS on web pages (the look before 1.8); Niv's pages get grey, not blue", () => {
+  assert.match(accent.pageCss("graphite"), /^:root \{ --niv-accent: #464646; --niv-on-accent: #FFFFFF; --niv-soft: 10%/);
+  assert.match(accent.pageCss("graphite", "subtle"), /--niv-accent: #9E9E9E; --niv-on-accent: #1C1C1E;/);
   assert.equal(accent.playerCss("graphite"), "");
   assert.equal(accent.playerCss("graphite", "subtle"), "");
   const look = accent.look("graphite", "subtle");
@@ -84,8 +86,7 @@ test("Strength makes the soft uses stronger for every color, Graphite included",
     // Solid colors (buttons, text) do not change with strength.
     assert.equal(accent.playerCss(item.id, "strong").includes(`#niv-tts-player { --niv-p-accent: ${item.light};`), item.id !== "graphite");
   }
-  assert.match(accent.pageCss("graphite", "strong"), /^:root \{ --niv-soft: 24%; --niv-soft-edge: 48%;/);
-  assert.doesNotMatch(accent.pageCss("graphite", "strong"), /--niv-accent/);
+  assert.match(accent.pageCss("graphite", "strong"), /^:root \{ --niv-accent: #464646; --niv-on-accent: #FFFFFF; --niv-soft: 24%; --niv-soft-edge: 48%;/);
   assert.match(accent.playerCss("graphite", "medium"), /::highlight\(niv-chunk\) \{ background-color: rgba\(156, 163, 175, 0\.46\)/);
   assert.match(accent.pageCss("teal", "medium"), /--niv-soft: 16%; --niv-soft-edge: 34%;/);
   assert.match(read("popup.css"), /var\(--niv-accent, #0a84ff\) var\(--niv-soft, 10%\), var\(--card\)/);
@@ -113,8 +114,8 @@ test("page text stays readable on the highlight, and white on the word, at every
       assert.ok(accent.contrast("#000000", over(look.docsWord, "#FFFFFF")) >= 4.5, `${name}: Docs word`);
       // Tinted rows in the panel: text and secondary text on the strongest tint.
       const soft = Number(accent.pageCss(item.id, level).match(/--niv-soft: (\d+)%/)?.[1] ?? 10) / 100;
-      const lightRow = over(`rgba(${accent.rgb(item.id === "graphite" ? "#0A84FF" : item.light)}, ${soft})`, "#FFFFFF");
-      const darkRow = over(`rgba(${accent.rgb(item.id === "graphite" ? "#0A84FF" : item.dark)}, ${soft})`, "#1F1F1F");
+      const lightRow = over(`rgba(${accent.rgb(item.light)}, ${soft})`, "#FFFFFF");
+      const darkRow = over(`rgba(${accent.rgb(item.dark)}, ${soft})`, "#1F1F1F");
       assert.ok(accent.contrast("#1D1D1F", lightRow) >= 4.5 && accent.contrast("#ECE9E4", darkRow) >= 4.5, `${name}: row text`);
       if (!(item.id === "graphite" && level === "subtle")) {
         assert.ok(accent.contrast("#4F4F55", lightRow) >= 4.5 && accent.contrast("#BCBCC1", darkRow) >= 4.5, `${name}: row secondary text`);
@@ -185,14 +186,16 @@ test("extension pages apply the cached color and strength at once, then follow s
     accent.applyToPage(doc);
     assert.match(style.textContent, /#B45309.*--niv-soft: 24%/);
     listeners[0]({ nivAccent: { newValue: "graphite" } }, "local");
-    assert.match(style.textContent, /^:root \{ --niv-soft: 24%/);
+    assert.match(style.textContent, /^:root \{ --niv-accent: #464646; --niv-on-accent: #FFFFFF; --niv-soft: 24%/);
     listeners[0]({ nivHoverStrength: { newValue: "subtle" } }, "local");
-    assert.equal(style.textContent, "");
+    assert.match(style.textContent, /--niv-soft: 10%/);
     assert.equal(cache.nivAccent, "graphite");
-    // Reset removes both keys: back to Plum + Subtle.
+    // Reset removes both keys: back to Graphite + Subtle.
+    listeners[0]({ nivAccent: { newValue: "plum" } }, "local");
+    assert.match(style.textContent, /--niv-accent: #6B3FA0/);
     listeners[0]({ nivAccent: {}, nivHoverStrength: {} }, "local");
-    assert.match(style.textContent, /--niv-accent: #6B3FA0; --niv-on-accent: #FFFFFF; --niv-soft: 10%/);
-    assert.equal(cache.nivAccent, "plum");
+    assert.match(style.textContent, /--niv-accent: #464646; --niv-on-accent: #FFFFFF; --niv-soft: 10%/);
+    assert.equal(cache.nivAccent, "graphite");
   } finally {
     delete globalThis.localStorage;
     delete globalThis.chrome;

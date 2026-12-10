@@ -15,6 +15,10 @@
 //   --dark               prefers-color-scheme: dark (default light)
 //   --contrast more      prefers-contrast; --reduced-transparency for that preference
 //   --width/--height     viewport (default 1280 x 900), --dpr (default 2), --wait ms (default 800)
+//   --hover "<selector>" move the real mouse onto that element (its first line);
+//                        "a | b" moves to a, then to b. Selectors also look inside Niv's shadow root.
+//   --click "<selector>" click it with the real mouse (after --hover), then wait --after ms (default 1500)
+//   --cursor             draw the mouse pointer where it is (screenshots leave it out)
 //
 // Needs Google Chrome (or CHROME=/path/to/chrome). Like open.mjs,
 // the extension is loaded over the DevTools pipe with Extensions.loadUnpacked.
@@ -34,7 +38,7 @@ const option = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const flag = name => args.includes(`--${name}`);
-const VALUED = new Set(["shot", "storage", "eval", "clip", "pad", "contrast", "width", "height", "dpr", "wait"]);
+const VALUED = new Set(["shot", "storage", "eval", "clip", "pad", "contrast", "width", "height", "dpr", "wait", "hover", "click", "after"]);
 const target = args.find((arg, i) => !arg.startsWith("--") && !VALUED.has(args[i - 1]?.slice(2)));
 const shot = option("shot");
 if (!target || !shot) {
@@ -49,8 +53,18 @@ const chrome = process.env.CHROME || (process.platform === "darwin"
 // Sample sites: plain article pages with their own light or dark colors.
 const SAMPLE = dark => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sample ${dark ? "dark" : "light"} site</title>
 <style>body{margin:0;font:18px/1.6 Georgia,serif;background:${dark ? "#0d1117" : "#ffffff"};color:${dark ? "#e6edf3" : "#1f2328"}}
-main{max-width:640px;margin:48px auto;padding:0 24px}h1{font:700 32px/1.2 system-ui,sans-serif}</style></head>
-<body><main><h1>A quiet morning</h1>${"<p>The river ran slow under the bridge, and the light came in low across the water. Nobody was out yet; the town was still asleep, and the only sound was the birds in the reeds along the bank.</p>".repeat(6)}</main></body></html>`;
+main{max-width:640px;margin:48px auto;padding:0 24px}h1{font:700 32px/1.2 system-ui,sans-serif}
+.byline{font:14px/1.4 system-ui,sans-serif;opacity:.6;margin:-8px 0 24px}</style></head>
+<body><main><h1>A quiet morning</h1><p class="byline">A short story · 4 min read</p>${PARAGRAPHS.map(text => `<p>${text}</p>`).join("")}</main></body></html>`;
+// Made-up text, never from a real book.
+const PARAGRAPHS = [
+  "The river ran slow under the bridge, and the light came in low across the water. Nobody was out yet; the town was still asleep, and the only sound was the birds in the reeds along the bank.",
+  "Mira walked the length of the old towpath with her hands in her pockets. She had meant to leave early, before the bakery opened and the first carts came down the hill, but the morning had held her.",
+  "At the lock she stopped and watched a heron stand perfectly still in the shallows. It did not move when she came closer. It seemed to be listening for something only it could hear.",
+  "She thought about the letter in her coat. Three pages, written twice, and still not right. Some things are easier to say out loud, she decided, and easier still to hear.",
+  "By the time the bells rang seven, the mist had lifted off the fields. The ferryman was untying his boat, and somewhere behind her a door opened and a radio began to play.",
+  "She turned back toward the town. The letter could wait one more day."
+];
 let server = null, url = target;
 if (target.startsWith("site:")) {
   const html = SAMPLE(target === "site:dark");
@@ -97,7 +111,7 @@ async function finish(code) {
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch {}
   process.exit(code);
 }
-const killer = setTimeout(() => { console.error("Timed out"); finish(1); }, 60000);
+const killer = setTimeout(() => { console.error("Timed out"); finish(1); }, 90000);
 
 try {
   const { id } = await send("Extensions.loadUnpacked", { path: extensionDir });
@@ -126,10 +140,54 @@ try {
   }
   await page("Page.navigate", { url });
   await sleep(Number(option("wait", 800)));
+  // The real mouse: hover shows the read-from-here ▶, a click on it starts reading.
+  let mouse = null;
+  const point = async selector => {
+    const at = await evaluate(`(() => {
+      const deep = (root, sel) => root.querySelector(sel) || [...root.querySelectorAll("*")]
+        .filter(node => node.shadowRoot).map(node => deep(node.shadowRoot, sel)).find(Boolean) || null;
+      const el = deep(document, ${JSON.stringify(selector)});
+      if (!el) return null;
+      if (el.matches("button, [role=button]")) { const r = el.getBoundingClientRect(); return { x: r.x + r.width * .62, y: r.y + r.height * .66 }; }
+      const range = document.createRange(); range.selectNodeContents(el);
+      const r = range.getClientRects()[0] || el.getBoundingClientRect();
+      return { x: r.x + Math.min(120, r.width / 3), y: r.y + r.height / 2 }; })()`);
+    if (!at) throw new Error(`Nothing to point at: ${selector}`);
+    return at;
+  };
+  const move = async (x, y) => {
+    const steps = 8, from = mouse || { x: x - 80, y: y + 40 };
+    for (let i = 1; i <= steps; i++) {
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x + (x - from.x) * i / steps, y: from.y + (y - from.y) * i / steps });
+      await sleep(30);
+    }
+    mouse = { x, y };
+  };
+  for (const selector of (option("hover") || "").split("|").map(s => s.trim()).filter(Boolean)) {
+    const at = await point(selector);
+    await move(at.x, at.y);
+    await sleep(600);
+  }
+  if (option("click")) {
+    const at = await point(option("click"));
+    await move(at.x, at.y);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+    }
+    await sleep(Number(option("after", 1500)));
+  }
   const script = option("eval");
   const value = script ? await evaluate(`(async () => { ${script.includes("return") ? script : `return (${script})`} })()`) : undefined;
   if (script) await sleep(300);
 
+  if (flag("cursor") && mouse) {
+    // A macOS-style arrow drawn where the mouse is (screenshots never include it).
+    await evaluate(`(() => { const cursor = document.createElement("div");
+      cursor.style.cssText = "position:fixed;left:${mouse.x}px;top:${mouse.y}px;width:22px;height:30px;z-index:2147483647;pointer-events:none";
+      cursor.innerHTML = '<svg viewBox="0 0 22 30" width="22" height="30"><path d="M2 2 L2 24 L7.5 18.5 L11.5 27.5 L15 26 L11 17 L19 17 Z" fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      document.documentElement.append(cursor); })()`);
+    await sleep(100);
+  }
   const params = { format: "png" };
   const clip = option("clip");
   if (clip) {

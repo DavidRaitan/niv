@@ -79,9 +79,9 @@ test("read-from-here ▶: Graphite + Subtle keeps the original faded look; Stren
   const accent = require("../accent.js");
   assert.equal(accent.look("graphite").hoverRgb, "70, 70, 70");
   assert.equal(accent.look("plum").hoverRgb, "107, 63, 160");
-  // One Strength setting drives the ▶ and the highlight; Plum is the default color.
+  // One Strength setting drives the ▶ and the highlight; Graphite is the default color.
   assert.match(source, /const strength = await storage\.get\("nivHoverStrength", "subtle"\)/);
-  assert.match(source, /storage\.get\("nivAccent", window\.NivAccent\?\.DEFAULT_ID \|\| "plum"\)/);
+  assert.match(source, /storage\.get\("nivAccent", window\.NivAccent\?\.DEFAULT_ID \|\| "graphite"\)/);
   assert.match(source, /playerCss\(accent, strength\)/);
   assert.match(source, /hoverLookCss\(strength, accentLook\.hoverRgb\)/);
   assert.doesNotMatch(source, /nivHoverColor/);

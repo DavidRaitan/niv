@@ -3,8 +3,9 @@
 // One list of colors for every place Niv uses an accent: the player, the
 // reading highlight, the read-from-here ▶, the panel, Settings, the update
 // page and the PDF/file reader.
-// Plum is the default (1.9). Graphite + Subtle is Niv's look before 1.8: it
-// adds no CSS anywhere, so the pages keep their own colors.
+// Graphite is the default again (1.17.1, David; Plum was the default 1.9–1.17.0).
+// On web pages Graphite + Subtle is Niv's look before 1.8 and adds no CSS;
+// Niv's own pages get the Graphite grey instead of their old blue fallback.
 // Each color has a light-mode value (white text on it, ≥ 4.5:1) and a lighter
 // dark-mode tint (dark text on it, and readable as text on Niv's dark cards,
 // ≥ 4.5:1). Strength changes only the soft, tinted uses (highlight, ▶,
@@ -30,7 +31,7 @@
     { id: "pomegranate", label: "Pomegranate", light: "#BE123C", dark: "#FE737F" },
     { id: "moss", label: "Moss", light: "#4D7C0F", dark: "#7BAE4B" }
   ];
-  const DEFAULT_ID = "plum";
+  const DEFAULT_ID = "graphite";
   const CLASSIC_ID = "graphite"; // with Subtle: exactly Niv before 1.8
   const STRENGTHS = ["subtle", "medium", "strong"];
   const DEFAULT_STRENGTH = "subtle";
@@ -88,16 +89,13 @@
   }
 
   // CSS variables for Niv's own pages. Their stylesheets read
-  // var(--niv-accent, <old color>) and var(--niv-soft, 10%), so Graphite +
-  // Subtle (empty) keeps the old look.
+  // var(--niv-accent, <old color>) and var(--niv-soft, 10%); every color,
+  // Graphite included, sets --niv-accent so no page falls back to the old blue.
   function pageCss(id, value) {
     const accent = find(id), soft = SOFT[strength(value)];
-    const classic = accent.id === CLASSIC_ID;
-    if (classic && soft === SOFT[DEFAULT_STRENGTH]) return "";
     // Secondary text on a tinted row: darker/lighter than --muted so it stays ≥ 4.5:1 on the strongest tint.
     const light = `--niv-soft: ${soft.row}; --niv-soft-edge: ${soft.edge}; --niv-soft-muted: #4F4F55;`;
     const dark = "--niv-soft-muted: #BCBCC1;";
-    if (classic) return `:root { ${light} }\n@media (prefers-color-scheme: dark) { :root { ${dark} } }`;
     return `:root { --niv-accent: ${accent.light}; --niv-on-accent: ${ON_LIGHT}; ${light} }
 @media (prefers-color-scheme: dark) { :root { --niv-accent: ${accent.dark}; --niv-on-accent: ${ON_DARK}; ${dark} } }`;
   }

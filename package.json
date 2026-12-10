@@ -1,6 +1,6 @@
 {
   "name": "niv",
-  "version": "1.17.0",
+  "version": "1.17.1",
   "description": "Niv: a Chrome extension that reads text aloud sentence by sentence and highlights it, on web pages, AI chat answers, Google Docs, PDFs and books.",
   "private": false,
   "license": "Apache-2.0",

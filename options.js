@@ -107,7 +107,7 @@
     chrome.storage.local.set({ ttsSpeed: Number(speed.value) });
   };
   // Settings → Color (nivAccent, accent.js) and Strength (nivHoverStrength):
-  // how strong the reading highlight, the ▶ and tinted rows look. Plum +
+  // how strong the reading highlight, the ▶ and tinted rows look. Graphite +
   // Subtle is the default; "Reset to default" shows only when they differ.
   const HOVER_ALPHA = { subtle: 0.30, medium: 0.60, strong: 0.88 };
   const accentColors = $("accent-colors"), accentName = $("accent-name"), lookSample = $("look-sample");

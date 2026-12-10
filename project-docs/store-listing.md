@@ -1,12 +1,13 @@
 ---
 name: store-listing
 description: Paste-ready Chrome Web Store fields for Niv (listing, privacy tab, permission reasons, distribution). Read before filling or changing the Store listing.
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 ## Must know
+- "Proceed with caution: not trusted by Enhanced Safe Browsing" (seen 2026-12-10 after 1.16.1 was published): Google shows it only to Enhanced Safe Browsing users for new developers; it clears by itself after a few months in good standing. No code or listing change removes it; keep the account clean (no policy strikes, honest permissions).
 - Chrome blocks every extension, Claude in Chrome included, on chrome.google.com/webstore, so David pastes these himself. Keep this file the single source of the listing text.
-- Package: `npm run package` → dist/niv-<version>.zip. Screenshots: project-docs/store/ (1280×800, made with tests/chrome/shot.mjs and open.mjs; made-up text only).
+- Package: `npm run package` → dist/niv-<version>.zip. Screenshots: project-docs/store/ (1280×800), remade by `sh project-docs/store/src/make-shots.sh`: real Niv in headless Chrome (shot.mjs --hover/--click/--cursor, open.mjs), framed with a headline by store/src/frame.html; made-up text only, default Graphite color.
 - Privacy policy URL: https://github.com/DavidRaitan/niv/blob/main/PRIVACY.md
 - Account (David, 2026-12-08): non-trader, publisher name "Niv", visibility Public.
 
@@ -26,7 +27,7 @@ updated: 2026-12-08
 - **Category:** Accessibility (if not offered: Productivity → Tools).
 - **Language:** English.
 - **Store icon:** icons/icon128.png.
-- **Screenshots:** project-docs/store/1-player-light.png, 2-player-dark.png, 3-reader.png.
+- **Screenshots, in this order (David, 2026-12-10):** 1-listen.png (reading, sentence highlighted, player shows pause), 2-start-anywhere.png (cursor at the ▶ beside a line, small player at the side, page untouched), 3-reader.png (book reader), 4-dark.png (dark page while reading). Goal: show Niv never takes over the page. Grey (Graphite), not Plum.
 - **Homepage / support URL:** https://github.com/DavidRaitan/niv (support: https://github.com/DavidRaitan/niv/issues).
 
 ## Privacy practices tab

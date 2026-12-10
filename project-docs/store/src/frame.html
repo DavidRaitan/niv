@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Chrome Web Store screenshot frame: a headline over a real Niv screenshot.
+     frame.html?img=<png>&title=<text>&sub=<text>[&dark] ; shot at 1280x800 by make-shots.sh -->
+<html lang="en"><head><meta charset="utf-8"><title>Niv store frame</title>
+<style>
+  html,body{margin:0;width:1280px;height:800px;overflow:hidden}
+  body{background:#F2F2F4;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;
+    color:#1D1D1F;text-align:center;-webkit-font-smoothing:antialiased}
+  body.dark{background:#1C1C1E;color:#F5F5F7}
+  h1{margin:0;padding-top:46px;font-size:44px;line-height:1.08;font-weight:700;letter-spacing:-.02em}
+  p{margin:12px 0 0;font-size:20px;line-height:1.35;color:#6E6E73;letter-spacing:-.005em}
+  body.dark p{color:#A1A1A6}
+  .shot{position:absolute;left:50%;top:180px;width:1040px;height:650px;transform:translateX(-50%);
+    border-radius:14px 14px 0 0;overflow:hidden;background:#fff;
+    box-shadow:0 0 0 1px rgb(0 0 0 / .08),0 24px 60px rgb(0 0 0 / .14)}
+  body.dark .shot{box-shadow:0 0 0 1px rgb(255 255 255 / .1),0 24px 60px rgb(0 0 0 / .5)}
+  .shot img{display:block;width:100%}
+</style></head>
+<body><h1 id="title"></h1><p id="sub"></p><div class="shot"><img id="img" alt=""></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById("title").textContent = q.get("title") || "";
+  document.getElementById("sub").textContent = q.get("sub") || "";
+  document.getElementById("img").src = q.get("img");
+  if (q.has("dark")) document.body.classList.add("dark");
+</script></body></html>
