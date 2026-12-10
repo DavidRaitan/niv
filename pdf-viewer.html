@@ -21,6 +21,12 @@
       </div>
     </header>
     <main id="niv-pdf-document" class="pdf-document"></main>
+    <div id="reader-loading" class="reader-loading" data-niv-ignore aria-hidden="true">
+      <picture><source srcset="icons/icon128-dark.png" media="(prefers-color-scheme: dark)"><img class="reader-loading-mark" src="icons/icon128.png" alt="" width="56" height="56"></picture>
+      <strong id="reader-loading-title" dir="auto"></strong>
+      <div class="reader-loading-bar"><span id="reader-loading-fill"></span></div>
+      <span id="reader-loading-note">Opening…</span>
+    </div>
     <div id="pdf-error" class="pdf-error" data-niv-ignore hidden>
       <strong>Niv can’t read this PDF</strong>
       <span id="pdf-error-detail">It may be a scanned image or need a sign-in.</span>

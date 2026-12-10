@@ -242,3 +242,20 @@ test("EPUB and DOCX links open in Niv, even when sent as a download", () => {
   assert.equal(F.shouldAutoOpenResponse({ url: "https://a.com/r.docx", contentType: "application/octet-stream" }), true);
   assert.ok(F.linkUrlPatterns().includes("*://*/*.epub*"));
 });
+
+test("a web download reports its progress and keeps every byte", async () => {
+  const realFetch = globalThis.fetch;
+  const parts = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(controller) { for (const part of parts) controller.enqueue(part); controller.close(); }
+  }), { headers: { "content-length": "5", "content-type": "application/pdf" } });
+  try {
+    const seen = [];
+    const { bytes, contentType } = await F.loadUrlBytes("https://example.com/a.pdf", { onProgress: (got, total) => seen.push(`${got}/${total}`) });
+    assert.deepEqual([...bytes], [1, 2, 3, 4, 5]);
+    assert.equal(contentType, "application/pdf");
+    assert.deepEqual(seen, ["3/5", "5/5"]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

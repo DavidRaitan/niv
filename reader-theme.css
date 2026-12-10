@@ -789,3 +789,75 @@ body.notes-open .niv-dock { opacity: 0; visibility: hidden; transform: translate
   .niv-chapter-card, .niv-chapter-card.open { transform: translate(-50%, 0); }
   .niv-select-pop .hl-swatch::before, .niv-hl-card .hl-dot::before { transition: none; }
 }
+
+/* ---------- Opening a book ----------
+   A quiet card while a book downloads and its first pages are read: the
+   Niv mark, the title, one thin line of progress. It fades in only when
+   opening takes a moment, and fades out as the first page arrives. */
+.reader-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  color: var(--reader-muted);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  animation: reader-loading-in .4s ease-out .35s forwards;
+  transition: opacity .3s ease-out;
+}
+.reader-loading.is-done { animation: none; opacity: 0; }
+.reader-loading[hidden] { display: none; }
+.reader-loading-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 8px 24px rgba(0, 0, 0, .08);
+}
+#reader-loading-title {
+  max-width: min(32em, 90vw);
+  color: var(--reader-ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+#reader-loading-title:empty { display: none; }
+.reader-loading-bar {
+  position: relative;
+  width: min(220px, 60vw);
+  height: 3px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--reader-line);
+}
+#reader-loading-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--reader-accent);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+  transition: transform .25s ease-out;
+}
+/* No figure yet: a soft band drifts along the line. */
+.reader-loading:not([data-known]) #reader-loading-fill {
+  width: 30%;
+  transform: none;
+  animation: reader-loading-drift 1.6s ease-in-out infinite;
+}
+#reader-loading-note { font-size: .82rem; font-variant-numeric: tabular-nums; min-height: 1.2em; }
+@keyframes reader-loading-in { to { opacity: 1; } }
+@keyframes reader-loading-drift { from { translate: -110% 0; } to { translate: 340% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .reader-loading { animation-duration: .01s; }
+  .reader-loading:not([data-known]) #reader-loading-fill { animation: none; width: 100%; opacity: .35; }
+  #reader-loading-fill { transition: none; }
+}

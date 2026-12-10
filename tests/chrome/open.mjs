@@ -12,6 +12,8 @@
 //   --dark              dark color scheme (default light)
 //   --timeout <ms>      give up waiting for ready (default 60000)
 //   --early             run --eval once the first pages show, before the book is all in
+//   --slow <KB/s>       serve the file this slowly (with its size), like a slow site
+//   --loading-shot <name.png> [--loading-ms 2500]  a screenshot while the book is opening
 //   --seed "<js>"       run first in another Niv page (popup.html), e.g. to put made-up
 //                       data in chrome.storage.local before the reader opens
 //   --reload-eval "<js>" after --eval (and the shot), reload the reader, wait for ready,
@@ -42,7 +44,7 @@ const option = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const flag = name => args.includes(`--${name}`);
-const VALUED = new Set(["shot", "eval", "wait", "width", "height", "dpr", "timeout", "seed", "reload-eval"]);
+const VALUED = new Set(["slow", "loading-shot", "loading-ms", "shot", "eval", "wait", "width", "height", "dpr", "timeout", "seed", "reload-eval"]);
 const file = args.find((arg, i) => !arg.startsWith("--") && !VALUED.has(args[i - 1]?.slice(2)));
 if (!file) {
   console.error("Usage: node tests/chrome/open.mjs <file> [--shot name.png] [--eval js] [--dark]");
@@ -63,9 +65,18 @@ const TYPES = { ".pdf": "application/pdf", ".epub": "application/epub+zip",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 
 // Serve only this one file, on a free port.
-const server = createServer((req, res) => {
-  res.writeHead(200, { "content-type": TYPES[ext] || "text/plain; charset=utf-8", "access-control-allow-origin": "*" });
-  createReadStream(filePath).pipe(res);
+const slow = Number(option("slow", 0));
+const server = createServer(async (req, res) => {
+  const size = statSync(filePath).size;
+  res.writeHead(200, { "content-type": TYPES[ext] || "text/plain; charset=utf-8", "access-control-allow-origin": "*", "content-length": size });
+  if (!slow) return createReadStream(filePath).pipe(res);
+  // Ten small sends a second add up to --slow kilobytes a second.
+  const chunk = Math.max(1, Math.round(slow * 1024 / 10));
+  for await (const part of createReadStream(filePath, { highWaterMark: chunk })) {
+    if (!res.write(part)) await new Promise(done => res.once("drain", done));
+    await new Promise(done => setTimeout(done, 100));
+  }
+  res.end();
 });
 await new Promise(done => server.listen(0, "127.0.0.1", done));
 const fileUrl = `http://127.0.0.1:${server.address().port}/${encodeURIComponent(basename(filePath))}`;
@@ -179,6 +190,13 @@ try {
 
   const started = Date.now();
   await page("Page.navigate", { url: reader });
+
+  const loadingShot = option("loading-shot");
+  if (loadingShot) {
+    await new Promise(done => setTimeout(done, Number(option("loading-ms", 2500))));
+    const { data } = await page("Page.captureScreenshot", { format: "png" });
+    writeFileSync(isAbsolute(loadingShot) ? loadingShot : join(outDir, loadingShot), Buffer.from(data, "base64"));
+  }
 
   // --early: run --eval as soon as the first pages show ("partial").
   const early = flag("early");

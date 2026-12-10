@@ -149,7 +149,9 @@
 
   // fetch() refuses file:// URLs, so local files are read with XHR. That only
   // works after the user turns on "Allow access to file URLs" for Niv.
-  async function loadUrlBytes(url) {
+  // onProgress(received, total) follows a web download; total is 0 when the
+  // server does not say (and is only a guide for compressed answers).
+  async function loadUrlBytes(url, { onProgress } = {}) {
     if (/^file:/i.test(url)) {
       const extensionApi = globalThis.chrome?.extension;
       if (extensionApi?.isAllowedFileSchemeAccess) {
@@ -164,10 +166,23 @@
     }
     const response = await fetch(url, { credentials: "include" });
     if (!response.ok) throw loadError("http", `The server answered with status ${response.status}.`);
-    return {
-      bytes: new Uint8Array(await response.arrayBuffer()),
-      contentType: response.headers.get("content-type") || ""
-    };
+    const contentType = response.headers.get("content-type") || "";
+    if (!onProgress || !response.body?.getReader) return { bytes: new Uint8Array(await response.arrayBuffer()), contentType };
+    const total = Number(response.headers.get("content-length")) || 0;
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      try { onProgress(received, total); } catch (error) {}
+    }
+    const bytes = new Uint8Array(received);
+    let at = 0;
+    for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
+    return { bytes, contentType };
   }
 
   // ---------- Text decoding ----------

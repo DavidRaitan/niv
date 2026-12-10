@@ -62,6 +62,39 @@ function textChanged() {
   documentRoot.dataset.nivTextVersion = String(++book.textVersion);
 }
 
+/* ---------- Opening ---------- */
+
+// The opening card (reader-theme.css): download progress while the PDF
+// arrives, then the first pages being read; it fades out when one shows.
+const opening = (() => {
+  const root = document.getElementById("reader-loading");
+  const fill = document.getElementById("reader-loading-fill");
+  const note = document.getElementById("reader-loading-note");
+  const heading = document.getElementById("reader-loading-title");
+  const megabytes = bytes => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
+  const show = (ratio, text) => {
+    if (!root || root.hidden || root.classList.contains("is-done")) return;
+    if (ratio == null) delete root.dataset.known;
+    else {
+      root.dataset.known = "";
+      fill.style.setProperty("--progress", Math.max(0, Math.min(1, ratio)).toFixed(3));
+    }
+    if (text != null) note.textContent = text;
+  };
+  return {
+    title(text) { if (heading) heading.textContent = text; },
+    download(received, total) {
+      show(total ? received / total : null, total && received <= total ? `Downloading · ${megabytes(received)} of ${megabytes(total)} MB` : `Downloading · ${megabytes(received)} MB`);
+    },
+    pages(ratio) { show(ratio, "Preparing the first pages…"); },
+    done() {
+      if (!root || root.hidden || root.classList.contains("is-done")) return;
+      root.classList.add("is-done");
+      setTimeout(() => { root.hidden = true; }, 320);
+    }
+  };
+})();
+
 function setDocumentState(state) {
   document.documentElement.dataset.nivDocumentState = state;
   if (state !== "loading") document.dispatchEvent(new CustomEvent("niv:document-ready"));
@@ -1186,6 +1219,8 @@ async function renderDocument(pdf) {
     updateBody(lines, pageNumber);
     noteCapsLines(lines, pageNumber - 1);
     while (book.rendered < pageNumber - LOOKAHEAD) renderNext();
+    if (book.rendered) opening.done();
+    else opening.pages(pageNumber / Math.min(total, LOOKAHEAD + 1));
     if (book.rendered && document.documentElement.dataset.nivDocumentState === "loading") setDocumentState("partial");
     if (pageNumber % 10 === 0 || pageNumber === total) statusElement.textContent = `Preparing pages… ${pageNumber} of ${total}`;
   }
@@ -1245,14 +1280,16 @@ async function loadPdf() {
       if (!library) throw new Error("Niv's library could not start.");
       const file = await library.openFile(libPath);
       libName = file.name;
+      opening.title(file.name.replace(/\.pdf$/i, ""));
       pdfBytes = new Uint8Array(await file.arrayBuffer());
       nativeViewerButton.hidden = true;
       globalThis.NivReaderSource = { name: file.name, size: file.size, lib: libPath };
     } else {
       if (!originalUrl) throw new Error("No PDF source was provided.");
+      opening.title(decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "").replace(/\.pdf$/i, "").replace(/[_+]+/g, " "));
       // Shared loader (file-formats.js): fetch() for web PDFs, XHR for file://.
       // pdf.js takes ownership of the bytes it gets, so it reads a copy.
-      pdfBytes = (await globalThis.NivFileFormats.loadUrlBytes(originalUrl)).bytes;
+      pdfBytes = (await globalThis.NivFileFormats.loadUrlBytes(originalUrl, { onProgress: opening.download })).bytes;
       globalThis.NivReaderSource = { name: decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "document.pdf"), url: originalUrl };
     }
     downloadButton.disabled = false;
@@ -1281,6 +1318,7 @@ async function loadPdf() {
     const urlTitle = libName ? libName.replace(/\.pdf$/i, "") : decodeURIComponent(originalUrl.split("/").pop()?.split("?")[0] || "");
     const title = metadataTitle || urlTitle || "PDF document";
     titleElement.textContent = title;
+    opening.title(title);
     document.title = `${title} — Niv PDF Reader`;
     statusElement.textContent = `Preparing pages… 0 of ${pdf.numPages}`;
 
@@ -1291,6 +1329,7 @@ async function loadPdf() {
     loadOutline(pdf).catch(() => {});
 
     await renderDocument(pdf);
+    opening.done();
     book.done = true;
     addOutlineContents();
     updateSections();
@@ -1299,6 +1338,7 @@ async function loadPdf() {
     if (originalUrl.startsWith("file:")) keepLocalFile(pdfBytes);
   } catch (error) {
     console.error("Niv PDF reader failed:", error);
+    opening.done();
     statusElement.textContent = "Can’t read this PDF";
     allowLibraryButton.hidden = error?.code !== "permission";
     document.getElementById("pdf-error-open").hidden = Boolean(libPath);
