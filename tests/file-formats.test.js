@@ -234,3 +234,11 @@ test("offers link menu patterns for readable files", () => {
   assert.ok(patterns.includes("*://*/*.srt?*"));
   assert.ok(patterns.includes("file:///*.epub"));
 });
+
+test("EPUB and DOCX links open in Niv, even when sent as a download", () => {
+  const book = { url: "https://www.gutenberg.org/ebooks/1342.epub3.images", method: "GET", statusCode: 200, contentType: "application/epub+zip" };
+  assert.equal(F.shouldAutoOpenResponse(book), true);
+  assert.equal(F.shouldAutoOpenResponse({ ...book, contentDisposition: "attachment; filename=pg1342.epub" }), true);
+  assert.equal(F.shouldAutoOpenResponse({ url: "https://a.com/r.docx", contentType: "application/octet-stream" }), true);
+  assert.ok(F.linkUrlPatterns().includes("*://*/*.epub*"));
+});

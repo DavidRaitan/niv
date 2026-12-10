@@ -53,7 +53,11 @@
   // Kinds opened in Niv's viewer automatically. JSON and source code are only
   // opened on request (toolbar icon or link menu): developers often open them
   // to inspect, not to listen.
-  const AUTO_OPEN_KINDS = new Set(["text", "markdown", "csv", "tsv", "log", "subtitles"]);
+  const AUTO_OPEN_KINDS = new Set(["text", "markdown", "csv", "tsv", "log", "subtitles", "epub", "docx"]);
+  // Books open in Niv even when the site sends them as a download: Chrome
+  // cannot show them, and opening them is why someone has Niv. The file
+  // still lands in Downloads.
+  const BOOK_KINDS = new Set(["epub", "docx"]);
   const VIEWER_KINDS = new Set(["text", "markdown", "csv", "tsv", "json", "log", "code", "subtitles", "docx", "epub"]);
   const GENERIC_TYPES = new Set(["", "text/plain", "application/octet-stream", "binary/octet-stream"]);
 
@@ -108,15 +112,20 @@
     if (!/^https?:/i.test(url || "")) return false;
     if (String(method).toUpperCase() !== "GET") return false;
     if (statusCode && statusCode !== 200) return false;
-    if (/^\s*attachment/i.test(contentDisposition || "")) return false;
-    return shouldAutoOpen(detectFileKind(url, contentType));
+    const kind = detectFileKind(url, contentType);
+    if (/^\s*attachment/i.test(contentDisposition || "") && !BOOK_KINDS.has(kind)) return false;
+    return shouldAutoOpen(kind);
   }
 
   // Link context menu: files Niv can open from a link on any page.
   const LINK_EXTENSIONS = ["txt", "md", "markdown", "csv", "tsv", "json", "log", "srt", "vtt", "docx", "epub", "pdf"];
 
   function linkUrlPatterns() {
-    return LINK_EXTENSIONS.flatMap(ext => [`*://*/*.${ext}`, `*://*/*.${ext}?*`, `file:///*.${ext}`]);
+    // EPUB links often carry more after the extension (Gutenberg's
+    // "1342.epub3.images", ".epub.noimages").
+    return LINK_EXTENSIONS.flatMap(ext => ext === "epub"
+      ? ["*://*/*.epub*", "file:///*.epub"]
+      : [`*://*/*.${ext}`, `*://*/*.${ext}?*`, `file:///*.${ext}`]);
   }
 
   // ---------- Loading (viewer pages only) ----------
@@ -1631,6 +1640,7 @@
     EXTENSION_KINDS,
     detectFileKind,
     shouldAutoOpen,
+    isBookKind: kind => BOOK_KINDS.has(kind),
     shouldAutoOpenResponse,
     isViewerKind,
     linkUrlPatterns,

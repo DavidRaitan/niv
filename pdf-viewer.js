@@ -172,11 +172,11 @@ function repeatedCapsLine(text, pageIndex) {
 
 function renderPage(index, furniture) {
   const page = book.pages[index];
-  // Furniture, and lines that are scanner stamps or OCR noise, on every
-  // kind of page (text-quality.js).
+  // Furniture, and lines of OCR noise, on every kind of page
+  // (text-quality.js). Stamps run over several lines, so they are taken out
+  // a block at a time (cleanBlocks, renderBody).
   const Q = globalThis.NivTextQuality;
-  const kept = page.lines.filter((line, lineIndex) => !furniture.has(lineIndex) &&
-    !(Q && (Q.isBoilerplate(Book.plain(line.text)) || Q.isGibberish(Book.plain(line.text)))));
+  const kept = page.lines.filter((line, lineIndex) => !furniture.has(lineIndex) && !(Q && Q.isGibberish(Book.plain(line.text))));
   const section = create("section", "pdf-page");
   section.dataset.pageNumber = String(index + 1);
   section.dataset.bookPage = labelFor(index);

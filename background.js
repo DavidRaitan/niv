@@ -606,7 +606,13 @@ function handleMainFrameHeaders(details) {
     contentType,
     contentDisposition: getHeader(details.responseHeaders, "content-disposition")
   })) return;
-  openFileReader(details.tabId, details.url, formats.detectFileKind(details.url, contentType));
+  const kind = formats.detectFileKind(details.url, contentType);
+  // Books follow the same setting as PDFs ("Open PDFs and books in Niv").
+  if (formats.isBookKind?.(kind)) {
+    pdfAutoOpenOn().then(on => on && openFileReader(details.tabId, details.url, kind)).catch(() => {});
+    return;
+  }
+  openFileReader(details.tabId, details.url, kind);
 }
 
 if (chrome.webRequest) {
