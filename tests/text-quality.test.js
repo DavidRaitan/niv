@@ -99,3 +99,18 @@ test("a paragraph keeps its good sentences and loses broken ones and stamps", ()
   assert.equal(Q.cleanParagraph("THE GIFT OF"), "");
   assert.equal(Q.cleanParagraph("Rivertown, March 3rd, 1871. Comp. also Tract. 14. 22."), "Rivertown, March 3rd, 1871. Comp. also Tract. 14. 22.");
 });
+
+test("a run of lone letters is OCR dust, a list of initials is not prose either", () => {
+  assert.equal(Q.isGibberish("V T T T; T T: -"), true);
+  assert.equal(Q.isGibberish("T 'T T T"), true);
+  assert.equal(Q.isGibberish("A man and a dog went to the river."), false);
+});
+
+test("numerals and column labels alone are not headings", () => {
+  assert.equal(Q.headingLevel("XII."), 0);
+  assert.equal(Q.headingLevel("60, XLIV."), 0);
+  assert.equal(Q.headingLevel("PAGE PAGE"), 0);
+  assert.equal(Q.headingLevel("JOSEPH."), 1);
+  assert.equal(Q.isGibberish("T T: » VT T - T;"), true);
+  assert.equal(Q.isGibberish("T 'T T"), true);
+});

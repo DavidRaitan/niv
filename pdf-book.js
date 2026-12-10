@@ -74,6 +74,22 @@
     return top && letters.length >= 4 ? `^${letters}` : key;
   };
 
+  // A line's letters only, lower case, for fuzzy matching of OCR'd heads.
+  const letterKey = text => plain(text).toLowerCase().replace(/\b[ivxlcdm]{1,8}\b/g, "").replace(/[^\p{L}]+/gu, "");
+  // Bigram overlap of two strings, 0..1 (Dice coefficient).
+  function dice(a, b) {
+    if (a === b) return 1;
+    if (a.length < 2 || b.length < 2) return 0;
+    const grams = new Map();
+    for (let i = 0; i < a.length - 1; i++) grams.set(a.slice(i, i + 2), (grams.get(a.slice(i, i + 2)) || 0) + 1);
+    let shared = 0;
+    for (let i = 0; i < b.length - 1; i++) {
+      const gram = b.slice(i, i + 2), count = grams.get(gram);
+      if (count) { shared++; grams.set(gram, count - 1); }
+    }
+    return (2 * shared) / (a.length + b.length - 2);
+  }
+
   // The page number a furniture line prints, if any.
   function printedNumber(text) {
     const value = plain(text);
@@ -111,6 +127,20 @@
       return runningKey(line.text, atTop(line, pages[page]));
     })));
     const exact = candidates.map((indexes, page) => new Set(indexes.map(index => plain(pages[page].lines[index].text))));
+    // OCR spells a running head a little differently on every page
+    // ("JUDAISM AND ISLAM.", "JDDAISM AND ISLAM.", "4t JUDATSM AND ISLAM"),
+    // so heads also match when their letters are nearly the same.
+    const letterKeys = candidates.map((indexes, page) => indexes.map(index => letterKey(pages[page].lines[index].text)).filter(key => key.length >= 6));
+    // The page number a top or foot line prints, as an offset from the PDF
+    // page ("7" on page 21 is 14 behind). Neighbours that agree make it a
+    // page number even when the words beside it change (a recto head naming
+    // the section: "INTELLIGENCE OF THE JEWS. 7").
+    // A scanned spread prints two pages on each PDF page, so its numbers
+    // climb by two: offsets are kept for both steps.
+    const offsets = candidates.map((indexes, page) => new Set(indexes.flatMap(index => {
+      const number = printedNumber(pages[page].lines[index].text);
+      return number ? [`${number.kind}1:${number.value - page}`, `${number.kind}2:${number.value - 2 * page}`] : [];
+    })));
     return pages.map((page, pageIndex) => {
       const furniture = new Set();
       let printed = null;
@@ -126,6 +156,18 @@
         for (let other = Math.max(0, pageIndex - 4); other <= Math.min(pages.length - 1, pageIndex + 4); other++) {
           if (other !== pageIndex && keyed[other].has(key)) repeats++;
         }
+        const letters = letterKey(line.text);
+        if (!repeats && letters.length >= 6) {
+          for (let other = Math.max(0, pageIndex - 4); other <= Math.min(pages.length - 1, pageIndex + 4); other++) {
+            if (other !== pageIndex && letterKeys[other].some(key => dice(key, letters) >= 0.8)) repeats++;
+          }
+        }
+        let inSequence = false;
+        if (number && !PAGE_WORDS.test(text)) {
+          for (let other = Math.max(0, pageIndex - 6); other <= Math.min(pages.length - 1, pageIndex + 6); other++) {
+            if (other !== pageIndex && (offsets[other].has(`${number.kind}1:${number.value - pageIndex}`) || offsets[other].has(`${number.kind}2:${number.value - 2 * pageIndex}`))) inSequence = true;
+          }
+        }
         const numberOnly = PAGE_WORDS.test(text);
         // Set apart from the text by a wider gap than the lines have.
         const top = line.y > page.height / 2;
@@ -136,7 +178,10 @@
         // ("24 Ibid." on page after page), not a running foot.
         const below = top ? null : page.lines[index + 1];
         const inBlock = below && (line.y ?? 0) - (below.y ?? 0) < Math.max(line.height, below.height || 0) * 1.45 && !PAGE_WORDS.test(plain(below.text));
-        if ((numberOnly && (!body || line.height <= body * 1.6)) || (repeats >= 1 && small && apart && !inBlock && text.length <= 80)) {
+        const headSized = !body || line.height <= body * 1.6;
+        if ((numberOnly && headSized) || (repeats >= 1 && small && apart && !inBlock && text.length <= 80) ||
+            (inSequence && headSized && !inBlock && text.length <= 80 && (top || apart)) ||
+            (top && repeats >= 2 && apart && letters.length >= 12 && headSized && text.length <= 80)) {
           furniture.add(index);
           // A running head that carries the same number page after page
           // ("Item 1", "Part I") names a section, not the page.
@@ -823,9 +868,26 @@
   }
 
   // How a block is shown: "chapter" (much larger than body), "heading", or "text".
+  // Reads like a title: most words capitalised (small joining words aside)
+  // and mostly letters. Scripts without case (Hebrew, Arabic) only need the
+  // letters.
+  const JOINERS = new Set(["a", "an", "and", "the", "of", "in", "on", "to", "for", "by", "with", "at", "from", "or", "de", "la", "le", "et", "du", "des", "und", "der", "die", "das", "von", "y", "del"]);
+  function readsAsTitle(value) {
+    const text = plain(value);
+    const letters = (text.match(/\p{L}/gu) || []).length;
+    if (letters < 3 || letters < text.replace(/\s/g, "").length * 0.5) return false;
+    const words = text.split(/\s+/).map(word => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter(word => /\p{L}/u.test(word));
+    const cased = words.filter(word => /[\p{Lu}\p{Ll}]/u.test(word) && !JOINERS.has(word.toLowerCase()));
+    if (!cased.length) return true;
+    return cased.filter(word => /^\p{Lu}/u.test(word)).length / cased.length >= 0.75;
+  }
+
   function blockKind(block, body) {
     const text = plain(block.text);
-    if (!body || text.length > 160 || /[,;]$/.test(text)) return "text";
+    if (body && !readsAsTitle(text)) return "text";
+    // A heading never starts mid-sentence or runs on like prose: a note or
+    // quotation set in a larger face is still text.
+    if (!body || text.length > 160 || /[,;]$/.test(text) || /^[\p{Ll}]/u.test(text) || text.split(/\s+/).length > 20) return "text";
     if (block.size >= body * 1.6) return "chapter";
     if (block.size >= body * 1.18 && !/[.]$/.test(text)) return "heading";
     return "text";
@@ -972,6 +1034,6 @@
     isCaption, isCaptionLabel, figureWidth, figurePixels,
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
     isContentsPage, parseContents, isIndexList, footnoteStart, splitNotes, symbolKeyLines, matchNotes, markSymbolRefs, SYMBOL_LABEL, parseEndnotes, sameSection, markerRuns, resolveEndnote,
-    pageKind, blockKind, plain, isFinePrint, finePrintScore, repeatsTitle, parseUnnumberedContents
+    pageKind, blockKind, readsAsTitle, plain, isFinePrint, finePrintScore, repeatsTitle, parseUnnumberedContents
   };
 });

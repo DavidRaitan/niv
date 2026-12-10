@@ -142,7 +142,7 @@ test("toolbar click opens a local JSON file in the viewer", async () => {
 test("viewer pages load the formats module and the shared player", () => {
   const html = fs.readFileSync(path.join(root, "file-viewer.html"), "utf8");
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(scripts, ["accent.js", "reader-text-size.js", "file-formats.js", "file-book.js", "reader-book.js", "pdf-text.js", "niv-store.js", "niv-highlights.js", "niv-sync.js", "niv-library.js", "file-viewer.js", "language-utils.js", "reading-geometry.js", "follow-controller.js", "tts-player.js", "reader-notes.js", "reader-highlights.js", "reader-library.js", "reader-search.js", "edge-voice.js", "audiobook.js"]);
+  assert.deepEqual(scripts, ["accent.js", "reader-text-size.js", "file-formats.js", "file-book.js", "reader-book.js", "text-quality.js", "pdf-text.js", "niv-store.js", "niv-highlights.js", "niv-sync.js", "niv-library.js", "file-viewer.js", "language-utils.js", "reading-geometry.js", "follow-controller.js", "tts-player.js", "reader-notes.js", "reader-highlights.js", "reader-library.js", "reader-search.js", "edge-voice.js", "audiobook.js"]);
   assert.match(html, /id="niv-pdf-document"/);
   assert.match(html, /data-niv-document-state="loading"/);
   const pdfHtml = fs.readFileSync(path.join(root, "pdf-viewer.html"), "utf8");

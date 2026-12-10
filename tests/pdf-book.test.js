@@ -322,3 +322,25 @@ test("the page number is the one that changes, wherever the PDF lists it", () =>
   for (const result of found) assert.ok(result.furniture.has(2), "the page number is furniture");
   assert.deepEqual(B.bookPageLabels(null, found.map(result => result.printed)), ["7", "8", "9", "10"]);
 });
+
+test("OCR'd running heads are found by fuzzy letters and by page numbers in sequence, spreads too", () => {
+  const scan = (head, n) => ({ width: 612, height: 792, lines: [
+    line(head, 760, 10),
+    line(`Body of page ${n}, a sentence long enough to be prose text.`, 700, 11),
+    line("Another body line that runs on like prose does here.", 686, 11)
+  ] });
+  // A verso head OCR'd three ways, and recto heads naming their section.
+  const found = B.findFurniture([
+    scan("8 JUDAISM AND ISLAM.", 1), scan("INTELLIGENCE OF THE JEWS. 9", 2),
+    scan("10 JDDAISM AND ISLAM.", 3), scan("POWER OF THE JEWS. 11", 4),
+    scan("12 JUDATSM AND ISLAM.", 5)
+  ], 11);
+  assert.deepEqual(found.map(result => result.furniture.has(0)), [true, true, true, true, true]);
+  assert.ok(found.every(result => !result.furniture.has(1)));
+  // Two printed pages per PDF page: the numbers climb by two.
+  const spread = B.findFurniture([
+    scan("4 THE BOOK OF DAYS THE FIRST LECTURE 5", 1), scan("6 THE BOOK OF DAYS", 2),
+    scan("8 THE B0OK OF DAYS THE FIRST LECTUKE 9", 3), scan("10 THE BOOK OF DAYS", 4)
+  ], 11);
+  assert.deepEqual(spread.map(result => result.furniture.has(0)), [true, true, true, true]);
+});

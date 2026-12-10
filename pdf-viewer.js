@@ -29,6 +29,7 @@ const PREFETCH = 4;
 const book = {
   pdf: null,
   pages: [],          // { lines, width, height } per PDF page
+  capsLines: [],      // { key, page } for each short ALL-CAPS line seen
   printed: [],        // page number printed on each page, if any
   sections: [],       // section.pdf-page per PDF page
   anchors: [],        // where each page starts in the text (a mark)
@@ -137,9 +138,45 @@ function renderNext() {
   if (book.pendingJump === index) goToPage(index);
 }
 
+// A caps line that turns up on two or more other pages is a running head
+// the furniture pass missed (or a repeated label), never a heading.
+function capsKey(text) {
+  return Book.plain(text).toLowerCase().replace(/[^\p{L}]+/gu, "");
+}
+function noteCapsLines(lines, pageIndex) {
+  for (const line of lines) {
+    const text = Book.plain(line.text);
+    // Mostly capitals, up to a glued spread of two heads.
+    const letters = text.replace(/[^\p{L}]/gu, "");
+    if (text.length > 110 || letters.length < 6 || letters.replace(/[^\p{Lu}]/gu, "").length < letters.length * 0.85) continue;
+    const key = capsKey(text);
+    if (key.length >= 6) book.capsLines.push({ key, page: pageIndex });
+  }
+}
+function repeatedCapsLine(text, pageIndex) {
+  const key = capsKey(text);
+  if (key.length < 6) return false;
+  const pages = new Set();
+  let earlier = false;
+  for (const seen of book.capsLines) {
+    // A spread glues two heads into one line: match either end of it too.
+    const near = (a, b) => globalThis.NivTextQuality.dice(a, b) >= 0.8;
+    if (seen.page !== pageIndex && (near(seen.key, key) || (seen.key.length > key.length + 4 &&
+        (near(seen.key.slice(0, key.length), key) || near(seen.key.slice(-key.length), key))))) {
+      pages.add(seen.page);
+      if (seen.page < pageIndex) earlier = true;
+    }
+  }
+  return pages.size >= 2 ? (earlier ? "earlier" : "later") : false;
+}
+
 function renderPage(index, furniture) {
   const page = book.pages[index];
-  const kept = page.lines.filter((_, lineIndex) => !furniture.has(lineIndex));
+  // Furniture, and lines that are scanner stamps or OCR noise, on every
+  // kind of page (text-quality.js).
+  const Q = globalThis.NivTextQuality;
+  const kept = page.lines.filter((line, lineIndex) => !furniture.has(lineIndex) &&
+    !(Q && (Q.isBoilerplate(Book.plain(line.text)) || Q.isGibberish(Book.plain(line.text)))));
   const section = create("section", "pdf-page");
   section.dataset.pageNumber = String(index + 1);
   section.dataset.bookPage = labelFor(index);
@@ -172,10 +209,17 @@ function renderPage(index, furniture) {
   textChanged();
 }
 
+// Blocks with scanner stamps and OCR noise taken out; empty ones dropped.
+function cleanBlocks(blocks) {
+  const Q = globalThis.NivTextQuality;
+  if (!Q) return blocks;
+  return blocks.map(block => ({ ...block, text: Q.cleanParagraph(block.text) })).filter(block => block.text);
+}
+
 // Small, muted and never read aloud (data-niv-ignore).
 function renderFinePrint(section, lines) {
   section.classList.add("pdf-fine-print");
-  for (const block of linesToBlocks(lines)) {
+  for (const block of cleanBlocks(linesToBlocks(lines))) {
     const line = ignored(create("p"));
     appendText(line, block.text, -1);
     if (isMostlyRtl(block.text)) line.dir = "rtl";
@@ -197,7 +241,7 @@ function renderTitlePage(section, lines, index) {
       break;
     }
   }
-  for (const block of linesToBlocks(lines)) {
+  for (const block of cleanBlocks(linesToBlocks(lines))) {
     const ratio = book.body ? block.size / book.body : 1;
     const line = create("p", "pdf-title-line");
     line.style.fontSize = `${Math.max(0.85, Math.min(2.6, ratio)).toFixed(2)}em`;
@@ -219,9 +263,32 @@ function renderBody(section, lines, page, index) {
   section.nivNotes = notes;
   const symbols = notes.map(note => note.label).filter(label => Book.SYMBOL_LABEL.test(label));
 
-  linesToBlocks(bodyLines).forEach((block, blockIndex) => {
+  // Text quality (text-quality.js): broken OCR and scanner stamps are not
+  // shown or read; a caps title run into its paragraph becomes a heading.
+  const Q = globalThis.NivTextQuality;
+  const blocks = linesToBlocks(bodyLines).flatMap(block => {
+    if (!Q) return [block];
+    const text = Q.cleanParagraph(block.text);
+    if (!text) return [];
+    const split = Q.splitRunInHeading(text);
+    return split ? [{ ...block, text: split[0], nivHeading: true }, { ...block, text: split[1] }] : [{ ...block, text }];
+  });
+  blocks.forEach((block, blockIndex) => {
     if (symbols.length) block.text = Book.markSymbolRefs(block.text, symbols);
-    const kind = Book.blockKind(block, book.body);
+    let kind = Book.blockKind(block, book.body);
+    // Wording finds the headings font size misses (scans set them barely
+    // larger): chapter words and short ALL-CAPS lines.
+    // A caps line already seen on earlier pages, at the top or foot of this
+    // one, is a running head: not shown, not read. Elsewhere it is text.
+    const repeated = Q && Q.isCapsLine(Book.plain(block.text)) && repeatedCapsLine(block.text, index);
+    const inBand = page?.height > 0 && (block.top > page.height * 0.85 || block.bottom < page.height * 0.12);
+    if (repeated === "earlier" && inBand) return;
+    // The first time a title shows it is the chapter's title; repeated
+    // later as a running head, it is not.
+    if (repeated === "earlier" && kind !== "text") kind = "text";
+    if (Q && kind === "text" && repeated !== "earlier" && (block.nivHeading || Q.headingLevel(block.text))) {
+      kind = /^(chapter|book|part)\b/i.test(Book.plain(block.text)) ? "chapter" : "heading";
+    }
     if (blockIndex === 0 && kind === "text" && book.lastParagraph?.isConnected) {
       const joined = joinAcrossPages(book.lastParagraph.nivText, block.text);
       if (joined) {
@@ -1110,6 +1177,7 @@ async function renderDocument(pdf) {
     }
     book.pages[pageNumber - 1] = { lines, width: viewport.width, height: viewport.height };
     updateBody(lines, pageNumber);
+    noteCapsLines(lines, pageNumber - 1);
     while (book.rendered < pageNumber - LOOKAHEAD) renderNext();
     if (book.rendered && document.documentElement.dataset.nivDocumentState === "loading") setDocumentState("partial");
     if (pageNumber % 10 === 0 || pageNumber === total) statusElement.textContent = `Preparing pages… ${pageNumber} of ${total}`;

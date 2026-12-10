@@ -67,6 +67,11 @@
     const words = count("word"), junk = count("junk"), nums = count("num");
     const counted = words + junk;
     if (!counted) return nums === 0 && String(text).replace(/[\W_]/gu, "").length <= 1;
+    // Letter dust: OCR of vowel points, stains or a picture reads as a run of
+    // lone letters ("V T T T; T T:").
+    const lettered = tokens.filter(t => /\p{L}/u.test(t));
+    const lone = lettered.filter(t => /^\p{L}$/u.test(t.replace(EDGE, ""))).length;
+    if ((lettered.length >= 4 && lone / lettered.length >= 0.6) || (lettered.length === 3 && lone === 3 && !/\p{Ll}/u.test(text))) return true;
     const chars = tokens.reduce((sum, t) => sum + t.length, 0);
     const junkChars = tokens.reduce((sum, t, i) => sum + (kinds[i] === "junk" ? t.length : 0), 0);
     if (junkChars / chars >= 0.6) return true;
@@ -119,6 +124,10 @@
     if (!t || t.length > 80 || isGibberish(t) || isBoilerplate(t)) return 0;
     if (/[.!?]["”’)]?$/.test(t) && t.split(/\s+/).length > 12) return 0;
     if (CHAPTER.test(t) && t.split(/\s+/).length <= 8) return 1;
+    // A caps line needs a real word: numerals alone ("XII.", "60, XLIV.") are
+    // verse or index numbers, and "PAGE" over an index column is a label.
+    const realWords = t.split(/\s+/).map(w => w.replace(EDGE, "")).filter(w => /\p{L}{2,}/u.test(w) && !/^[ivxlcdm]+$/i.test(w) && !/^pages?$/i.test(w));
+    if (!realWords.length) return 0;
     if (isCapsLine(t)) return t.split(/\s+/).length <= 6 ? 1 : 2;
     return 0;
   }
