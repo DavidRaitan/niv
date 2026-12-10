@@ -1,7 +1,7 @@
 ---
 name: decisions
 description: Distribution and workflow decisions for Niv, with dates and reasons. Read before publishing or changing how Niv is shared.
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 ## Must know
@@ -48,6 +48,9 @@ updated: 2026-12-08
 - 2026-12-03: An unpacked Niv reloads itself when its files change (`dev-reload.js`: checks every 30 s with chrome.alarms, only when chrome.management.getSelf says installType "development"). Why: David wants Claude to keep improving and testing Niv in his real Chrome without asking him to click reload each time, and Claude cannot click on chrome://extensions (claude-in-chrome blocks chrome:// pages; computer-use gives Chrome read-only access).
 - 2026-12-03: David's standing OK: Claude may test in his Main Chrome and keep iterating ("keep perpetual improvement until we get everything we wanted").
 - 2026-12-03: David's standing rule: build whatever is clearly valuable without asking each time ("If you think it's valuable, build it"), then tell him when it's finished. Keep the UX simple: never make the floating player bulkier or the toolbar icon's click more confusing; optional features are off by default and live in the icon's right-click menu or the Options page.
+
+- **WebAssembly is allowed in extension pages (2026-12-10):** manifest CSP `script-src 'self' 'wasm-unsafe-eval'; object-src 'self';`. pdf.js needs its wasm decoders (vendor/pdfjs/wasm) to draw JBIG2/JPEG 2000 scans; without it every scan is white. Keep it when touching the manifest; store-allowed in MV3. Bump vendor/pdfjs and vendor/pdfjs/wasm together, from the same pdfjs-dist version.
+- **Readers fix real books with general rules + tests, never per-file patches (David, 2026-12-10).** Gibberish/boilerplate is neither shown nor read; poor-OCR scans show the page picture instead.
 
 ## Good to know
 - If the Web Store is wanted later, first add a privacy policy (Niv reads page text and the clipboard), explain the broad permissions (`<all_urls>`, webRequest, clipboardRead), add a 1280×800 screenshot, and remove mime_types_handler.
