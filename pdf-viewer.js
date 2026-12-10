@@ -333,6 +333,8 @@ function renderBody(section, lines, page, index) {
     }
     const tag = kind === "chapter" ? "h2" : kind === "heading" ? "h3" : "p";
     const element = create(tag, kind === "chapter" ? "pdf-chapter" : kind === "heading" ? "pdf-heading" : "");
+    // A heading set in capitals is typeset smaller and spaced out (reader-theme.css).
+    if (kind !== "text" && Q?.isCapsLine(Book.plain(block.text))) element.classList.add("is-caps");
     appendText(element, block.text, index);
     element.nivText = block.text;
     element.nivTop = block.top;
@@ -924,9 +926,10 @@ function beginningIndex() {
   const front = /^(?:cover|title|half.?title|copyright|contents|table of contents|dedication|epigraph|praise|also by|about the|frontispiece|תוכן|שער|הקדשה)/iu;
   const entry = book.outline.find(item => !item.level && !front.test(item.title));
   if (entry) return entry.index;
-  const start = Math.max(0, book.contentsIndex + 1);
-  const page = book.sections.findIndex((section, index) => index >= start && section?.nivKind === "body");
-  return page >= 0 ? page : 0;
+  return Book.firstReadingPage(book.sections.map(section => section && {
+    kind: section.nivKind,
+    words: (section.textContent.match(/\p{L}{2,}/gu) || []).length
+  }), book.contentsIndex);
 }
 
 function contentsIndex() {

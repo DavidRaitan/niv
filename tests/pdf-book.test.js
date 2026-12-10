@@ -354,3 +354,16 @@ test("a wide scan with text in both halves is a two-page spread", () => {
   assert.equal(B.isSpread(612, 792, halves), false);
   assert.equal(B.isSpread(1200, 800, halves.slice(0, 3)), false);
 });
+
+test("the book starts at the first page of real prose after the contents", () => {
+  const pages = [
+    { kind: "title", words: 3 }, { kind: "body", words: 12 }, { kind: "contents", words: 140 },
+    { kind: "body", words: 20 }, { kind: "blank", words: 0 }, { kind: "body", words: 310 }
+  ];
+  assert.equal(B.firstReadingPage(pages, 2), 5);
+  // No contents page: the first full page anywhere.
+  assert.equal(B.firstReadingPage(pages, -1), 5);
+  // Only short pages: the first body page after the contents.
+  assert.equal(B.firstReadingPage(pages.slice(0, 5), 2), 3);
+  assert.equal(B.firstReadingPage([], -1), 0);
+});

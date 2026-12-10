@@ -595,14 +595,19 @@
       pageOf: entry => percentAt(entry.at),
       pick: entry => jumpToBlock(entry.at)
     });
+    // A heading set in capitals is typeset smaller and spaced out (reader-theme.css).
+    const markCaps = element => {
+      if (globalThis.NivTextQuality?.isCapsLine(element.textContent.trim())) element.classList.add("is-caps");
+      return element;
+    };
     const context = sheet => ({
       offset: 0,
       heading(block, index) {
         if (block.role === "contents-title") return UI.ignored(fillBlock(create("h3", "pdf-heading"), block));
         const chapterTitle = index === sheet.titleAt || index === titleAt;
         if (block.type === "paragraph") return chapterTitle ? fillBlock(create("p", "pdf-chapter-title"), block) : null;
-        if (!chapterTitle) return fillBlock(create("h3", "pdf-heading"), block);
-        const heading = fillBlock(create("h2", "pdf-chapter"), block);
+        if (!chapterTitle) return markCaps(fillBlock(create("h3", "pdf-heading"), block));
+        const heading = markCaps(fillBlock(create("h2", "pdf-chapter"), block));
         if (!block.subtitle) return heading;
         const group = create("hgroup", "file-chapter-heading");
         const subtitle = create("p", "pdf-chapter-sub");

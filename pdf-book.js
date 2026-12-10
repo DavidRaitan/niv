@@ -1018,6 +1018,17 @@
     return right >= lines.length * 0.25 && lines.length - right >= lines.length * 0.25;
   }
 
+  // Where the book proper starts when nothing labels it: the first body
+  // page after the contents with a page's worth of prose, so a short note,
+  // a stamp or an epigraph is passed over. pages: [{ kind, words }].
+  function firstReadingPage(pages, after = -1, enough = 80) {
+    const from = Math.max(0, after + 1);
+    const full = pages.findIndex((page, index) => index >= from && page?.kind === "body" && page.words >= enough);
+    if (full >= 0) return full;
+    const any = pages.findIndex((page, index) => index >= from && page?.kind === "body");
+    return any >= 0 ? any : 0;
+  }
+
   function isScanPage(boxes, area, lastVisibleText, textOps, lines = null) {
     if (!(textOps > 0) || !(area > 0)) return false;
     return (boxes || []).some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * SCAN_COVER && box.op > lastVisibleText
@@ -1039,7 +1050,7 @@
   }
 
   return {
-    ocrNoise, isScanPage, isSpread, poorOcr,
+    ocrNoise, isScanPage, isSpread, firstReadingPage, poorOcr,
     isCaption, isCaptionLabel, figureWidth, figurePixels,
     toRoman, fromRoman, parsePageNumber, printedNumber, bodySize, findFurniture, bookPageLabels, findBookPage,
     isContentsPage, parseContents, isIndexList, footnoteStart, splitNotes, symbolKeyLines, matchNotes, markSymbolRefs, SYMBOL_LABEL, parseEndnotes, sameSection, markerRuns, resolveEndnote,
