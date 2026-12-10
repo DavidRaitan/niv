@@ -68,7 +68,7 @@ test("the scan picture replaces its text in view only; the text stays for readin
   const viewer = read("pdf-viewer.js"), css = read("pdf-viewer.css");
   assert.match(viewer, /Book\.isScanPage\(pageBoxes, area, drawn\.lastVisibleText, drawn\.textOps, book\.pages\[index\]\?\.lines/);
   assert.match(viewer, /if \(!Book\.poorOcr\(section\.nivOcr, book\.ocr\)\) return;/);
-  assert.match(viewer, /if \(blankPicture\(crop\)\) continue;\s*hideScanText\(section, index\);/);
+  assert.match(viewer, /if \(blankPicture\(crop\)\) continue;\s*hideScanText\(section, index, spread\);/);
   assert.match(css, /\.pdf-scan > \.pdf-scan-text \{[^}]*opacity: 0/);
   assert.doesNotMatch(css, /\.pdf-scan-text \{[^}]*display: none/);
 });

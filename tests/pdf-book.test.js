@@ -344,3 +344,13 @@ test("OCR'd running heads are found by fuzzy letters and by page numbers in sequ
   ], 11);
   assert.deepEqual(spread.map(result => result.furniture.has(0)), [true, true, true, true]);
 });
+
+test("a wide scan with text in both halves is a two-page spread", () => {
+  const halves = [...Array(8)].map((_, i) => line("Some words of the page", 700 - i * 14, 11, i % 2 ? 640 : 80));
+  assert.equal(B.isSpread(1200, 800, halves), true);
+  // Text on one side only: a wide plate with a caption, not a spread.
+  assert.equal(B.isSpread(1200, 800, halves.map(l => ({ ...l, x: 80 }))), false);
+  // An upright page is never a spread.
+  assert.equal(B.isSpread(612, 792, halves), false);
+  assert.equal(B.isSpread(1200, 800, halves.slice(0, 3)), false);
+});

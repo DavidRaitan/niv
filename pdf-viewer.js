@@ -303,6 +303,7 @@ function renderBody(section, lines, page, index) {
     appendText(element, block.text, index);
     element.nivText = block.text;
     element.nivTop = block.top;
+    element.nivX = block.x;
     element.nivSize = block.size;
     if (isMostlyRtl(block.text)) element.dir = "rtl";
     section.append(element);
@@ -527,7 +528,10 @@ async function addFigures(section) {
     }
     // A page that is mostly picture (a cover, a plate) is shown whole.
     const whole = blank || scan || boxes.some(box => (box.x2 - box.x1) * (box.y2 - box.y1) >= area * 0.55);
-    const crops = whole ? [{ x1: vx0, y1: vy0, x2: vx1, y2: vy1, whole: true }] : mergeBoxes(boxes);
+    const spread = scan && Book.isSpread(base.width, base.height, book.pages[index]?.lines || []);
+    const middle = (vx0 + vx1) / 2;
+    const crops = spread ? [{ x1: vx0, y1: vy0, x2: middle, y2: vy1 }, { x1: middle, y1: vy0, x2: vx1, y2: vy1 }]
+      : whole ? [{ x1: vx0, y1: vy0, x2: vx1, y2: vy1 }] : mergeBoxes(boxes);
     const style = getComputedStyle(section);
     const column = section.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0) || 640;
     let canvas = null;
@@ -554,7 +558,7 @@ async function addFigures(section) {
       // text is all there is to show.
       if (scan) {
         if (blankPicture(crop)) continue;
-        hideScanText(section, index);
+        hideScanText(section, index, spread);
       }
       const blob = await new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.88));
       if (!blob) continue;
@@ -562,7 +566,7 @@ async function addFigures(section) {
       const figure = create("figure", whole ? "pdf-figure pdf-figure-page" : "pdf-figure");
       const frame = ignored(create("div", "pdf-figure-image"));
       const image = create("img");
-      image.alt = whole ? `Page ${labelFor(index) || index + 1}` : `Illustration on page ${labelFor(index) || index + 1}`;
+      image.alt = whole ? `Page ${labelFor(index) || index + 1}${spread ? (box.x1 < middle ? ", left" : ", right") : ""}` : `Illustration on page ${labelFor(index) || index + 1}`;
       image.decoding = "async";
       image.src = URL.createObjectURL(blob);
       image.style.aspectRatio = `${width} / ${height}`;
@@ -593,14 +597,17 @@ async function addFigures(section) {
 // block laid over the picture at about its place on the page, so reading
 // aloud and search scroll to the right part of the picture.
 const OCR_SAMPLE_WORDS = 2000;
-function hideScanText(section, index) {
+function hideScanText(section, index, spread = false) {
   section.classList.add("pdf-scan");
-  const height = book.pages[index]?.height || 0;
+  const height = book.pages[index]?.height || 0, width = book.pages[index]?.width || 0;
   for (const child of section.children) {
     if (child.classList.contains("pdf-page-number") || child.classList.contains("pdf-figure")) continue;
     child.classList.add("pdf-scan-text");
     const fromTop = typeof child.nivTop === "number" && height ? 1 - child.nivTop / height : child.classList.contains("pdf-notes") ? 0.9 : 0;
-    child.style.top = `${(Math.max(0, Math.min(0.96, fromTop)) * 100).toFixed(1)}%`;
+    let at = Math.max(0, Math.min(0.96, fromTop));
+    // A spread shows its left page above its right one.
+    if (spread) at = (at + (typeof child.nivX === "number" && width && child.nivX >= width / 2 ? 1 : 0)) / 2;
+    child.style.top = `${(at * 100).toFixed(1)}%`;
   }
 }
 
@@ -1257,7 +1264,10 @@ async function loadPdf() {
     const loadingTask = pdfjs.getDocument({
       data: pdfBytes.slice(),
       isEvalSupported: false,
-      useWorkerFetch: false
+      useWorkerFetch: false,
+      // JPEG 2000 and JBIG2 decoders: scanned books are mostly one or
+      // the other, and without these pdf.js draws their pages white.
+      wasmUrl: new URL("./vendor/pdfjs/wasm/", import.meta.url).href
     });
     const pdf = await loadingTask.promise;
     book.pdf = pdf;
