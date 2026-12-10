@@ -1,6 +1,6 @@
 # Niv
 
-Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sentence by sentence and highlights each one as it goes, on web pages, AI chat answers (Gemini, Claude, Google AI Mode, ChatGPT), Google Docs and PDFs, in Hebrew and English. It is loaded unpacked from this folder in the Chrome profiles **Main** (Profile 1) and **Work** (Profile 4). It is public on GitHub at https://github.com/DavidRaitan/niv (published 2026-12-03) and is not in the Chrome Web Store. Open source under Apache-2.0 since 1.15.1 (LICENSE; NOTICE says the name "Niv" and the icon stay David's trademarks).
+Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sentence by sentence and highlights each one as it goes, on web pages, AI chat answers (Gemini, Claude, Google AI Mode, ChatGPT), Google Docs and PDFs, in Hebrew and English. It is loaded unpacked from this folder in the Chrome profiles **Main** (Profile 1) and **Work** (Profile 4). It is public on GitHub at https://github.com/DavidRaitan/niv (published 2026-12-03) and was submitted to the Chrome Web Store on 2026-12-08 (item pgpanahlpekpjmcchlmfehnjokhfkbce, in review; see project-docs/store-listing.md). Open source under Apache-2.0 since 1.15.1 (LICENSE; NOTICE says the name "Niv" and the icon stay David's trademarks).
 
 ## Run / test
 - Setup once per checkout: `npm ci` (Node 22; dev tools only, no runtime dependencies; node_modules is gitignored and never referenced by manifest.json).
@@ -19,6 +19,7 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 - Bump manifest.json "version" on every push meant for users: that number is what update-check.js compares to show "update available". Add a one-sentence note for that version to whats-new.json.
 - Test in David's real Chrome before saying a fix works ("test using my pc so its real").
 - Never type into David's ChatGPT or Claude message boxes: they may hold unsent drafts. Test on his existing chats, read-only.
+- No personal email in this public repo (slipped on 2026-12-08 and 2026-12-10). A local pre-push hook (.git/hooks/pre-push, not committed) blocks it; never bypass it with --no-verify.
 - Branch `main` is what Chrome loads. Agent work goes on `niv/*` branches in `../niv-worktrees/` and is merged into main.
 
 ## Docs
@@ -30,6 +31,7 @@ Niv is David's own Chrome MV3 text-to-speech extension. It reads text aloud sent
 | project-docs/roadmap.md | restructuring code, build tooling, IDs/distribution, or starting sign-in, iOS or paid features |
 | project-docs/store-listing.md | filling or changing the Chrome Web Store listing, privacy tab or permission reasons (paste-ready text) |
 | project-docs/data-model.md | changing stored records, highlights, anchors, the .niv state file, the fingerprint or the merge rules (the sync contract for every client) |
+| project-docs/reader-quality.md | changing the PDF or file readers, text cleaning, headings, the loading screen, or how book files open from the web |
 | project-docs/plan.md | starting work: current status, open bugs, agent branches, next steps |
 
 Update project-docs when a lasting decision is made (project-docs skill).
