@@ -1,8 +1,15 @@
 ---
 name: plan
 description: Current status of Niv, open bugs from real-Chrome tests, agent branches in flight, and next steps. Read first when resuming work.
-updated: 2026-12-08
+updated: 2026-12-11
 ---
+
+## Now (2026-12-11)
+- Store: 1.16.1 is published. David uploads dist/niv-1.17.1.zip + project-docs/store/1-4 screenshots himself (Chrome blocks extensions on Web Store pages). Order he wants: reading highlighted, ▶ beside a line, reading files (dark page 4th, optional).
+- Store listing can take a YouTube video link: offered a 20–30 s real-Niv demo (▶ → highlight moves → book opens); David hasn't said yes yet.
+- "Not trusted by Enhanced Safe Browsing": new-developer status, clears after a few months in good standing; no fix in code. Never self-review or solicit fake reviews (policy). Optional later: a fair "Rate Niv" link after real use.
+- Proposed next feature: Reader view for messy web pages (Mozilla Readability → Niv's book reader, with read-aloud, ▶, notes; "no article" message on non-article pages). ~1–2 days. Not started.
+- IN PROGRESS (David, 2026-12-11): test better Hebrew TTS. Plan: 8–10 made-up tricky Hebrew passages (names, ambiguous words, numbers, mixed English), each read by every reachable voice, with and without niqqud added first (Dicta Nakdan), on a blind listening page; then recommend. Current Hebrew voices: Microsoft he-IL-HilaNeural / he-IL-AvriNeural (edge-voice.js). No paid TTS keys are in the environment; paid providers need David's own key (he types it, never Claude).
 
 ## Must know: status (2026-12-03, evening)
 - 2026-12-10 IN PROGRESS (David): readers look bad on scanned/OCR books. (1) Slow PDFs show a poor/blank loading state: want a calm Apple-like loading screen (logo or something nice), smoother and cleaner overall. (2) OCR gibberish must not be shown or read (e.g. 'Abhii,lgigkdt do QOI'(lnt', 'juir^-nazsmJ-^-H^m'), nor archive.org boilerplate ('The text on this page is estimated to be only 25.81% accurate', 'Created with hocr-to-epub'). (3) ALL-CAPS / title-case lines are likely headings: give them visual space like a new section (not a page number). (4) David could not open an EPUB from the web with Niv at first (find why). Test files: archive.org cu31924029170236 (PDF + its EPUB), almuslih.org Torrey 'The Jewish Foundation of Islam' PDF. Never copy their text into the repo; tests use made-up samples. Findings + rules: project-docs/reader-quality.md. Two audit agents (many PDFs; EPUB/DOCX/TXT + EPUB-from-web) were still running at compaction; their reports arrive as task notifications. PROGRESS (store2 branch, not merged): text-quality.js (global NivTextQuality: cleanChars, cleanParagraph, isGibberish, isBoilerplate, headingLevel, splitRunInHeading, runningHeads) + tests/text-quality.test.js, checked on both real books (archive PDF hides ~7% words, Torrey 0.3%). Wired into the PDF reader (see reader-quality.md 'Built'); file-book.js not yet. Next: file reader (boilerplate, caps headings, EPUB auto-open), then design the loading sequence (skeleton, progress, cover), add one text-quality module (junk hiding, boilerplate, running heads, headings) shared by both readers with made-up-sample tests, stream PDFs (range loading, no double download), auto-open EPUB/DOCX links, bundle the JPX decoder; work in ../niv-store (branch store2), release as 1.17.0.
