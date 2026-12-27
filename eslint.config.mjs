@@ -14,7 +14,7 @@ const NIV_GLOBALS = Object.fromEntries([
 ].map(name => [name, "readonly"]));
 
 export default [
-  { ignores: ["vendor/", "node_modules/", "tests/chrome/out/", "_metadata/"] },
+  { ignores: ["vendor/", "node_modules/", "tests/chrome/out/", "_metadata/", "phone/node_modules/", "phone/.wrangler/"] },
   js.configs.recommended,
   {
     linterOptions: { reportUnusedDisableDirectives: "error" },
@@ -59,6 +59,19 @@ export default [
     // The Ask Worker on Cloudflare (an ES module).
     files: ["worker/**/*.js"],
     languageOptions: { sourceType: "module", globals: { ...globals.serviceworker } }
+  },
+  {
+    // Niv for iPhone: the niv-read Worker (ES modules), its page and its tests.
+    files: ["phone/src/**/*.js"],
+    languageOptions: { sourceType: "module", globals: { ...globals.serviceworker } }
+  },
+  {
+    files: ["phone/public/**/*.js"],
+    languageOptions: { sourceType: "script", globals: { ...globals.browser } }
+  },
+  {
+    files: ["phone/test/**/*.js"],
+    languageOptions: { sourceType: "module", globals: { ...globals.node } }
   },
   {
     files: ["tests/**/*.js"],

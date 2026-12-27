@@ -1,0 +1,15 @@
+# Niv for iPhone: the reader page + article extractor + voices, one Worker.
+# Deploy: cd phone && npx wrangler@latest deploy   (uses the wrangler login; no account_id here)
+name = "niv-read"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/read"]
+
+[observability]
+enabled = false

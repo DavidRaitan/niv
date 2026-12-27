@@ -1,10 +1,11 @@
 ---
 name: plan
 description: Current status of Niv, open bugs from real-Chrome tests, agent branches in flight, and next steps. Read first when resuming work.
-updated: 2026-12-16
+updated: 2026-12-27
 ---
 
 ## Now (2026-12-11)
+- Niv for iPhone (2026-12-27): live at https://niv-read.workpages.workers.dev (phone/; Worker `niv-read`). Share-menu Shortcut at /Read-with-Niv.shortcut (signed on David's Mac, not yet imported on a real iPhone). Still to check on a real iPhone: lock-screen playback, Share sheet, the Shortcut import. Deploy: `cd phone && npx wrangler@latest deploy`.
 - Store: 1.16.1 is published. David uploads dist/niv-1.17.1.zip + project-docs/store/1-4 screenshots himself (Chrome blocks extensions on Web Store pages). Order he wants: reading highlighted, ▶ beside a line, reading files (dark page 4th, optional).
 - Store listing can take a YouTube video link: offered a 20–30 s real-Niv demo (▶ → highlight moves → book opens); David hasn't said yes yet.
 - "Not trusted by Enhanced Safe Browsing": new-developer status, clears after a few months in good standing; no fix in code. Never self-review or solicit fake reviews (policy). Optional later: a fair "Rate Niv" link after real use.

@@ -1,0 +1,16 @@
+{
+  "name": "niv-read",
+  "private": true,
+  "description": "Niv for iPhone: a web reader that opens a shared link as a clean article and reads it aloud (Cloudflare Worker niv-read).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler@latest dev",
+    "deploy": "npx wrangler@latest deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.0"
+  }
+}

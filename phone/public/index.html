@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Niv · Read aloud</title>
+  <meta name="description" content="Open any article as clean text and listen to it with natural voices. Free, no account.">
+  <meta name="theme-color" content="#f4f2ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Niv">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Niv home"><img src="/icon-192.png" alt="" width="26" height="26"><span>Niv</span></a>
+    <a class="original" id="original" href="#" target="_blank" rel="noopener noreferrer" hidden>Original</a>
+  </header>
+
+  <!-- Home: paste a link -->
+  <main id="home" class="home" hidden>
+    <h1>Listen to any article</h1>
+    <p class="lead">Paste a link. Niv opens it as clean text and reads it aloud with natural voices.</p>
+    <form id="form" class="link-form" autocomplete="off">
+      <input id="link" type="url" inputmode="url" placeholder="https://…" aria-label="Article link" required>
+      <button type="submit">Read</button>
+    </form>
+
+    <section class="card">
+      <h2>Add “Read with Niv” to your Share menu</h2>
+      <p>Then in Safari (or any app) tap <b>Share</b> → <b>Read with Niv</b>.</p>
+      <a class="button" id="shortcut-link" href="/Read-with-Niv.shortcut">Get the Shortcut</a>
+      <details>
+        <summary>Or make it yourself (1 minute)</summary>
+        <ol>
+          <li>Open the <b>Shortcuts</b> app and tap <b>+</b> for a new shortcut.</li>
+          <li>Tap the <b>ⓘ</b> button, turn on <b>Show in Share Sheet</b>, and set it to receive <b>URLs</b> (and Safari web pages).</li>
+          <li>Add the action <b>URL Encode</b> (input: <i>Shortcut Input</i>), then <b>Open URLs</b> with<br><code id="recipe-url">https://niv-read.workpages.workers.dev/read?url=</code> followed by the <i>URL Encoded Text</i> variable.</li>
+          <li>Name it <b>Read with Niv</b> and tap <b>Done</b>.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section class="card quiet">
+      <h2>Keep Niv on your Home Screen</h2>
+      <p>In Safari tap <b>Share</b> → <b>Add to Home Screen</b>.</p>
+    </section>
+    <p class="fine">Free. No account, no tracking. The article's text goes to Microsoft's voice service to be read aloud.</p>
+  </main>
+
+  <!-- Reader -->
+  <main id="reader" class="reader" hidden>
+    <div id="loading" class="loading" hidden>
+      <div class="bar"></div><div class="bar short"></div><div class="bar"></div><div class="bar"></div><div class="bar short"></div>
+      <p>Opening the article…</p>
+    </div>
+    <div id="error" class="error" hidden>
+      <h1 id="error-title">This page has no article to read</h1>
+      <p id="error-text"></p>
+      <p><a id="error-original" href="#" target="_blank" rel="noopener noreferrer">Open the original page</a> · <a href="/">Try another link</a></p>
+    </div>
+    <article id="article" hidden>
+      <p class="site" id="site"></p>
+      <h1 class="title" id="title"></h1>
+      <p class="byline" id="byline"></p>
+      <div class="body" id="body"></div>
+      <p class="end" id="end">· · ·</p>
+    </article>
+  </main>
+
+  <!-- Player -->
+  <div class="player" id="player" hidden>
+    <div class="progress"><div id="progress"></div></div>
+    <p class="note" id="note" hidden></p>
+    <div class="controls">
+      <button class="pill" id="speed" aria-label="Speed">1×</button>
+      <button class="icon" id="prev" aria-label="Previous sentence">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h2v12H7zM10.5 12 19 6v12z"/></svg>
+      </button>
+      <button class="play" id="play" aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        <span class="spinner" aria-hidden="true"></span>
+      </button>
+      <button class="icon" id="next" aria-label="Next sentence">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6h2v12h-2zM13.5 12 5 18V6z"/></svg>
+      </button>
+      <button class="pill" id="voice" aria-label="Voice">Female</button>
+    </div>
+  </div>
+
+  <audio id="audio" preload="auto" playsinline></audio>
+  <script src="/app.js"></script>
+</body>
+</html>
