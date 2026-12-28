@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the "Read with Niv" Share-menu shortcut and sign it.
 
-Share Sheet (URLs / Safari pages) -> URL Encode -> Text "<site>/read?url=<encoded>" -> Open URLs.
+Share Sheet (URLs / Safari pages / text) -> URL Encode -> Text "<site>/read?url=<encoded>" -> Open URLs.
 Usage: python3 phone/shortcut/make-shortcut.py [https://niv-read.workpages.workers.dev]
 Writes phone/shortcut/Read-with-Niv.unsigned.shortcut, then runs
 `shortcuts sign --mode anyone` into phone/public/Read-with-Niv.shortcut.
@@ -25,9 +25,14 @@ actions = [
         "WFWorkflowActionParameters": {
             "UUID": encode_uuid,
             "WFEncodeMode": "Encode",
+            # A text field: the Shortcut Input sits in it as a token ({0, 1} = the placeholder).
+            # (A bare WFTextTokenAttachment here imports as an empty grey "Text" field.)
             "WFInput": {
-                "Value": {"Type": "ExtensionInput"},
-                "WFSerializationType": "WFTextTokenAttachment",
+                "Value": {
+                    "string": OBJ,
+                    "attachmentsByRange": {"{0, 1}": {"Type": "ExtensionInput"}},
+                },
+                "WFSerializationType": "WFTextTokenString",
             },
         },
     },
@@ -69,7 +74,10 @@ workflow = {
     "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59511, "WFWorkflowIconStartColor": 255},
     "WFWorkflowImportQuestions": [],
     "WFWorkflowTypes": ["ActionExtension"],
-    "WFWorkflowInputContentItemClasses": ["WFURLContentItem", "WFSafariWebPageContentItem"],
+    # Text too: WhatsApp and others share a link as a message, and a Shortcut only shows
+    # in the Share menu for the kinds it accepts. The page keeps the first link in the text.
+    "WFWorkflowInputContentItemClasses": ["WFURLContentItem", "WFSafariWebPageContentItem",
+                                          "WFStringContentItem", "WFRichTextContentItem"],
     "WFWorkflowOutputContentItemClasses": [],
     "WFWorkflowHasShortcutInputVariables": True,
     "WFWorkflowActions": actions,

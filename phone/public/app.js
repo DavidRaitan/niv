@@ -41,7 +41,10 @@
   function linkFromLocation() {
     const raw = location.search.match(/[?&]url=(.*)$/s)?.[1] || "";
     if (/^https?:\/\//i.test(raw)) return raw;
-    return new URLSearchParams(location.search).get("url") || "";
+    // The Share menu may send a whole message: keep its first link (same rule as the server).
+    const text = new URLSearchParams(location.search).get("url") || "";
+    const found = text.match(/https?:\/\/[^\s<>"'“”‘’]+/i)?.[0];
+    return found ? found.replace(/[).,!?;:]+$/, "") : text.trim();
   }
 
   // ---------- Home ----------

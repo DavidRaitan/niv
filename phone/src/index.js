@@ -33,7 +33,14 @@ export function linkFromRequest(requestUrl) {
   const url = new URL(requestUrl);
   const raw = url.search.match(/[?&]url=(.*)$/s)?.[1] || "";
   if (/^https?:\/\//i.test(raw)) return raw;
-  return url.searchParams.get("url") || "";
+  return firstLink(url.searchParams.get("url") || "");
+}
+
+// The Share menu can hand over a whole message ("Look at this https://a.com/x 🙏")
+// instead of a bare link: keep only the first http(s) link in it.
+export function firstLink(text) {
+  const found = String(text).match(/https?:\/\/[^\s<>"'“”‘’]+/i)?.[0];
+  return found ? found.replace(/[).,!?;:]+$/, "") : String(text).trim();
 }
 
 async function sha256Hex(text) {

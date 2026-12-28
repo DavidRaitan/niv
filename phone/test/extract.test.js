@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isBlockedHost, checkUrl, detectLanguage, extractFromHtml } from "../src/extract.js";
-import { linkFromRequest } from "../src/index.js";
+import { linkFromRequest, firstLink } from "../src/index.js";
 
 test("private and local addresses are refused", () => {
   for (const h of ["localhost", "127.0.0.1", "10.1.2.3", "192.168.0.1", "172.20.1.1", "169.254.169.254", "[::1]", "fd00::1", "0x7f000001", "2130706433", "printer.local"]) {
@@ -37,4 +37,11 @@ test("article: menus dropped, scripts gone, images absolute; non-article refused
   assert.ok(!a.blocks.some(b => /Sports|Copyright/.test(b.text || "")));
   const none = extractFromHtml(`<html><body><nav><a href="/a">A</a></nav><p>Welcome.</p></body></html>`, new URL("https://x.example/"));
   assert.equal(none.error, "no-article");
+});
+
+test("a shared WhatsApp message keeps only its first link", () => {
+  const msg = "The Jerusalem Post | Bar-Ilan mourns\nhttps://share.google/AbC123xyz 🙏";
+  assert.equal(linkFromRequest("https://x.dev/read?url=" + encodeURIComponent(msg)), "https://share.google/AbC123xyz");
+  assert.equal(firstLink("see (https://a.com/x?y=1)."), "https://a.com/x?y=1");
+  assert.equal(firstLink("  a.com/x "), "a.com/x");
 });
